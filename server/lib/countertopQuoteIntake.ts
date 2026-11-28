@@ -31,6 +31,8 @@ export type CountertopPlanLine = {
   category: string | null;
   quantity: number;
   unitPrice: number | null;
+  /** Distributor cost per slab from the order cost snapshot; null when unknown. */
+  unitCost: number | null;
   lineTotal: number | null;
 };
 
@@ -100,6 +102,7 @@ export function countertopPlanForOrder(input: {
     category: line.category ?? null,
     quantity: Number(line.qty) || 1,
     unitPrice: line.unitPrice == null ? null : Number(line.unitPrice),
+    unitCost: line.unitDistributorCost == null ? null : Number(line.unitDistributorCost),
     lineTotal: line.linePrice == null ? null : Number(line.linePrice),
   }));
   // Countertop qty is one slab per unit (the designer already sends slabs), so
@@ -180,10 +183,9 @@ export async function ensureCountertopQuoteForOrder(
       .limit(1))[0] ?? null;
   const designerPlan = designerPlanForDesign(design);
   if (design && designerPlan) {
-    // A share session is the only openable 3D link the designer has. When the
-    // customer already shared this room, the quote carries that URL so the
-    // fabricator can open the exact layout; without one the full snapshot below
-    // is still attached.
+    // The admin card can always open the saved design in the designer by id.
+    // A 3D share session is nicer for a fabricator, so prefer it when one exists.
+    designerPlan.planExportUrl = `${DESIGNER_SHARE_ORIGIN}/design?load=${design.id}`;
     try {
       const [share] = await db
         .select({ token: threeDRoomShares.token })
@@ -195,7 +197,7 @@ export async function ensureCountertopQuoteForOrder(
         designerPlan.planExportUrl = `${DESIGNER_SHARE_ORIGIN}/design/session/${encodeURIComponent(share.token)}`;
       }
     } catch {
-      // Older databases may not have the share table; the snapshot is enough.
+      // Older databases may not have the share table; the designer link stands.
     }
   }
 
@@ -235,6 +237,11 @@ export async function ensureCountertopQuoteForOrder(
     contactPhone: input.contactPhone,
     zip: input.zip,
     material: countertopPlan.materialName?.slice(0, 128) ?? null,
+    // Price per slab straight from the order: unitPrice is what the customer
+    // paid and unitDistributorCost is the supplier cost. Qty on a countertop
+    // line is already slabs, so both figures are per slab.
+    quotedPrice: countertopPlan.lines[0]?.unitPrice == null ? null : String(countertopPlan.lines[0].unitPrice),
+    fabricatorCost: countertopPlan.lines[0]?.unitCost == null ? null : String(countertopPlan.lines[0].unitCost),
     // Footage is settled when the top is measured; the order only carries the
     // ordered surface lines, not the fabrication takeoff.
     squareFeet: "0.00",
