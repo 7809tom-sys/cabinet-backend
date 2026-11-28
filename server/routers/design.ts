@@ -3196,6 +3196,35 @@ Return an empty actions array ONLY if the user asked a pure question with no wal
       return { id: input.id, deleted: true };
     }),
 
+  /**
+   * Admin: open any saved design by id, read-only. The Designer's ?load= route
+   * requires the design to be shared with or owned by the signed-in user; this
+   * powers the "open design" link on Countertop Quotes for any design the owner
+   * needs to review.
+   */
+  adminDesignById: adminProcedure
+    .input(z.object({ id: z.number().int().positive() }))
+    .query(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database not available" });
+      const [design] = await db
+        .select({
+          id: kitchenDesigns.id,
+          name: kitchenDesigns.name,
+          roomData: kitchenDesigns.roomData,
+          placedCabinets: kitchenDesigns.placedCabinets,
+          selectedSurfaces: kitchenDesigns.selectedSurfaces,
+          roomType: kitchenDesigns.roomType,
+          selectedStyleId: kitchenDesigns.selectedStyleId,
+          updatedAt: kitchenDesigns.updatedAt,
+        })
+        .from(kitchenDesigns)
+        .where(eq(kitchenDesigns.id, input.id))
+        .limit(1);
+      if (!design) throw new TRPCError({ code: "NOT_FOUND", message: "Design not found." });
+      return design;
+    }),
+
   updateCountertopQuote: protectedProcedure
     .input(
       z.object({

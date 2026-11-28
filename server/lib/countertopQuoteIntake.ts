@@ -18,6 +18,7 @@ import {
 import type { getDb } from "../db";
 import { isPelicanSlabLine } from "./pelicanSlabQuoteEmail";
 import { attachFabShopsToNewQuote } from "./fabShops";
+import { findCountertopCatalogMatch, type CountertopCatalogMatch } from "./countertopCatalogMatch";
 
 type Db = NonNullable<Awaited<ReturnType<typeof getDb>>>;
 type KitchenDesignRow = typeof kitchenDesigns.$inferSelect;
@@ -53,6 +54,8 @@ export type CountertopPlanPayload = {
   truckloads: number;
   cutouts: Array<{ type: string; notes?: string }>;
   notes: string | null;
+  /** Catalog product matched from the design surface, with its cost and sale. */
+  catalogMatch?: CountertopCatalogMatch | null;
 };
 
 export type DesignerPlanPayload = {
@@ -174,6 +177,18 @@ export async function ensureCountertopQuoteForOrder(
   const countertopPlan = countertopPlanForOrder(input);
   if (!countertopPlan) return null;
 
+  // Match the design's surface to the supplier catalog. The order usually
+  // carries both prices; when it does not, the match supplies cost and the
+  // markup-based sale price so the quote is still priced.
+  const firstLine = countertopPlan.lines[0];
+  const catalogMatch = await findCountertopCatalogMatch(db, {
+    sku: firstLine?.sku,
+    name: firstLine?.description ?? countertopPlan.materialName,
+  });
+  if (catalogMatch) countertopPlan.catalogMatch = catalogMatch;
+  const quotedPrice = firstLine?.unitPrice ?? catalogMatch?.salePrice ?? null;
+  const fabricatorCost = firstLine?.unitCost ?? catalogMatch?.cost ?? null;
+
   const design = input.kitchenDesignId == null
     ? null
     : (await db
@@ -237,11 +252,10 @@ export async function ensureCountertopQuoteForOrder(
     contactPhone: input.contactPhone,
     zip: input.zip,
     material: countertopPlan.materialName?.slice(0, 128) ?? null,
-    // Price per slab straight from the order: unitPrice is what the customer
-    // paid and unitDistributorCost is the supplier cost. Qty on a countertop
-    // line is already slabs, so both figures are per slab.
-    quotedPrice: countertopPlan.lines[0]?.unitPrice == null ? null : String(countertopPlan.lines[0].unitPrice),
-    fabricatorCost: countertopPlan.lines[0]?.unitCost == null ? null : String(countertopPlan.lines[0].unitCost),
+    // Price per slab: the order line first, then the catalog match (supplier
+    // cost and the category markup applied to it).
+    quotedPrice: quotedPrice == null ? null : String(quotedPrice),
+    fabricatorCost: fabricatorCost == null ? null : String(fabricatorCost),
     // Footage is settled when the top is measured; the order only carries the
     // ordered surface lines, not the fabrication takeoff.
     squareFeet: "0.00",
