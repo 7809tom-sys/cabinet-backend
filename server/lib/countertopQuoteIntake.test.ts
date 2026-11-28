@@ -10,6 +10,7 @@ function line(overrides: Partial<OrderLineItem>): OrderLineItem {
     description: "Pure White 3cm Quartz Slab",
     qty: 2,
     unitPrice: 650,
+    unitDistributorCost: 420,
     linePrice: 1300,
     doorStyle: null,
     styleId: null,
@@ -56,7 +57,7 @@ describe("countertop order intake", () => {
     expect(plan!.materialSku).toBe("PL-WHT-3CM");
     expect(plan!.materialName).toBe("Pure White 3cm Quartz Slab");
     expect(plan!.lines).toHaveLength(1);
-    expect(plan!.lines[0]).toMatchObject({ quantity: 2, unitPrice: 650, lineTotal: 1300 });
+    expect(plan!.lines[0]).toMatchObject({ quantity: 2, unitPrice: 650, unitCost: 420, lineTotal: 1300 });
     expect(plan!.slabCount).toBe(2);
     expect(plan!.truckloadCapacity).toBe(40);
     expect(plan!.truckloads).toBe(1);
@@ -102,3 +103,4 @@ describe("countertop order intake", () => {
     expect(designerPlanForDesign(null)).toBeNull();
   });
 });
+

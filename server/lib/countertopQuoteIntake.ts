@@ -31,6 +31,8 @@ export type CountertopPlanLine = {
   category: string | null;
   quantity: number;
   unitPrice: number | null;
+  /** Distributor cost per slab from the order cost snapshot; null when unknown. */
+  unitCost: number | null;
   lineTotal: number | null;
 };
 
@@ -100,6 +102,7 @@ export function countertopPlanForOrder(input: {
     category: line.category ?? null,
     quantity: Number(line.qty) || 1,
     unitPrice: line.unitPrice == null ? null : Number(line.unitPrice),
+    unitCost: line.unitDistributorCost == null ? null : Number(line.unitDistributorCost),
     lineTotal: line.linePrice == null ? null : Number(line.linePrice),
   }));
   // Countertop qty is one slab per unit (the designer already sends slabs), so
@@ -234,6 +237,11 @@ export async function ensureCountertopQuoteForOrder(
     contactPhone: input.contactPhone,
     zip: input.zip,
     material: countertopPlan.materialName?.slice(0, 128) ?? null,
+    // Price per slab straight from the order: unitPrice is what the customer
+    // paid and unitDistributorCost is the supplier cost. Qty on a countertop
+    // line is already slabs, so both figures are per slab.
+    quotedPrice: countertopPlan.lines[0]?.unitPrice == null ? null : String(countertopPlan.lines[0].unitPrice),
+    fabricatorCost: countertopPlan.lines[0]?.unitCost == null ? null : String(countertopPlan.lines[0].unitCost),
     // Footage is settled when the top is measured; the order only carries the
     // ordered surface lines, not the fabrication takeoff.
     squareFeet: "0.00",
