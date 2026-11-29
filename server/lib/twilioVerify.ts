@@ -68,6 +68,12 @@ async function twilioVerifyRequest(path: "Verifications" | "VerificationCheck", 
   );
 
   if (!response.ok) {
+    // Twilio's error body is JSON carrying a numeric code: 20003 is a bad
+    // credential, 60200 a bad parameter, 60203 too many attempts. Log it so a
+    // misconfigured key is diagnosable from the server log, while the caller
+    // still gets one plain sentence.
+    const detail = await response.text().catch(() => "");
+    console.error(`[Twilio Verify] ${path} failed with HTTP ${response.status}: ${detail.slice(0, 300)}`);
     throw new Error(path === "Verifications"
       ? "We could not send a verification code. Check the mobile number and try again."
       : "We could not verify that code. Check the code and try again.");

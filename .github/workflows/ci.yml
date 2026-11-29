@@ -1,0 +1,60 @@
+name: CI
+
+# Every pull request and every push to main runs the test suite and reports the
+# result. Before this file existed, a push to main deployed to production with
+# nothing checking it.
+#
+# REPORT-ONLY for now. The suite has ~245 failing tests across 121 files, so a
+# blocking gate would be red on every PR and ignored within a week. The step runs
+# everything and prints every failure, but continue-on-error keeps it from
+# blocking a merge. Remove that line once the backlog is clear.
+#
+# Scope is tests only. `tsc --noEmit` reports pre-existing errors elsewhere, so a
+# typecheck job would be red for the same reason.
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      # No `version` input: package.json already declares
+      # "packageManager": "pnpm@10.4.1", and passing a version here makes the
+      # action fail with "Multiple versions of pnpm specified".
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Run tests
+        # Report-only. The suite currently has ~245 failing tests across 121
+        # files, so a blocking gate would be red on every pull request and would
+        # be ignored within a week. This step still runs everything and prints
+        # every failure, but continue-on-error keeps the run from blocking a
+        # merge. Remove that line once the failing suites are fixed.
+        continue-on-error: true
+        run: pnpm test

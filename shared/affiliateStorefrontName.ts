@@ -88,6 +88,9 @@ export const RESERVED_STOREFRONT_SLUGS: ReadonlySet<string> = new Set([
   "installation-estimate",
   "kitchen-planning",
   "plan-sheet",
+  // /plans is the designer payment page. Reserved so an affiliate cannot claim
+  // the slug and shadow the route that takes card payments.
+  "plans",
   "photo-to-cart",
   "fixture-photo",
   "price-shop",

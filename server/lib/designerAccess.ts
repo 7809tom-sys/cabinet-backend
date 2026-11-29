@@ -252,18 +252,38 @@ export async function markPhoneVerified(
   now = new Date(),
 ): Promise<DesignerAccess> {
   const normalized = normalizePhoneE164(phoneE164);
-  await ensureDesignerAccess(db, userId);
+  const existing = await ensureDesignerAccess(db, userId);
   await db
     .update(designerAccess)
     .set({
       phoneHash: hashPhoneE164(normalized),
       phoneLast4: normalized.slice(-4),
+      // Kept so the CRM can show staff which number was proven; the API never
+      // returns it, only phoneLast4.
+      phoneE164: normalized,
       phoneVerifiedAt: now,
+      // The three free designs start at the FIRST verification and that moment
+      // is never moved, so re-verifying a different number cannot restart the
+      // allowance.
+      ...(existing.freeAllowanceStartedAt ? {} : { freeAllowanceStartedAt: now }),
     })
     .where(eq(designerAccess.userId, userId));
   const updated = await loadDesignerAccess(db, userId);
   if (!updated) throw new Error("Designer access row disappeared after verification.");
   return updated;
+}
+
+/**
+ * The proven number and when it was proven, for the CRM. Null until verified.
+ * Missing tables answer null like every other read here.
+ */
+export async function loadVerifiedPhone(
+  db: Db,
+  userId: number,
+): Promise<{ phone: string; verifiedAt: Date } | null> {
+  const row = await loadDesignerAccess(db, userId);
+  if (!row?.phoneE164 || !row.phoneVerifiedAt) return null;
+  return { phone: row.phoneE164, verifiedAt: row.phoneVerifiedAt };
 }
 
 export interface DesignConsumption {

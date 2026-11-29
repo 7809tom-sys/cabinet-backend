@@ -69,6 +69,7 @@ const Account = lazy(() => import("@/pages/Account"));
 const StoreAccount = lazy(() => import("@/pages/StoreAccount"));
 const CustomerFeaturePreview = lazy(() => import("@/pages/CustomerFeaturePreview"));
 const PlanSheet = lazy(() => import("@/pages/PlanSheet"));
+const Plans = lazy(() => import("@/pages/Plans"));
 const FeeSystemDoc = lazy(() => import("@/pages/FeeSystemDoc"));
 const Surfaces = lazy(() => import("@/pages/Surfaces"));
 const SurfacesDepartment = lazy(() => import("@/pages/SurfacesDepartment"));
@@ -587,6 +588,16 @@ export default function App() {
               </Suspense>
             </AppLayout>
           )}
+        </Route>
+
+        {/* Payment page: consumer designer plans plus the $1,199 affiliate
+            website-business plan. Stripe Checkout returns here, so this path
+            must stay stable and must match the success/cancel URLs the
+            designerAccess and designerSubscription routers build. */}
+        <Route path="/plans">
+          <Suspense fallback={<PageLoader />}>
+            <Plans />
+          </Suspense>
         </Route>
 
         <Route path="/design/session/:token">
