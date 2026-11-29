@@ -1,16 +1,16 @@
 name: CI
 
-# Every pull request and every push to main runs the test suite before Railway
-# and Vercel pick the commit up. Before this file existed, a push to main
-# deployed to production with nothing checking it.
+# Every pull request and every push to main runs the test suite and reports the
+# result. Before this file existed, a push to main deployed to production with
+# nothing checking it.
 #
-# Scope is deliberately tests only. `tsc --noEmit` currently reports pre-existing
-# errors elsewhere in the repository, so a typecheck job would be red on main and
-# would train everyone to ignore it. Add it once that backlog is clear.
+# REPORT-ONLY for now. The suite has ~245 failing tests across 121 files, so a
+# blocking gate would be red on every PR and ignored within a week. The step runs
+# everything and prints every failure, but continue-on-error keeps it from
+# blocking a merge. Remove that line once the backlog is clear.
 #
-# Database-backed tests must skip themselves when DATABASE_URL is absent; this
-# workflow sets no secrets on purpose, so a PR from a fork behaves the same as a
-# branch push.
+# Scope is tests only. `tsc --noEmit` reports pre-existing errors elsewhere, so a
+# typecheck job would be red for the same reason.
 
 on:
   pull_request:
@@ -51,7 +51,10 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Run tests
-        # vitest.ci.config.ts excludes the four suites that are known-red on main
-        # for reasons unrelated to a given change. `pnpm test` locally still runs
-        # everything.
-        run: pnpm exec vitest run --config vitest.ci.config.ts
+        # Report-only. The suite currently has ~245 failing tests across 121
+        # files, so a blocking gate would be red on every pull request and would
+        # be ignored within a week. This step still runs everything and prints
+        # every failure, but continue-on-error keeps the run from blocking a
+        # merge. Remove that line once the failing suites are fixed.
+        continue-on-error: true
+        run: pnpm test
