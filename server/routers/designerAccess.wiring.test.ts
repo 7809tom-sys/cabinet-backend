@@ -31,6 +31,11 @@ describe("designer access wiring", () => {
     expect(designSource).toContain('error.code === "phone_unverified" ? "FORBIDDEN" : "PAYMENT_REQUIRED"');
   });
 
+  it("exempts staff roles from the consumer counter", () => {
+    expect(designSource).toContain("!roleIsUnlimitedForTesting(ctx.user.role)");
+    expect(designSource).toContain('import { roleIsUnlimitedForTesting } from "@shared/designerAccessPlans"');
+  });
+
   it("does not touch the affiliate five-use ledger", () => {
     expect(designSource).toContain('claimFreeUsage(db, usageGate, "design", { userId })');
     expect(designSource).toContain('assertFreeUsageAvailable(usageGate, "design")');

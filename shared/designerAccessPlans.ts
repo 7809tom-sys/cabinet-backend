@@ -114,3 +114,15 @@ export function designsRemainingAfter(freeDesignsUsed: number, designCredits: nu
 export function isUnlimitedUntil(unlimitedUntil: Date | null | undefined, now: Date): boolean {
   return Boolean(unlimitedUntil && unlimitedUntil.getTime() > now.getTime());
 }
+
+/**
+ * Staff roles that are never counted against the three-design consumer
+ * allowance. Internal accounts (admin, designer, sales_rep) stay unlimited so
+ * testing and support work never blocks on a counter. Affiliates are not listed
+ * here: they keep their own five-use ledger and admin top-ups.
+ */
+export const DESIGNER_ACCESS_UNLIMITED_ROLES = ["admin", "designer", "sales_rep"] as const;
+
+export function roleIsUnlimitedForTesting(role: string | null | undefined): boolean {
+  return typeof role === "string" && (DESIGNER_ACCESS_UNLIMITED_ROLES as readonly string[]).includes(role);
+}

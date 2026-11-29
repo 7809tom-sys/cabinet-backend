@@ -7,6 +7,7 @@ import {
   designerAccessPlan,
   designerAccessPlanChoices,
   formatPlanPrice,
+  roleIsUnlimitedForTesting,
 } from "@shared/designerAccessPlans";
 import {
   canUseDesigner,
@@ -57,20 +58,23 @@ export const designerAccessRouter = router({
 
   /** Verification state and design balance for the signed-in user. */
   status: protectedProcedure.query(async ({ ctx }) => {
+    // Staff accounts are never counted, so they always read as unlimited even
+    // before a phone is verified.
+    const staffUnlimited = roleIsUnlimitedForTesting(ctx.user.role);
+    const overlay = <T extends { unlimited: boolean; designsRemaining: number | null }>(view: T) =>
+      staffUnlimited ? { ...view, unlimited: true, designsRemaining: null } : view;
+
     const db = await getDb();
     if (!db) {
-      return {
-        ...designerAccessView(null, new Date()),
-        canUseDesigner: false,
-        latestPurchase: null,
-      };
+      const view = overlay(designerAccessView(null, new Date()));
+      return { ...view, canUseDesigner: staffUnlimited, latestPurchase: null };
     }
     const row = await loadDesignerAccess(db, ctx.user.id);
-    const view = designerAccessView(row, new Date());
+    const view = overlay(designerAccessView(row, new Date()));
     const latestPurchase = row ? await loadLatestDesignerPurchase(db, ctx.user.id) : null;
     return {
       ...view,
-      canUseDesigner: canUseDesigner(view),
+      canUseDesigner: staffUnlimited || canUseDesigner(view),
       latestPurchase: latestPurchase
         ? {
             planId: latestPurchase.planId,
@@ -156,6 +160,10 @@ export const designerAccessRouter = router({
    * enforced server-side rather than only in the UI.
    */
   consumeDesign: protectedProcedure.mutation(async ({ ctx }) => {
+    // Staff accounts spend nothing.
+    if (roleIsUnlimitedForTesting(ctx.user.role)) {
+      return { unlimited: true, designsRemaining: null, usedFreeDesign: false, canUseDesigner: true };
+    }
     const db = await getDb();
     if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database not available." });
     try {

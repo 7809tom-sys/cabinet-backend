@@ -41,6 +41,7 @@ import {
   refundDesignerDesign,
   type DesignConsumption,
 } from "../lib/designerAccess";
+import { roleIsUnlimitedForTesting } from "@shared/designerAccessPlans";
 import { decideAssistAccess } from "@shared/customerDirectory";
 import { filterCabinetSourceRows, loadAffiliateCatalogGate } from "../lib/affiliateCatalogGate";
 import { guardAffiliateFeature } from "../lib/affiliateFeaturePublish";
@@ -1891,9 +1892,10 @@ export const designRouter = router({
       // Anyone WITHOUT an affiliate ledger is counted against the three-design
       // consumer allowance (shared/designerAccessPlans.ts) instead of the
       // affiliate five. An affiliate keeps the ledger above, so one save is never
-      // charged to both systems.
+      // charged to both systems. Staff roles (admin, designer, sales_rep) are
+      // exempt so internal testing never blocks on a counter.
       let consumerUse: DesignConsumption | null = null;
-      if (usageGate.affiliateId === null) {
+      if (usageGate.affiliateId === null && !roleIsUnlimitedForTesting(ctx.user.role)) {
         try {
           consumerUse = await consumeDesignerDesign(db, userId);
         } catch (error) {

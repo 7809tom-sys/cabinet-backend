@@ -8,6 +8,7 @@ import {
   formatPlanPrice,
   isDesignerAccessPlanId,
   isUnlimitedUntil,
+  roleIsUnlimitedForTesting,
 } from "./designerAccessPlans";
 import {
   DESIGNER_SUBSCRIPTION_TIERS,
@@ -72,6 +73,19 @@ describe("designer access plans", () => {
     expect(isUnlimitedUntil(new Date("2026-12-29T15:00:00Z"), now)).toBe(true);
     expect(isUnlimitedUntil(new Date("2026-11-29T14:59:59Z"), now)).toBe(false);
     expect(isUnlimitedUntil(null, now)).toBe(false);
+  });
+
+  it("lets staff accounts skip the counter, but never a plain customer", () => {
+    expect(roleIsUnlimitedForTesting("admin")).toBe(true);
+    expect(roleIsUnlimitedForTesting("designer")).toBe(true);
+    expect(roleIsUnlimitedForTesting("sales_rep")).toBe(true);
+    // Customers and the other roles still spend their designs.
+    expect(roleIsUnlimitedForTesting("user")).toBe(false);
+    expect(roleIsUnlimitedForTesting("distributor")).toBe(false);
+    expect(roleIsUnlimitedForTesting("contractor")).toBe(false);
+    expect(roleIsUnlimitedForTesting(null)).toBe(false);
+    expect(roleIsUnlimitedForTesting(undefined)).toBe(false);
+    expect(roleIsUnlimitedForTesting("ADMIN")).toBe(false);
   });
 
   it("leaves the affiliate website-business plan at $1,199 and invents no $1,599 plan", () => {
