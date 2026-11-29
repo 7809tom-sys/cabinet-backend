@@ -38,12 +38,13 @@
  *
  * See shared/affiliateFreeUsage.ts for the pure rules and the messages.
  */
-import { and, eq } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import {
   affiliates,
   affiliateDesignGrants,
   affiliateFreeUsage,
+  designerSubscriptions,
 } from "../../drizzle/schema";
 import {
   FREE_USAGE_LIMIT,
@@ -222,6 +223,42 @@ function snapshotFor(
  * the grant are only read when the cap applies, so a paid affiliate and a
  * customer pay nothing for this check.
  */
+/**
+ * True when the store's owner holds an active $1,199 Designer + Website plan.
+ * That plan includes the website and unlimited designer usage, so it removes the
+ * cap exactly like an active membership does.
+ *
+ * Stripe records the plan on designer_subscriptions keyed by the owner's user id,
+ * so the affiliate row is resolved first. A missing table or unreadable row
+ * answers false: the cap is kept rather than granted away by accident.
+ */
+async function readDesignerWebsiteActive(db: Database, affiliateId: number): Promise<boolean> {
+  try {
+    const [store] = await db
+      .select({ userId: affiliates.userId })
+      .from(affiliates)
+      .where(eq(affiliates.id, affiliateId))
+      .limit(1);
+    const ownerUserId = store?.userId ?? null;
+    if (!ownerUserId) return false;
+    const [plan] = await db
+      .select({
+        tier: designerSubscriptions.tier,
+        status: designerSubscriptions.status,
+        currentPeriodEnd: designerSubscriptions.currentPeriodEnd,
+      })
+      .from(designerSubscriptions)
+      .where(eq(designerSubscriptions.userId, ownerUserId))
+      .orderBy(desc(designerSubscriptions.createdAt))
+      .limit(1);
+    if (!plan || plan.tier !== "designer_website" || plan.status !== "active") return false;
+    return !plan.currentPeriodEnd || plan.currentPeriodEnd.getTime() > Date.now();
+  } catch (error) {
+    if (!isMissingSchemaError(error)) throw error;
+    return false;
+  }
+}
+
 export async function loadFreeUsageGate(
   db: Database,
   user: GateUser,
@@ -232,11 +269,13 @@ export async function loadFreeUsageGate(
   const access = await resolveAffiliateAccess(db, user);
   if (!access) return uncappedGate(null, null, limit, user.email);
   const membershipStatus = await readMembershipStatus(db, access.affiliateId);
+  const hasDesignerWebsitePlan = await readDesignerWebsiteActive(db, access.affiliateId);
   if (
     !freeUsageApplies({
       role: user.role,
       hasAffiliate: true,
       membershipStatus,
+      hasDesignerWebsitePlan,
     })
   ) {
     return {

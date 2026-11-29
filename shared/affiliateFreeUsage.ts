@@ -101,6 +101,12 @@ export type FreeUsageBasis = {
   hasAffiliate: boolean;
   /** affiliates.membershipStatus; null when the row was not read or does not exist. */
   membershipStatus: string | null | undefined;
+  /**
+   * True when the store's owner holds an active $1,199 Designer + Website plan.
+   * That plan includes website and unlimited designer usage, so it removes the
+   * cap the same way an active membership does.
+   */
+  hasDesignerWebsitePlan?: boolean;
 };
 
 /** Only an active paid membership removes the cap. Pending, past_due, and cancelled are all capped. */
@@ -118,6 +124,8 @@ export function isPaidMembership(
 export function freeUsageApplies(basis: FreeUsageBasis): boolean {
   if (basis.role === "admin") return false;
   if (!basis.hasAffiliate) return false;
+  // The $1,199 Designer + Website plan carries unlimited designer usage.
+  if (basis.hasDesignerWebsitePlan) return false;
   return !isPaidMembership(basis.membershipStatus);
 }
 
