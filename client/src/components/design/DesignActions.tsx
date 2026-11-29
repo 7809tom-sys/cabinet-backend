@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from "react";
+import { useLocation } from "wouter";
 import { Save, FolderOpen, Download, Loader2, Clock, Send, Calculator, Printer, Ruler, ClipboardCheck, Lightbulb, TriangleAlert, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -427,6 +428,7 @@ export function DesignActions({
   const { t } = useLanguage();
   const storeScope = normalizeStoreScope(affiliateSlug);
   const utils = trpc.useUtils();
+  const [, navigate] = useLocation();
   const documentAccess = trpc.design.documentAccess.useQuery(
     { designId: currentDesignId ?? 1 },
     { enabled: isAuthenticated && currentDesignId != null, retry: false },
@@ -522,7 +524,29 @@ export function DesignActions({
       }
       setRequestQuote(false);
     },
-    onError: (e) => toast.error(t("dt_act_save_err"), { description: e.message }),
+    onError: (e) => {
+      // The server refuses with these two codes when a save is not allowed. Both
+      // need a way forward, not a red toast the customer cannot act on.
+      const code = e.data?.code;
+      if (code === "PAYMENT_REQUIRED") {
+        // Invite them to the payment page but do not yank them out of an open
+        // design mid-edit: navigating away here would discard unsaved work.
+        toast.error("You have used your three free designs", {
+          id: "designer-paywall",
+          description: "Choose a plan to keep saving designs.",
+          action: { label: "See plans", onClick: () => navigate("/plans") },
+        });
+        return;
+      }
+      if (code === "FORBIDDEN" && /verify your mobile/i.test(e.message)) {
+        toast.error("Verify your mobile number to save designs", {
+          id: "designer-verify-required",
+          description: e.message,
+        });
+        return;
+      }
+      toast.error(t("dt_act_save_err"), { description: e.message });
+    },
   });
 
   // A timer may only update a plan the customer has already explicitly named
