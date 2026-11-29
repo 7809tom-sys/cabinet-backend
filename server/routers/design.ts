@@ -43,6 +43,7 @@ import {
   type DesignConsumption,
 } from "../lib/designerAccess";
 import { roleIsUnlimitedForTesting } from "@shared/designerAccessPlans";
+import { hasDesignerImage } from "@shared/designerImageGate";
 import { decideAssistAccess } from "@shared/customerDirectory";
 import { filterCabinetSourceRows, loadAffiliateCatalogGate } from "../lib/affiliateCatalogGate";
 import { guardAffiliateFeature } from "../lib/affiliateFeaturePublish";
@@ -3006,7 +3007,9 @@ export const designRouter = router({
       const availableIds = new Set(availableSkuRows.map((r) => r.cabinetId));
 
       const catalog: FillCabinet[] = rows
-        .filter((r) => availableIds.has(r.id))
+        // A cabinet with no catalog image renders as an empty swatch in the
+        // palette, which reads as broken. Only offer items that have one.
+        .filter((r) => availableIds.has(r.id) && hasDesignerImage(r.catalogImageUrl))
         .map((r) => {
           let placement = r.placementType as FillCabinet["placement"] | null;
           if (!placement) {
