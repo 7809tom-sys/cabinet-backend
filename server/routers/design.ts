@@ -38,7 +38,6 @@ import {
 import {
   consumeDesignerDesign,
   DesignerAccessError,
-  loadVerifiedPhone,
   refundDesignerDesign,
   type DesignConsumption,
 } from "../lib/designerAccess";
@@ -231,8 +230,6 @@ async function linkDesignToCrmDeal(a: {
   userId: number;
   userName: string | null;
   userEmail: string | null;
-  /** The account holder's proven mobile and when it was proven, if verified. */
-  verifiedPhone?: { phone: string; verifiedAt: Date } | null;
 }) {
   const { db, designId, input, affiliateId, userId } = a;
   const c = input.customer;
@@ -248,11 +245,10 @@ async function linkDesignToCrmDeal(a: {
     shippingAddress: addressText,
     shippingAddressVerified: verified,
   };
-  // The proven number is written beside the customer's number, never over it,
-  // with the timestamp of the verification rather than the save.
-  const verifiedPhoneFields = a.verifiedPhone
-    ? { verifiedPhone: a.verifiedPhone.phone, verifiedPhoneAt: a.verifiedPhone.verifiedAt }
-    : {};
+  // NOTE: the verified mobile number is deliberately NOT written to crm_deals.
+  // Adding columns there broke the CRM board (select() expands to every column)
+  // before docs/sql/0298 had been run. It stays on designer_access.phoneE164 and
+  // can be surfaced on the deal once that migration is applied.
   const [link] = await db.select({ dealId: crmDealDesigns.dealId }).from(crmDealDesigns).where(eq(crmDealDesigns.designId, designId)).limit(1);
   let dealId: number | null = link?.dealId ?? null;
   if (dealId == null) {
@@ -269,7 +265,6 @@ async function linkDesignToCrmDeal(a: {
         source: "storefront",
         notes: affiliateId != null ? `Design saved from ${a.affiliateName ?? "affiliate"} designer.` : "Design saved from the Cabinet Dealz designer.",
         ...customerFields,
-        ...verifiedPhoneFields,
       });
       dealId = (dealRes as unknown as [{ insertId: number }])[0].insertId;
       if (lead) await db.update(designLeads).set({ dealId }).where(eq(designLeads.id, lead.id));
@@ -280,7 +275,7 @@ async function linkDesignToCrmDeal(a: {
   const valueFields = a.input.designValue && a.input.designValue > 0
     ? { designValue: a.input.designValue.toFixed(2), estimatedValue: a.input.designValue.toFixed(2) }
     : {};
-  await db.update(crmDeals).set({ ...customerFields, ...verifiedPhoneFields, ...valueFields }).where(eq(crmDeals.id, dealId));
+  await db.update(crmDeals).set({ ...customerFields, ...valueFields }).where(eq(crmDeals.id, dealId));
   await db.update(designLeads).set({ name: c.name.trim(), phone: c.phone.trim() }).where(and(eq(designLeads.email, email), affiliateId != null ? eq(designLeads.affiliateId, affiliateId) : isNull(designLeads.affiliateId)));
   // Automatic CRM dates: firstDesignSavedAt is set once (the contact's initial
   // design), lastDesignSavedAt moves on every save. Database clock only. Skipped
@@ -1879,8 +1874,7 @@ export const designRouter = router({
 	              eq(kitchenDesigns.userId, userId),
 	              designAffiliateScopeCondition(affiliateId),
 	            ));
-	          const verifiedPhone = await loadVerifiedPhone(db, userId).catch(() => null);
-	          const updatedDealId = await linkDesignToCrmDeal({ db, designId: input.id, input, affiliateId, affiliateName: affiliate?.storeName ?? null, userId, userName: ctx.user?.name ?? null, userEmail: ctx.user?.email ?? null, verifiedPhone });
+	          const updatedDealId = await linkDesignToCrmDeal({ db, designId: input.id, input, affiliateId, affiliateName: affiliate?.storeName ?? null, userId, userName: ctx.user?.name ?? null, userEmail: ctx.user?.email ?? null });
           return {
             id: input.id,
             recoveredFromStaleId: false,
@@ -1971,8 +1965,7 @@ export const designRouter = router({
       // affiliate designs, house CRM otherwise) carrying the full customer
       // contact captured at the designer gate. Existing contact data is never
       // erased; only blank fields are filled.
-      const verifiedPhone = await loadVerifiedPhone(db, userId).catch(() => null);
-      const dealId = await linkDesignToCrmDeal({ db, designId: insertId, input, affiliateId, affiliateName: affiliate?.storeName ?? null, userId, userName: ctx.user?.name ?? null, userEmail: ctx.user?.email ?? null, verifiedPhone });
+      const dealId = await linkDesignToCrmDeal({ db, designId: insertId, input, affiliateId, affiliateName: affiliate?.storeName ?? null, userId, userName: ctx.user?.name ?? null, userEmail: ctx.user?.email ?? null });
       // Push a CRM "design saved" event only for a NEW design (not every autosave).
       void emitCrmEvent({
         event: "design_saved",
