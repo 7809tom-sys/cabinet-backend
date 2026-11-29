@@ -83,6 +83,8 @@ type OrderRow = {
   qboSyncedAt?: Date | null;
   orderKind?: string | null;
   projectLabel?: string | null;
+  /** Null/undefined means the order has never been paid. */
+  paidAt?: Date | string | null;
 };
 
 const STATUS_COLORS: Record<Status, string> = {
@@ -337,6 +339,8 @@ function OrderDetailDialog({
 export default function IncomingOrdersAdmin() {
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [kindFilter, setKindFilter] = useState<string>("all");
+  // "unpaid" = no paidAt recorded, so the money was never collected.
+  const [paymentFilter, setPaymentFilter] = useState<string>("unpaid");
   const [expandedId, setExpandedId] = useState<number | null>(null);
   const [detailOrder, setDetailOrder] = useState<OrderRow | null>(null);
   const [qboOpen, setQboOpen] = useState(false);
@@ -415,7 +419,15 @@ export default function IncomingOrdersAdmin() {
   }
 
   const rows = (orders ?? []) as OrderRow[];
-  const visibleRows = rows.filter((order) => kindFilter === "all" || (order.orderKind ?? "standard") === kindFilter);
+  const visibleRows = rows
+    .filter((order) => kindFilter === "all" || (order.orderKind ?? "standard") === kindFilter)
+    // Unpaid first-class: an order with no paidAt was never paid for, even though
+    // its status may read "submitted".
+    .filter((order) => {
+      if (paymentFilter === "all") return true;
+      const paid = Boolean(order.paidAt);
+      return paymentFilter === "unpaid" ? !paid : paid;
+    });
 
   return (
     <div className="space-y-4">
@@ -492,6 +504,16 @@ export default function IncomingOrdersAdmin() {
             </PopoverContent>
           </Popover>
 
+          <Select value={paymentFilter} onValueChange={setPaymentFilter}>
+            <SelectTrigger className="w-44">
+              <SelectValue placeholder="Needs payment" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="unpaid">Needs payment</SelectItem>
+              <SelectItem value="paid">Paid</SelectItem>
+              <SelectItem value="all">All payments</SelectItem>
+            </SelectContent>
+          </Select>
           <Select value={kindFilter} onValueChange={setKindFilter}>
             <SelectTrigger className="w-40">
               <SelectValue placeholder="All kinds" />
@@ -582,6 +604,11 @@ export default function IncomingOrdersAdmin() {
                     <Badge className={`text-xs ${STATUS_COLORS[order.status]}`}>
                       {order.status}
                     </Badge>
+                    {!order.paidAt && order.status !== "cancelled" && (
+                      <Badge variant="destructive" className="text-xs" title="No payment has been recorded for this order">
+                        Unpaid
+                      </Badge>
+                    )}
                     <span className="text-sm text-muted-foreground hidden sm:block">
                       {order.originatorName || order.originatorEmail || "Guest"}
                     </span>
