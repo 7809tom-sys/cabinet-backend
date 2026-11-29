@@ -35,10 +35,11 @@ jobs:
       - name: Check out
         uses: actions/checkout@v4
 
+      # No `version` input: package.json already declares
+      # "packageManager": "pnpm@10.4.1", and passing a version here makes the
+      # action fail with "Multiple versions of pnpm specified".
       - name: Set up pnpm
         uses: pnpm/action-setup@v4
-        with:
-          version: 10
 
       - name: Set up Node
         uses: actions/setup-node@v4
