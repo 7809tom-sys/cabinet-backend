@@ -2645,6 +2645,11 @@ export const crmDeals = mysqlTable("crm_deals", {
   contactName: varchar("contactName", { length: 256 }),
   contactEmail: varchar("contactEmail", { length: 320 }),
   contactPhone: varchar("contactPhone", { length: 32 }),
+  // The ACCOUNT HOLDER's mobile, proven through Twilio Verify before a design
+  // could be saved. Deliberately separate from contactPhone, which is the
+  // homeowner's number typed into the save form. Stamped with when it was proven.
+  verifiedPhone: varchar("verifiedPhone", { length: 32 }),
+  verifiedPhoneAt: timestamp("verifiedPhoneAt"),
   company: varchar("company", { length: 256 }),
   location: varchar("location", { length: 256 }),
   language: mysqlEnum("language", ["en", "es"]).default("en").notNull(), // bilingual sales support
@@ -5232,7 +5237,19 @@ export const designerAccess = mysqlTable("designer_access", {
   userId: int("userId").notNull(),
   phoneHash: varchar("phoneHash", { length: 64 }),
   phoneLast4: varchar("phoneLast4", { length: 4 }),
+  /**
+   * The verified number itself. Needed because the CRM has to show sales staff
+   * which number the customer proved, and a hash cannot be read back. Never
+   * returned to the browser: the API exposes only phoneLast4.
+   */
+  phoneE164: varchar("phoneE164", { length: 32 }),
   phoneVerifiedAt: timestamp("phoneVerifiedAt"),
+  /**
+   * When the three free designs started. Equal to phoneVerifiedAt on a first
+   * verification and never moved afterwards, so the allowance window is fixed
+   * even if the customer verifies a second number later.
+   */
+  freeAllowanceStartedAt: timestamp("freeAllowanceStartedAt"),
   freeDesignsUsed: int("freeDesignsUsed").default(0).notNull(),
   designCredits: int("designCredits").default(0).notNull(),
   unlimitedUntil: timestamp("unlimitedUntil"),
