@@ -267,21 +267,29 @@ export async function markPhoneVerified(
 ): Promise<DesignerAccess> {
   const normalized = normalizePhoneE164(phoneE164);
   const existing = await ensureDesignerAccess(db, userId);
-  await db
-    .update(designerAccess)
-    .set({
-      phoneHash: hashPhoneE164(normalized),
-      phoneLast4: normalized.slice(-4),
-      // Kept so the CRM can show staff which number was proven; the API never
-      // returns it, only phoneLast4.
-      phoneE164: normalized,
-      phoneVerifiedAt: now,
-      // The three free designs start at the FIRST verification and that moment
-      // is never moved, so re-verifying a different number cannot restart the
-      // allowance.
-      ...(existing.freeAllowanceStartedAt ? {} : { freeAllowanceStartedAt: now }),
-    })
-    .where(eq(designerAccess.userId, userId));
+  const base = {
+    phoneHash: hashPhoneE164(normalized),
+    phoneLast4: normalized.slice(-4),
+    phoneVerifiedAt: now,
+  };
+  const full = {
+    ...base,
+    // Kept so staff can read which number was proven; the API never returns it.
+    phoneE164: normalized,
+    // The three free designs start at the FIRST verification and never move.
+    ...(existing.freeAllowanceStartedAt ? {} : { freeAllowanceStartedAt: now }),
+  };
+  try {
+    await db.update(designerAccess).set(full).where(eq(designerAccess.userId, userId));
+  } catch (error) {
+    // 0298 adds phoneE164 and freeAllowanceStartedAt. If it has not been run the
+    // verification must still succeed, just without the readable number.
+    if (!isDesignerAccessSchemaError(error)) throw error;
+    console.warn(
+      "[Designer access] Verifying without phoneE164/freeAllowanceStartedAt: run docs/sql/0298 to store the number for the CRM.",
+    );
+    await db.update(designerAccess).set(base).where(eq(designerAccess.userId, userId));
+  }
   const updated = await loadDesignerAccess(db, userId);
   if (!updated) throw new Error("Designer access row disappeared after verification.");
   return updated;

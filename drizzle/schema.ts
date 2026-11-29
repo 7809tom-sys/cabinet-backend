@@ -2645,11 +2645,6 @@ export const crmDeals = mysqlTable("crm_deals", {
   contactName: varchar("contactName", { length: 256 }),
   contactEmail: varchar("contactEmail", { length: 320 }),
   contactPhone: varchar("contactPhone", { length: 32 }),
-  // The ACCOUNT HOLDER's mobile, proven through Twilio Verify before a design
-  // could be saved. Deliberately separate from contactPhone, which is the
-  // homeowner's number typed into the save form. Stamped with when it was proven.
-  verifiedPhone: varchar("verifiedPhone", { length: 32 }),
-  verifiedPhoneAt: timestamp("verifiedPhoneAt"),
   company: varchar("company", { length: 256 }),
   location: varchar("location", { length: 256 }),
   language: mysqlEnum("language", ["en", "es"]).default("en").notNull(), // bilingual sales support
