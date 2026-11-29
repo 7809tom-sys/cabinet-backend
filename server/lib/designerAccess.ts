@@ -191,20 +191,34 @@ export async function createDesignerAccessCheckout(input: {
 
 // ─── Storage ─────────────────────────────────────────────────────────────────
 
-export function isMissingDesignerAccessTable(error: unknown): boolean {
+/**
+ * True when the failure is about the designer_access SCHEMA rather than about
+ * this customer: the tables are missing (0297) or a column added later is
+ * missing (0298). Either way the gate cannot be evaluated, so callers fail OPEN
+ * and let the customer save and order. Money must never be blocked by our own
+ * migration lag.
+ */
+export function isDesignerAccessSchemaError(error: unknown): boolean {
   const seen = new Set<unknown>();
   let cur: unknown = error;
   while (cur && typeof cur === "object" && !seen.has(cur)) {
     seen.add(cur);
     const e = cur as { message?: unknown; cause?: unknown; code?: unknown; errno?: unknown };
     const message = typeof e.message === "string" ? e.message : "";
-    if (/designer_access/i.test(message) && /doesn't exist|does not exist|unknown table|no such table/i.test(message)) {
-      return true;
+    if (/designer_access/i.test(message)) {
+      if (/doesn't exist|does not exist|unknown table|no such table/i.test(message)) return true;
+      if (/unknown column/i.test(message)) return true;
     }
     if ((e.code === "ER_NO_SUCH_TABLE" || e.errno === 1146) && /designer_access/i.test(message)) return true;
+    if ((e.code === "ER_BAD_FIELD_ERROR" || e.errno === 1054) && /designer_access/i.test(message)) return true;
     cur = e.cause;
   }
   return false;
+}
+
+/** Older name, kept so existing call sites keep compiling. */
+export function isMissingDesignerAccessTable(error: unknown): boolean {
+  return isDesignerAccessSchemaError(error);
 }
 
 async function safeWrite(label: string, write: () => Promise<unknown>): Promise<boolean> {

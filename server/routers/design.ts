@@ -44,6 +44,7 @@ import {
 } from "../lib/designerAccess";
 import { roleIsUnlimitedForTesting } from "@shared/designerAccessPlans";
 import { hasDesignerImage } from "@shared/designerImageGate";
+import { isTwilioVerifyConfigured } from "../lib/twilioVerify";
 import { decideAssistAccess } from "@shared/customerDirectory";
 import { filterCabinetSourceRows, loadAffiliateCatalogGate } from "../lib/affiliateCatalogGate";
 import { guardAffiliateFeature } from "../lib/affiliateFeaturePublish";
@@ -1911,12 +1912,23 @@ export const designRouter = router({
           consumerUse = await consumeDesignerDesign(db, userId);
         } catch (error) {
           if (error instanceof DesignerAccessError) {
-            throw new TRPCError({
-              code: error.code === "phone_unverified" ? "FORBIDDEN" : "PAYMENT_REQUIRED",
-              message: error.message,
-            });
+            // The customer is unverified. If we cannot actually send a code
+            // (Twilio unset, misconfigured, or the schema is behind), blocking
+            // the save would lose a sale over our own setup gap. Fail open and
+            // leave a log line instead.
+            if (error.code === "phone_unverified" && !isTwilioVerifyConfigured()) {
+              console.warn(
+                "[Designer access] Phone verification is not configured; allowing this save without counting it.",
+              );
+            } else {
+              throw new TRPCError({
+                code: error.code === "phone_unverified" ? "FORBIDDEN" : "PAYMENT_REQUIRED",
+                message: error.message,
+              });
+            }
+          } else {
+            throw error;
           }
-          throw error;
         }
       }
 
