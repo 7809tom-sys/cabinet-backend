@@ -35,6 +35,13 @@ import {
   usagePayload,
   writeDesignGrant,
 } from "../lib/affiliateFreeUsage";
+import {
+  consumeDesignerDesign,
+  DesignerAccessError,
+  refundDesignerDesign,
+  type DesignConsumption,
+} from "../lib/designerAccess";
+import { roleIsUnlimitedForTesting } from "@shared/designerAccessPlans";
 import { decideAssistAccess } from "@shared/customerDirectory";
 import { filterCabinetSourceRows, loadAffiliateCatalogGate } from "../lib/affiliateCatalogGate";
 import { guardAffiliateFeature } from "../lib/affiliateFeaturePublish";
@@ -1873,13 +1880,34 @@ export const designRouter = router({
 	        }
 	      }
 
-      // A brand-new saved design is one of the three things the free-use cap
-      // counts. Editing an existing design (the branch above) never counts, and
-      // autosave cannot create a design at all. An affiliate with an active
-      // membership, and anyone who is not an affiliate, is not capped.
+      // A brand-new saved design counts against a use cap. Editing an existing
+      // design (the branch above) never counts, and autosave cannot create a
+      // design at all. Which cap applies depends on the viewer: an affiliate is
+      // counted against the affiliate five-use ledger, and everyone else against
+      // the three-design consumer allowance.
       const usageGate = await loadFreeUsageGate(db, ctx.user);
       assertFreeUsageAvailable(usageGate, "design");
       const usageClaim = await claimFreeUsage(db, usageGate, "design", { userId });
+
+      // Anyone WITHOUT an affiliate ledger is counted against the three-design
+      // consumer allowance (shared/designerAccessPlans.ts) instead of the
+      // affiliate five. An affiliate keeps the ledger above, so one save is never
+      // charged to both systems. Staff roles (admin, designer, sales_rep) are
+      // exempt so internal testing never blocks on a counter.
+      let consumerUse: DesignConsumption | null = null;
+      if (usageGate.affiliateId === null && !roleIsUnlimitedForTesting(ctx.user.role)) {
+        try {
+          consumerUse = await consumeDesignerDesign(db, userId);
+        } catch (error) {
+          if (error instanceof DesignerAccessError) {
+            throw new TRPCError({
+              code: error.code === "phone_unverified" ? "FORBIDDEN" : "PAYMENT_REQUIRED",
+              message: error.message,
+            });
+          }
+          throw error;
+        }
+      }
 
       let result: unknown;
       try {
@@ -1902,6 +1930,9 @@ export const designRouter = router({
         // Nothing was saved, so the use is not spent.
         await releaseFreeUsage(db, usageClaim).catch((releaseError) => {
           console.warn("[Affiliate usage] Could not release the free use after a failed design insert.", releaseError);
+        });
+        await refundDesignerDesign(db, userId, consumerUse).catch((refundError) => {
+          console.warn("[Designer access] Could not refund the design use after a failed design insert.", refundError);
         });
         throw error;
       }

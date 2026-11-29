@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  DESIGNER_SUBSCRIPTION_TIER_IDS,
   DESIGNER_SUBSCRIPTION_TIERS,
   designerSubscriptionTier,
   designerSubscriptionTierChoices,
@@ -9,42 +10,36 @@ import {
 import { MEMBERSHIP_PLAN_OPTIONS } from "./affiliateMembershipPlans";
 
 describe("designer subscription tiers", () => {
-  it("prices Designer + Website at $1,199/year and Designer only at $1,599/year", () => {
+  it("offers the $1,199/year Designer + Website plan for affiliates with a website business", () => {
     expect(DESIGNER_SUBSCRIPTION_TIERS.designer_website.amountCents).toBe(119900);
-    expect(DESIGNER_SUBSCRIPTION_TIERS.designer_only.amountCents).toBe(159900);
     expect(formatTierPrice("designer_website")).toBe("$1,199/year");
-    expect(formatTierPrice("designer_only")).toBe("$1,599/year");
-  });
-
-  it("puts the website and purchasing club only on the $1,199 plan", () => {
     expect(DESIGNER_SUBSCRIPTION_TIERS.designer_website.includesWebsite).toBe(true);
     expect(DESIGNER_SUBSCRIPTION_TIERS.designer_website.includesPurchasingClub).toBe(true);
-    expect(DESIGNER_SUBSCRIPTION_TIERS.designer_only.includesWebsite).toBe(false);
-    expect(DESIGNER_SUBSCRIPTION_TIERS.designer_only.includesPurchasingClub).toBe(false);
   });
 
-  it("bills both plans yearly", () => {
+  it("has no $1,599 plan any more", () => {
+    // Retired Nov 29, 2026. Neither the roster nor any price may mention it.
+    expect(DESIGNER_SUBSCRIPTION_TIER_IDS).toEqual(["designer_website"]);
+    const amounts = Object.values(DESIGNER_SUBSCRIPTION_TIERS).map((tier) => tier.amountCents);
+    expect(amounts).not.toContain(159900);
+    expect(isDesignerSubscriptionTier("designer_only")).toBe(false);
+    expect(designerSubscriptionTier("designer_only")).toBeNull();
+  });
+
+  it("bills yearly", () => {
     expect(DESIGNER_SUBSCRIPTION_TIERS.designer_website.interval).toBe("year");
-    expect(DESIGNER_SUBSCRIPTION_TIERS.designer_only.interval).toBe("year");
   });
 
-  it("keeps Designer only as the higher-priced option", () => {
-    expect(DESIGNER_SUBSCRIPTION_TIERS.designer_only.amountCents).toBeGreaterThan(
-      DESIGNER_SUBSCRIPTION_TIERS.designer_website.amountCents,
-    );
-  });
-
-  it("shows the website plan first and recommended", () => {
+  it("shows exactly one plan and recommends it", () => {
     const choices = designerSubscriptionTierChoices();
-    expect(choices.map((c) => c.id)).toEqual(["designer_website", "designer_only"]);
+    expect(choices.map((c) => c.id)).toEqual(["designer_website"]);
     expect(choices[0].recommended).toBe(true);
-    expect(choices[1].recommended).toBe(false);
   });
 
   it("rejects unknown tiers", () => {
-    expect(isDesignerSubscriptionTier("designer_only")).toBe(true);
     expect(isDesignerSubscriptionTier("monthly")).toBe(false);
     expect(designerSubscriptionTier("nope")).toBeNull();
+    expect(designerSubscriptionTier(undefined)).toBeNull();
   });
 
   it("leaves the affiliate membership prices alone", () => {

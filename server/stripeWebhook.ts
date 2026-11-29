@@ -18,6 +18,7 @@ import { rememberOrderStripePayout } from "./lib/orderStripePayout";
 import { createDbPaymentLinkContext, createDrizzleStripePaymentStore } from "./stripePaymentStore";
 import { handleMembershipStripeEvent } from "./lib/affiliateMembershipWebhook";
 import { handleDesignerSubscriptionStripeEvent } from "./lib/designerSubscription";
+import { handleDesignerAccessStripeEvent } from "./lib/designerAccess";
 import {
   configuredWebhookSecrets,
   recordStripeWebhookEvent,
@@ -90,6 +91,17 @@ export function registerStripeWebhook(app: Express): void {
               typeof session.payment_intent === "string"
                 ? session.payment_intent
                 : session.payment_intent?.id ?? null;
+
+            // A designer access plan ($9.99 pack, $169/month or $1,499/year
+            // unlimited) carries purpose=designer_access. Like a membership it
+            // never creates an order, so it is handled before the order path.
+            const designerAccess = await handleDesignerAccessStripeEvent(event);
+            if (designerAccess.handled) {
+              console.log(
+                `[Stripe Webhook] Designer access ${designerAccess.action} for user ${designerAccess.userId ?? "unknown"} (session ${session.id})`,
+              );
+              break;
+            }
 
             // A designer subscription Checkout ($1,199 / $1,599 a year) carries
             // purpose=designer_subscription. Like a membership, it never creates
@@ -181,6 +193,11 @@ export function registerStripeWebhook(app: Express): void {
           case "invoice.paid":
           case "invoice.payment_failed":
           case "customer.subscription.deleted": {
+            const designerAccess = await handleDesignerAccessStripeEvent(event);
+            if (designerAccess.handled) {
+              console.log(`[Stripe Webhook] Designer access ${designerAccess.action} (${event.type})`);
+              break;
+            }
             const designerPlan = await handleDesignerSubscriptionStripeEvent(event);
             if (designerPlan.handled) {
               console.log(`[Stripe Webhook] Designer subscription ${designerPlan.action} (${event.type})`);
