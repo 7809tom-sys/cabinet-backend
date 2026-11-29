@@ -52,6 +52,7 @@ import { paymentsRouter } from "./routers/payments";
 import { consultationsRouter } from "./routers/consultations";
 import { affiliateMembershipRouter } from "./routers/affiliateMembership";
 import { designerSubscriptionRouter } from "./routers/designerSubscription";
+import { designerAccessRouter } from "./routers/designerAccess";
 import { affiliateStorefrontNameRouter } from "./routers/affiliateStorefrontName";
 import { siteSettingsRouter } from "./routers/siteSettings";
 import { skuAdminRouter } from "./routers/skuAdmin";
@@ -221,6 +222,7 @@ export const appRouter = router({
   consultations: consultationsRouter,
   affiliateMembership: affiliateMembershipRouter,
   designerSubscription: designerSubscriptionRouter,
+  designerAccess: designerAccessRouter,
   // Final onboarding step: the affiliate claims the website name that publishes
   // their storefront at /store/<slug>. Backend for the frontend onboarding wizard.
   affiliateStorefrontName: affiliateStorefrontNameRouter,

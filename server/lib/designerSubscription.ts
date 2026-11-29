@@ -147,8 +147,12 @@ export async function loadMyDesignerSubscription(db: Db, userId: number): Promis
       .orderBy(desc(designerSubscriptions.createdAt))
       .limit(1);
     if (!row) return null;
+    // A historical row may still carry a retired tier (designer_only was removed
+    // on Nov 29, 2026). Ignore it rather than surfacing a plan we no longer sell.
+    const tier = designerSubscriptionTier(row.tier);
+    if (!tier) return null;
     return {
-      tier: row.tier,
+      tier: tier.id,
       status: row.status,
       amountCents: row.amountCents,
       currentPeriodEnd: row.currentPeriodEnd ? row.currentPeriodEnd.toISOString() : null,

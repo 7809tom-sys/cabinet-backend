@@ -5218,6 +5218,54 @@ export const designerSubscriptions = mysqlTable("designer_subscriptions", {
 }));
 export type DesignerSubscription = typeof designerSubscriptions.$inferSelect;
 
+/**
+ * One row per user: the phone-verification state and design balance that gate
+ * the kitchen designer (docs/sql/0297_designer_access.tidb.sql).
+ *
+ * freeDesignsUsed counts against FREE_DESIGN_ALLOWANCE (3). designCredits is the
+ * paid balance topped up by the one-time $9.99 pack. unlimitedUntil is set while
+ * a $169/month or $1,499/year plan is paid through, and those users skip both
+ * counters entirely.
+ */
+export const designerAccess = mysqlTable("designer_access", {
+  id: int("id").autoincrement().primaryKey(),
+  userId: int("userId").notNull(),
+  phoneHash: varchar("phoneHash", { length: 64 }),
+  phoneLast4: varchar("phoneLast4", { length: 4 }),
+  phoneVerifiedAt: timestamp("phoneVerifiedAt"),
+  freeDesignsUsed: int("freeDesignsUsed").default(0).notNull(),
+  designCredits: int("designCredits").default(0).notNull(),
+  unlimitedUntil: timestamp("unlimitedUntil"),
+  planId: varchar("planId", { length: 64 }),
+  stripeCustomerId: varchar("stripeCustomerId", { length: 255 }),
+  stripeSubscriptionId: varchar("stripeSubscriptionId", { length: 255 }),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => ({
+  userUq: uniqueIndex("designer_access_user_uq").on(t.userId),
+  subscriptionUq: uniqueIndex("designer_access_subscription_uq").on(t.stripeSubscriptionId),
+}));
+export type DesignerAccess = typeof designerAccess.$inferSelect;
+
+/**
+ * One row per paid one-time pack. The unique Stripe Checkout session id makes a
+ * retried webhook a no-op instead of granting the five designs twice.
+ */
+export const designerAccessPurchases = mysqlTable("designer_access_purchases", {
+  id: int("id").autoincrement().primaryKey(),
+  userId: int("userId").notNull(),
+  planId: varchar("planId", { length: 64 }).notNull(),
+  designsAdded: int("designsAdded").notNull(),
+  amountCents: int("amountCents").notNull(),
+  stripeCheckoutSessionId: varchar("stripeCheckoutSessionId", { length: 255 }).notNull(),
+  stripePaymentIntentId: varchar("stripePaymentIntentId", { length: 255 }),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, (t) => ({
+  sessionUq: uniqueIndex("designer_access_purchases_session_uq").on(t.stripeCheckoutSessionId),
+  userIdx: index("designer_access_purchases_user_idx").on(t.userId),
+}));
+export type DesignerAccessPurchase = typeof designerAccessPurchases.$inferSelect;
+
 export const kitchenRules = mysqlTable("kitchen_rules", {
   id: int("id").autoincrement().primaryKey(),
   ruleCode: varchar("ruleCode", { length: 80 }).notNull().unique(),

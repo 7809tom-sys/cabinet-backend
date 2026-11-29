@@ -25,12 +25,29 @@ export function hashPhoneE164(phoneE164: string): string {
   return createHash("sha256").update(phoneE164).digest("hex");
 }
 
+/**
+ * Twilio accepts two credential shapes for Verify: the account SID + auth token,
+ * or an API Key SID + secret. The account pair wins when both are present,
+ * because it is the pair operations documents and rotates independently of keys.
+ */
+export function twilioCredentials(): { username: string; password: string } | null {
+  if (ENV.twilioAccountSid && ENV.twilioAuthToken) {
+    return { username: ENV.twilioAccountSid, password: ENV.twilioAuthToken };
+  }
+  if (ENV.twilioApiKey && ENV.twilioApiSecret) {
+    return { username: ENV.twilioApiKey, password: ENV.twilioApiSecret };
+  }
+  return null;
+}
+
 export function isTwilioVerifyConfigured(): boolean {
-  return Boolean(ENV.twilioApiKey && ENV.twilioApiSecret && ENV.twilioVerifyServiceSid);
+  return Boolean(twilioCredentials() && ENV.twilioVerifyServiceSid);
 }
 
 function twilioAuthorizationHeader(): string {
-  return `Basic ${Buffer.from(`${ENV.twilioApiKey}:${ENV.twilioApiSecret}`).toString("base64")}`;
+  const credentials = twilioCredentials();
+  if (!credentials) throw new Error("Twilio credentials are not configured.");
+  return `Basic ${Buffer.from(`${credentials.username}:${credentials.password}`).toString("base64")}`;
 }
 
 async function twilioVerifyRequest(path: "Verifications" | "VerificationCheck", body: Record<string, string>): Promise<TwilioVerificationResponse> {

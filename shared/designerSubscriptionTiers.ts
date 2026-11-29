@@ -1,19 +1,27 @@
 // Designer subscription tiers. Requested by Tom by voice on Nov 25, 2026,
-// 9:05 AM CT; corrected to yearly prices at 9:53 AM CT. Two annual plans:
+// 9:05 AM CT; corrected to yearly prices at 9:53 AM CT.
+//
+// ONE annual plan, for affiliates who get a website business:
 //
 //   designer_website  $1,199/year   Designer + your own custom website, and the
 //                                   purchasing club is included.
-//   designer_only     $1,599/year   Designer only. No website, no purchasing
-//                                   club. Priced higher on purpose: the website
-//                                   plan is the one we want people to pick.
+//
+// The former $1,599 "Designer only" plan was RETIRED on Nov 29, 2026: there is
+// no $1,599 plan. It is intentionally absent below, so no page, Checkout, or
+// admin surface can offer or price it. The database enum still accepts the old
+// value so a historical row remains readable; designerSubscription.ts ignores
+// it on read.
+//
+// Consumer designer pricing ($9.99 for five designs, $169/month, $1,499/year)
+// lives in shared/designerAccessPlans.ts and is separate from this plan.
 //
 // These are separate from the affiliate membership ($169/month or $1,195/year
 // in shared/affiliate.ts), which is unchanged. This file is the single source
-// of truth for both tier prices; the pricing page and the Stripe Checkout
-// line item both read from here, so copy and charge never drift.
+// of truth for the plan price; the pricing page and the Stripe Checkout line
+// item both read from here, so copy and charge never drift.
 // No database, no Stripe client, no clock.
 
-export const DESIGNER_SUBSCRIPTION_TIER_IDS = ["designer_website", "designer_only"] as const;
+export const DESIGNER_SUBSCRIPTION_TIER_IDS = ["designer_website"] as const;
 export type DesignerSubscriptionTier = (typeof DESIGNER_SUBSCRIPTION_TIER_IDS)[number];
 
 export interface DesignerSubscriptionTierOption {
@@ -45,18 +53,6 @@ export const DESIGNER_SUBSCRIPTION_TIERS: Record<DesignerSubscriptionTier, Desig
     includesWebsite: true,
     includesPurchasingClub: true,
     recommended: true,
-  },
-  designer_only: {
-    id: "designer_only",
-    name: "Designer only",
-    amountCents: 159900,
-    interval: "year",
-    tagline: "The kitchen designer on its own. No website and no purchasing club.",
-    includes: ["Kitchen designer"],
-    excludes: ["Custom website", "Purchasing club"],
-    includesWebsite: false,
-    includesPurchasingClub: false,
-    recommended: false,
   },
 };
 

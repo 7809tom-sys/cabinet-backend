@@ -35,6 +35,11 @@ export const ENV = {
   // values are intentionally absent from all client-side environment exposure.
   twilioApiKey: process.env.TWILIO_API_KEY ?? "",
   twilioApiSecret: process.env.TWILIO_API_SECRET ?? "",
+  // Account-level credentials. Twilio accepts either an account SID + auth token
+  // or an API Key SID + secret; whichever pair is present is used, with the
+  // account pair preferred. Both are server-only.
+  twilioAccountSid: process.env.TWILIO_ACCOUNT_SID ?? "",
+  twilioAuthToken: process.env.TWILIO_AUTH_TOKEN ?? "",
   twilioVerifyServiceSid: process.env.TWILIO_VERIFY_SERVICE_SID ?? "",
   // Gemini Nano Banana image generation is server-only. Never expose this key
   // through Vite or return it from an administrator status endpoint.

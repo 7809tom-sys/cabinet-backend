@@ -30,18 +30,12 @@ describe("designer subscription checkout", () => {
     expect(params.subscription_data?.metadata?.purpose).toBe("designer_subscription");
   });
 
-  it("bills Designer only at 159900 cents a year", () => {
-    const params = buildDesignerSubscriptionCheckoutParams({ ...base, tier: "designer_only" });
-    expect(params.line_items?.[0]?.price_data?.unit_amount).toBe(159900);
-  });
-
   it("is never mistaken for the affiliate membership", () => {
-    const params = buildDesignerSubscriptionCheckoutParams({ ...base, tier: "designer_only" });
+    const params = buildDesignerSubscriptionCheckoutParams({ ...base, tier: "designer_website" });
     const metadata = params.metadata as Record<string, string>;
     expect(isDesignerSubscriptionMetadata(metadata)).toBe(true);
     expect(isMembershipCheckoutMetadata(metadata)).toBe(false);
     expect(designerSubscriptionProductName("designer_website")).not.toMatch(/affiliate membership/i);
-    expect(designerSubscriptionProductName("designer_only")).not.toMatch(/affiliate membership/i);
   });
 
   it("leaves other Stripe events to the order and membership handlers", async () => {
