@@ -32,9 +32,10 @@ describe("designer paywall trigger", () => {
     expect(paywall).toContain("onClick: () => navigate");
   });
 
-  it("explains the phone-verification refusal too", () => {
+  it("opens the verification dialog for the phone refusal", () => {
     expect(source).toContain('code === "FORBIDDEN"');
-    expect(source).toContain("Verify your mobile number to save designs");
+    expect(source).toContain("setVerifyOpen(true)");
+    expect(source).toContain("<DesignerPhoneVerificationDialog");
   });
 
   it("keeps the generic error path for everything else", () => {

@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { useLocation } from "wouter";
+import { DesignerPhoneVerificationDialog } from "./DesignerPhoneVerificationDialog";
 import { Save, FolderOpen, Download, Loader2, Clock, Send, Calculator, Printer, Ruler, ClipboardCheck, Lightbulb, TriangleAlert, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -429,6 +430,9 @@ export function DesignActions({
   const storeScope = normalizeStoreScope(affiliateSlug);
   const utils = trpc.useUtils();
   const [, navigate] = useLocation();
+  // Opened when a save is refused because the account holder has not verified a
+  // mobile number yet.
+  const [verifyOpen, setVerifyOpen] = useState(false);
   const documentAccess = trpc.design.documentAccess.useQuery(
     { designId: currentDesignId ?? 1 },
     { enabled: isAuthenticated && currentDesignId != null, retry: false },
@@ -539,10 +543,9 @@ export function DesignActions({
         return;
       }
       if (code === "FORBIDDEN" && /verify your mobile/i.test(e.message)) {
-        toast.error("Verify your mobile number to save designs", {
-          id: "designer-verify-required",
-          description: e.message,
-        });
+        // The dialog IS the way forward. A toast on its own told the customer
+        // what was wrong and left them with nothing to press.
+        setVerifyOpen(true);
         return;
       }
       toast.error(t("dt_act_save_err"), { description: e.message });
@@ -1123,6 +1126,14 @@ export function DesignActions({
       <Button variant="outline" size="icon" className="h-7 w-7" onClick={openFabricatorSheet} title={hasFullDocumentAccess ? t("dt_act_fabricator_btn") : "Fabricator sheet is available to authorized project staff"}>
         <Ruler className="h-3.5 w-3.5" />
       </Button>
+
+      {/* Mobile verification, opened when a save is refused for an unverified
+          number. Retries the same save once the code is accepted. */}
+      <DesignerPhoneVerificationDialog
+        open={verifyOpen}
+        onOpenChange={setVerifyOpen}
+        onVerified={() => handleSave()}
+      />
     </>
   );
 }
