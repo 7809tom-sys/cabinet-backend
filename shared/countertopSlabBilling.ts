@@ -106,34 +106,90 @@ export function slabsNeeded(squareFeet: unknown, slabSqFt: number = CORIAN_SHEET
 // Slabs are counted by fitting each break-to-break countertop piece onto the
 // product's real slab, not by dividing square feet (scraps from two pieces
 // can't be joined). The customer chooses before ordering:
-//  - "no-seams": every piece is cut whole from a slab.
-//  - "seams":    a piece may be cut straight ACROSS its length (never along its
-//                depth). Every part keeps the piece's full depth, and is at
-//                least MIN_SEAM_PART_IN long. Seam positions are chosen to use
-//                the fewest slabs.
-// Pure and shared-safe: no client or server imports. The frontend cuts the
-// design into pieces (lib/countertopSlabPieces) and passes length x depth here.
+//  - "no-seams": a piece that fits a slab whole stays whole. A piece too big
+//                for one slab is cut only where the slab size forces it, and
+//                those cuts are shown and listed as seams.
+//  - "seams":    cuts are allowed wherever they save slabs (fewest slabs, then
+//                fewest cuts); no cut at all when it saves nothing.
+// Cuts (Tom, 5:28 PM and 5:51 PM ET):
+//  - An L or U piece is cut at its corners the way a fabricator would: at the
+//    joints between its runs, into L-shaped or straight parts. A 45 degree
+//    corner top always stays with one of its legs (never cut out alone).
+//  - A straight cut ACROSS a run's length; every part keeps its true depth and
+//    is at least MIN_SEAM_PART_IN long. Nothing is ever cut along the depth.
+//  - No cut falls over a sink cutout or within SINK_SEAM_CLEARANCE_IN of it.
+// Parts are fitted by their real outlines (an L part can take a straight part
+// in its empty corner), on a SLAB_GRID_IN grid rounded outward, so placements
+// never overlap and never leave the slab, whatever 90 degree turn is used. A
+// part that can't fit even after every allowed cut is listed in `unplaced`
+// and is never put on a slab.
+// Pure and shared-safe: no client or server imports. The frontend sends each
+// piece's run outlines and sink cutouts (plan inches); a piece without
+// outlines is treated as a plain length x depth rectangle.
 
 export type CountertopSeamMode = "no-seams" | "seams";
 export const MIN_SEAM_PART_IN = 12;
+export const SINK_SEAM_CLEARANCE_IN = 3;
+export const SLAB_GRID_IN = 0.5;
 
-/** One break-to-break piece: its rectangle, length >= depth. */
-export interface SlabPieceInput { id?: string; label?: string; lengthIn: number; depthIn: number }
+export interface SlabPoint { x: number; y: number }
+/** One countertop run of a piece: a convex outline in plan inches. */
+export interface SlabRunInput { id?: string; outline: SlabPoint[] }
+/** A sink cutout (or the sink cabinet's footprint when the cutout is unknown), plan inches. */
+export interface SlabSinkZone { label?: string; outline: SlabPoint[] }
+/** One break-to-break piece: its overall box (length >= depth), and its run outlines when known. */
+export interface SlabPieceInput {
+  id?: string;
+  label?: string;
+  lengthIn: number;
+  depthIn: number;
+  runs?: SlabRunInput[];
+  sinks?: SlabSinkZone[];
+}
 /** A slab, long side first. */
 export interface SlabDimensions { lengthIn: number; widthIn: number }
-export interface SlabPart { id: string; pieceId: string; label: string; lengthIn: number; depthIn: number; startIn: number }
-export interface SlabPlacement { partId: string; label: string; x: number; y: number; w: number; h: number; rotated: boolean }
+export interface SlabPart {
+  id: string;
+  pieceId: string;
+  label: string;
+  /** The part's box, long side first. */
+  lengthIn: number;
+  depthIn: number;
+  startIn: number;
+  /** "straight", "L" or "U" style shape, from its runs. */
+  shape: "straight" | "L" | "U" | "other";
+  /** The part's real outline: convex polygons in plan inches. */
+  outline: SlabPoint[][];
+}
+export interface SlabPlacement {
+  partId: string;
+  label: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  rotated: boolean;
+  /** The part's outline on the slab (slab inches, x along the slab length). */
+  outline: SlabPoint[][];
+}
+export interface SlabCutLine { pieceId: string; kind: "corner" | "seam"; from: SlabPoint; to: SlabPoint }
 export interface PieceSlabFit {
   mode: CountertopSeamMode;
   slabCount: number;
   slabs: SlabPlacement[][];
   parts: SlabPart[];
-  /** Seam offsets along each piece, measured from its start. */
+  /** Straight seam offsets along each rectangle-only piece, from its start (legacy pieces). */
   seamsByPiece: Record<string, number[]>;
-  /** Pieces longer than a slab: they need a seam even with "No seams". */
+  /** Every cut, corner or straight, in plan inches (pieces with outlines) or piece inches (rectangles). */
+  cutLines: SlabCutLine[];
+  /** Pieces that could not stay whole: cut because they are bigger than one slab. */
   oversize: string[];
+  /** Parts that don't fit a slab even after every allowed cut: flagged, never placed. */
+  unplaced: string[];
   /** True when at least one piece is really cut. */
   seamsCut: boolean;
+  /** How many sink cutouts the cuts were kept clear of. 0 means no sink was given. */
+  sinksChecked: number;
 }
 export interface CountertopSlabLayout { pieces: SlabPieceInput[]; slabSize: string | SlabDimensions; seamMode?: CountertopSeamMode | null }
 
@@ -158,180 +214,681 @@ export function parseSlabDimensions(size: unknown): SlabDimensions | null {
 }
 
 const r1 = (n: number) => Math.round(n * 10) / 10;
+const r3 = (n: number) => Math.round(n * 1000) / 1000;
 const EPS = 1e-6;
 
-function cleanPieces(pieces: readonly SlabPieceInput[]): Required<SlabPieceInput>[] {
+type Pt = SlabPoint;
+type CleanPiece = { id: string; label: string; lengthIn: number; depthIn: number; runs: { id: string; outline: Pt[] }[]; sinks: SlabSinkZone[]; geometry: boolean };
+
+function cleanPoints(points: unknown): Pt[] | null {
+  if (!Array.isArray(points) || points.length < 3) return null;
+  const out = points.map((p) => ({ x: Number((p as Pt)?.x), y: Number((p as Pt)?.y) }));
+  return out.every((p) => Number.isFinite(p.x) && Number.isFinite(p.y)) ? out : null;
+}
+
+function cleanPieces(pieces: readonly SlabPieceInput[]): CleanPiece[] {
   return pieces
     .map((p, i) => {
       const a = Number(p.lengthIn);
       const b = Number(p.depthIn);
-      return { id: p.id ?? `piece-${i + 1}`, label: p.label ?? `Piece ${i + 1}`, lengthIn: Math.max(a, b), depthIn: Math.min(a, b) };
+      const runs = (Array.isArray(p.runs) ? p.runs : [])
+        .map((run, j) => ({ id: typeof run?.id === "string" ? run.id : `run-${j + 1}`, outline: cleanPoints(run?.outline) }))
+        .filter((run): run is { id: string; outline: Pt[] } => run.outline != null && Math.abs(polyArea(run.outline)) > 1);
+      const sinks = (Array.isArray(p.sinks) ? p.sinks : [])
+        .map((s) => ({ label: typeof s?.label === "string" ? s.label : "Sink", outline: cleanPoints(s?.outline) }))
+        .filter((s): s is { label: string; outline: Pt[] } => s.outline != null);
+      const geometry = runs.length > 0;
+      const length = Math.max(a, b);
+      const depth = Math.min(a, b);
+      return {
+        id: p.id ?? `piece-${i + 1}`,
+        label: p.label ?? `Piece ${i + 1}`,
+        lengthIn: length,
+        depthIn: depth,
+        // A piece without outlines is its plain rectangle (older quotes).
+        runs: geometry ? runs : [{ id: "rect", outline: [{ x: 0, y: 0 }, { x: length, y: 0 }, { x: length, y: depth }, { x: 0, y: depth }] }],
+        sinks: geometry ? sinks : [],
+        geometry,
+      };
     })
     .filter((p) => p.lengthIn > 0 && p.depthIn > 0);
 }
 
-function fitsSlab(l: number, d: number, slab: SlabDimensions): boolean {
-  return (l <= slab.lengthIn + EPS && d <= slab.widthIn + EPS) || (d <= slab.lengthIn + EPS && l <= slab.widthIn + EPS);
+function pieceInputOf(p: CleanPiece): SlabPieceInput {
+  const base: SlabPieceInput = { id: p.id, label: p.label, lengthIn: p.lengthIn, depthIn: p.depthIn };
+  return p.geometry ? { ...base, runs: p.runs, ...(p.sinks.length ? { sinks: p.sinks } : {}) } : base;
 }
 
-type Free = { x: number; y: number; w: number; h: number };
-type Rect = { id: string; label: string; l: number; d: number };
-
-/** Guillotine packing, best short-side fit, 90 degree turns allowed. */
-function packOnce(rects: readonly Rect[], slab: SlabDimensions): SlabPlacement[][] | null {
-  const slabs: { placements: SlabPlacement[]; free: Free[] }[] = [];
-  const place = (s: { placements: SlabPlacement[]; free: Free[] }, r: Rect): boolean => {
-    let best: { fi: number; rotated: boolean; score: number } | null = null;
-    s.free.forEach((f, fi) => {
-      for (const rotated of [false, true]) {
-        const w = rotated ? r.d : r.l;
-        const h = rotated ? r.l : r.d;
-        if (w <= f.w + EPS && h <= f.h + EPS) {
-          const score = Math.min(f.w - w, f.h - h);
-          if (!best || score < best.score - EPS) best = { fi, rotated, score };
-        }
-      }
-    });
-    if (!best) return false;
-    const { fi, rotated } = best as { fi: number; rotated: boolean };
-    const f = s.free[fi]!;
-    const w = rotated ? r.d : r.l;
-    const h = rotated ? r.l : r.d;
-    s.placements.push({ partId: r.id, label: r.label, x: f.x, y: f.y, w, h, rotated });
-    s.free.splice(fi, 1);
-    const splitVertical = f.w - w < f.h - h;
-    const a = splitVertical ? { x: f.x + w, y: f.y, w: f.w - w, h } : { x: f.x + w, y: f.y, w: f.w - w, h: f.h };
-    const b = splitVertical ? { x: f.x, y: f.y + h, w: f.w, h: f.h - h } : { x: f.x, y: f.y + h, w, h: f.h - h };
-    for (const x of [a, b]) if (x.w > 1 && x.h > 1) s.free.push(x);
-    return true;
-  };
-  for (const r of rects) {
-    if (!fitsSlab(r.l, r.d, slab)) return null;
-    if (slabs.some((s) => place(s, r))) continue;
-    const s = { placements: [] as SlabPlacement[], free: [{ x: 0, y: 0, w: slab.lengthIn, h: slab.widthIn }] };
-    place(s, r);
-    slabs.push(s);
+// ── Geometry helpers ──
+function polyArea(poly: readonly Pt[]): number {
+  let a = 0;
+  for (let i = 0; i < poly.length; i += 1) {
+    const p = poly[i]!;
+    const q = poly[(i + 1) % poly.length]!;
+    a += p.x * q.y - q.x * p.y;
   }
-  return slabs.map((s) => s.placements);
+  return a / 2;
 }
 
-/** Try a few orders and keep the packing with the fewest slabs. */
-export function packRects(rects: readonly Rect[], slab: SlabDimensions): SlabPlacement[][] | null {
-  const orders = [
-    (a: Rect, b: Rect) => b.l * b.d - a.l * a.d || b.l - a.l,
-    (a: Rect, b: Rect) => b.l - a.l || b.d - a.d,
-    (a: Rect, b: Rect) => b.d - a.d || b.l - a.l,
-  ];
-  let best: SlabPlacement[][] | null = null;
-  for (const order of orders) {
-    const packed = packOnce([...rects].sort(order), slab);
-    if (packed && (!best || packed.length < best.length)) best = packed;
+/** Keep the part of a convex polygon where nx*x + ny*y <= c. */
+function clipHalf(poly: readonly Pt[], nx: number, ny: number, c: number): Pt[] {
+  const out: Pt[] = [];
+  for (let i = 0; i < poly.length; i += 1) {
+    const p = poly[i]!;
+    const q = poly[(i + 1) % poly.length]!;
+    const dp = nx * p.x + ny * p.y - c;
+    const dq = nx * q.x + ny * q.y - c;
+    if (dp <= EPS) out.push(p);
+    if ((dp < -EPS && dq > EPS) || (dp > EPS && dq < -EPS)) {
+      const t = dp / (dp - dq);
+      out.push({ x: p.x + (q.x - p.x) * t, y: p.y + (q.y - p.y) * t });
+    }
+  }
+  return out;
+}
+
+function rotatePts(poly: readonly Pt[], angle: number): Pt[] {
+  const c = Math.cos(angle);
+  const s = Math.sin(angle);
+  return poly.map((p) => ({ x: p.x * c - p.y * s, y: p.x * s + p.y * c }));
+}
+
+function bbox(polys: readonly (readonly Pt[])[]) {
+  let minX = Infinity; let minY = Infinity; let maxX = -Infinity; let maxY = -Infinity;
+  for (const poly of polys) for (const p of poly) {
+    minX = Math.min(minX, p.x); minY = Math.min(minY, p.y); maxX = Math.max(maxX, p.x); maxY = Math.max(maxY, p.y);
+  }
+  return { minX, minY, maxX, maxY, w: maxX - minX, h: maxY - minY };
+}
+
+/** Edge directions (mod 90 degrees) of the longer edges: the ways a part can sit square on a slab. */
+function squareAngles(polys: readonly (readonly Pt[])[]): number[] {
+  const angles: { a: number; len: number }[] = [];
+  for (const poly of polys) for (let i = 0; i < poly.length; i += 1) {
+    const p = poly[i]!;
+    const q = poly[(i + 1) % poly.length]!;
+    const len = Math.hypot(q.x - p.x, q.y - p.y);
+    if (len < 1) continue;
+    let a = Math.atan2(q.y - p.y, q.x - p.x) % (Math.PI / 2);
+    if (a < 0) a += Math.PI / 2;
+    if (Math.PI / 2 - a < 1e-3) a = 0;
+    const hit = angles.find((x) => Math.abs(x.a - a) < 1e-3);
+    if (hit) hit.len += len; else angles.push({ a, len });
+  }
+  angles.sort((x, y) => y.len - x.len);
+  return (angles.length ? angles : [{ a: 0, len: 0 }]).slice(0, 3).map((x) => x.a);
+}
+
+/** The smallest box lined up with one of the polygons' edges, long side first, and its frame. */
+function minBox(polys: readonly (readonly Pt[])[]) {
+  let best: { angle: number; lengthIn: number; depthIn: number; minU: number; maxU: number; minV: number; maxV: number } | null = null;
+  for (const base of squareAngles(polys)) {
+    for (const angle of [base, base + Math.PI / 2]) {
+      const b = bbox(polys.map((poly) => rotatePts(poly, -angle)));
+      const cand = { angle, lengthIn: b.w, depthIn: b.h, minU: b.minX, maxU: b.maxX, minV: b.minY, maxV: b.maxY };
+      if (b.w + EPS < b.h) continue;
+      if (!best || cand.lengthIn * cand.depthIn < best.lengthIn * best.depthIn - 1e-6) best = cand;
+    }
+  }
+  if (!best) {
+    const b = bbox(polys);
+    best = { angle: 0, lengthIn: Math.max(b.w, b.h), depthIn: Math.min(b.w, b.h), minU: b.minX, maxU: b.maxX, minV: b.minY, maxV: b.maxY };
   }
   return best;
 }
 
-/** Part lengths for a piece cut at the given seam offsets. */
-function partsFor(piece: Required<SlabPieceInput>, seams: readonly number[]): SlabPart[] {
-  const cuts = [0, ...seams, piece.lengthIn];
-  return cuts.slice(1).map((end, i) => ({
-    id: seams.length ? `${piece.id}.${i + 1}` : piece.id,
-    pieceId: piece.id,
-    label: seams.length ? `${piece.label}${String.fromCharCode(97 + i)}` : piece.label,
-    lengthIn: r1(end - cuts[i]!),
-    depthIn: piece.depthIn,
-    startIn: r1(cuts[i]!),
-  }));
+function distPointSeg(p: Pt, a: Pt, b: Pt): number {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const len2 = dx * dx + dy * dy;
+  const t = len2 === 0 ? 0 : Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / len2));
+  return Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy));
 }
 
-/** Fewest equal-ish seams that make every part fit the slab (for a piece longer than a slab). */
-function forcedSeams(piece: Required<SlabPieceInput>, slab: SlabDimensions): number[] | null {
-  if (fitsSlab(piece.lengthIn, piece.depthIn, slab)) return [];
-  const maxLen = piece.depthIn <= slab.widthIn + EPS ? slab.lengthIn : piece.depthIn <= slab.lengthIn + EPS ? slab.widthIn : 0;
-  if (maxLen <= 0) return null;
-  const count = Math.ceil(piece.lengthIn / maxLen - 1e-9);
-  return Array.from({ length: count - 1 }, (_, i) => r1((piece.lengthIn / count) * (i + 1)));
+function segsCross(a: Pt, b: Pt, c: Pt, d: Pt): boolean {
+  const o = (p: Pt, q: Pt, r: Pt) => (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x);
+  return o(a, b, c) * o(a, b, d) < 0 && o(c, d, a) * o(c, d, b) < 0;
 }
 
-/** Seam options for one piece: none (or the forced ones), then single seams along its length. */
-function seamOptions(piece: Required<SlabPieceInput>, slab: SlabDimensions, step: number): number[][] {
-  const forced = forcedSeams(piece, slab);
-  if (forced == null) return [];
-  const options: number[][] = [forced];
-  if (forced.length === 0 && piece.lengthIn >= 2 * MIN_SEAM_PART_IN) {
-    for (let at = MIN_SEAM_PART_IN; at <= piece.lengthIn - MIN_SEAM_PART_IN + EPS; at += step) {
-      const a = r1(at);
-      if (fitsSlab(a, piece.depthIn, slab) && fitsSlab(piece.lengthIn - a, piece.depthIn, slab)) options.push([a]);
-    }
+function pointInPoly(p: Pt, poly: readonly Pt[]): boolean {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i, i += 1) {
+    const a = poly[i]!;
+    const b = poly[j]!;
+    if ((a.y > p.y) !== (b.y > p.y) && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) inside = !inside;
   }
-  if (forced.length === 1 && piece.lengthIn >= 2 * MIN_SEAM_PART_IN) {
-    for (let at = MIN_SEAM_PART_IN; at <= piece.lengthIn - MIN_SEAM_PART_IN + EPS; at += step) {
-      const a = r1(at);
-      if (a !== forced[0] && fitsSlab(a, piece.depthIn, slab) && fitsSlab(piece.lengthIn - a, piece.depthIn, slab)) options.push([a]);
-    }
+  return inside;
+}
+
+/** Distance from a cut line to a sink outline (0 when the line crosses it). */
+function segToPolyDistance(a: Pt, b: Pt, poly: readonly Pt[]): number {
+  if (pointInPoly(a, poly) || pointInPoly(b, poly)) return 0;
+  let d = Infinity;
+  for (let i = 0; i < poly.length; i += 1) {
+    const p = poly[i]!;
+    const q = poly[(i + 1) % poly.length]!;
+    if (segsCross(a, b, p, q)) return 0;
+    d = Math.min(d, distPointSeg(p, a, b), distPointSeg(q, a, b), distPointSeg(a, p, q), distPointSeg(b, p, q));
   }
-  return options;
+  return d;
 }
 
-function evaluate(pieces: Required<SlabPieceInput>[], seams: number[][], slab: SlabDimensions) {
-  const parts = pieces.flatMap((p, i) => partsFor(p, seams[i]!));
-  const slabs = packRects(parts.map((p) => ({ id: p.id, label: p.label, l: p.lengthIn, d: p.depthIn })), slab);
-  return { parts, slabs };
+function clearOfSinks(line: { from: Pt; to: Pt }, sinks: readonly SlabSinkZone[]): boolean {
+  return sinks.every((s) => segToPolyDistance(line.from, line.to, s.outline) >= SINK_SEAM_CLEARANCE_IN - 1e-6);
 }
 
-/**
- * Fit pieces on slabs. "no-seams": every piece whole (a piece longer than a
- * slab gets the fewest forced seams and is listed in `oversize`). "seams":
- * straight cuts across the length chosen to use the fewest slabs; never more
- * slabs than "no-seams", and no seam at all when it saves nothing.
- */
-export function fitPiecesOnSlabs(input: readonly SlabPieceInput[], slab: SlabDimensions, mode: CountertopSeamMode): PieceSlabFit {
-  const pieces = cleanPieces(input);
-  const forced = pieces.map((p) => forcedSeams(p, slab));
-  const impossible = pieces.filter((_, i) => forced[i] == null).map((p) => p.label);
-  const usable = pieces.filter((_, i) => forced[i] != null);
-  const base = usable.map((p) => forcedSeams(p, slab)!);
-  const oversize = [...impossible, ...usable.filter((_, i) => base[i]!.length > 0).map((p) => p.label)];
-  const result = (seams: number[][], m: CountertopSeamMode): PieceSlabFit => {
-    const { parts, slabs } = evaluate(usable, seams, slab);
-    const seamsByPiece: Record<string, number[]> = {};
-    usable.forEach((p, i) => { if (seams[i]!.length) seamsByPiece[p.id] = seams[i]!; });
-    return { mode: m, slabCount: slabs?.length ?? 0, slabs: slabs ?? [], parts, seamsByPiece, oversize, seamsCut: seams.some((s) => s.length > 0) };
-  };
-  const noSeams = result(base, "no-seams");
-  if (mode === "no-seams" || usable.length === 0) return noSeams;
-
-  const area = usable.reduce((sum, p) => sum + p.lengthIn * p.depthIn, 0);
-  const lowerBound = Math.max(1, Math.ceil(area / (slab.lengthIn * slab.widthIn) - 1e-9));
-  if (noSeams.slabCount <= lowerBound) return { ...noSeams, mode: "seams" };
-
-  const step = usable.length <= 2 ? 1 : usable.length <= 4 ? 3 : 6;
-  const options = usable.map((p) => seamOptions(p, slab, step));
-  let best = { seams: base, count: noSeams.slabCount, cuts: base.reduce((n, s) => n + s.length, 0) };
-  const consider = (seams: number[][]) => {
-    const { slabs } = evaluate(usable, seams, slab);
-    if (!slabs) return;
-    const cuts = seams.reduce((n, s) => n + s.length, 0);
-    if (slabs.length < best.count || (slabs.length === best.count && cuts < best.cuts)) best = { seams: seams.map((s) => [...s]), count: slabs.length, cuts };
-  };
-  const combos = options.reduce((n, o) => n * Math.max(1, o.length), 1);
-  if (combos <= 40000) {
-    const walk = (i: number, acc: number[][]) => {
-      if (best.count <= lowerBound && best.cuts <= 1) return;
-      if (i === options.length) { consider(acc); return; }
-      for (const option of options[i]!) walk(i + 1, [...acc, option]);
-    };
-    walk(0, []);
-  } else {
-    // Many pieces: improve one piece at a time, twice round.
-    let current = base.map((s) => [...s]);
-    for (let round = 0; round < 2; round += 1) {
-      for (let i = 0; i < options.length; i += 1) {
-        for (const option of options[i]!) consider(current.map((s, j) => (j === i ? option : s)));
-        current = best.seams.map((s) => [...s]);
+/** Where two convex outlines share an edge (their joint), or null. */
+function sharedEdge(a: readonly Pt[], b: readonly Pt[]): { from: Pt; to: Pt } | null {
+  let best: { from: Pt; to: Pt; len: number } | null = null;
+  for (let i = 0; i < a.length; i += 1) {
+    const p = a[i]!;
+    const q = a[(i + 1) % a.length]!;
+    const len = Math.hypot(q.x - p.x, q.y - p.y);
+    if (len < 1) continue;
+    const ux = (q.x - p.x) / len;
+    const uy = (q.y - p.y) / len;
+    for (let j = 0; j < b.length; j += 1) {
+      const r = b[j]!;
+      const s = b[(j + 1) % b.length]!;
+      const off = (pt: Pt) => Math.abs((pt.x - p.x) * uy - (pt.y - p.y) * ux);
+      if (off(r) > 0.5 || off(s) > 0.5) continue;
+      const tr = (r.x - p.x) * ux + (r.y - p.y) * uy;
+      const ts = (s.x - p.x) * ux + (s.y - p.y) * uy;
+      const lo = Math.max(0, Math.min(tr, ts));
+      const hi = Math.min(len, Math.max(tr, ts));
+      if (hi - lo >= 1 && (!best || hi - lo > best.len)) {
+        best = { from: { x: p.x + ux * lo, y: p.y + uy * lo }, to: { x: p.x + ux * hi, y: p.y + uy * hi }, len: hi - lo };
       }
     }
   }
-  return best.count < noSeams.slabCount ? result(best.seams, "seams") : { ...noSeams, mode: "seams" };
+  return best ? { from: best.from, to: best.to } : null;
+}
+
+// ── Raster masks: a part's real outline on the slab grid, rounded outward ──
+type Mask = { w: number; h: number; rows: number[][]; cells: number; angle: number; minX: number; minY: number; realW: number; realH: number };
+
+function rasterize(polys: readonly (readonly Pt[])[], angle: number): Mask {
+  const rotated = polys.map((poly) => rotatePts(poly, -angle));
+  const b = bbox(rotated);
+  const shifted = rotated.map((poly) => poly.map((p) => ({ x: p.x - b.minX, y: p.y - b.minY })));
+  const g = SLAB_GRID_IN;
+  const e = 1e-4;
+  const h = Math.max(1, Math.ceil(b.h / g - e));
+  const w = Math.max(1, Math.ceil(b.w / g - e));
+  const rows: number[][] = [];
+  let cells = 0;
+  for (let r = 0; r < h; r += 1) {
+    const y0 = r * g + e;
+    const y1 = (r + 1) * g - e;
+    const spans: [number, number][] = [];
+    for (const poly of shifted) {
+      const strip = clipHalf(clipHalf(poly, 0, -1, -y0), 0, 1, y1);
+      if (strip.length < 2) continue;
+      let minX = Infinity; let maxX = -Infinity;
+      for (const p of strip) { minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x); }
+      const a = Math.max(0, Math.floor((minX + e) / g));
+      const z = Math.min(w - 1, Math.ceil((maxX - e) / g) - 1);
+      if (z >= a) spans.push([a, z]);
+    }
+    spans.sort((x, y) => x[0] - y[0]);
+    const merged: number[] = [];
+    for (const [a, z] of spans) {
+      const n = merged.length;
+      if (n && a <= merged[n - 1]! + 1) merged[n - 1] = Math.max(merged[n - 1]!, z);
+      else merged.push(a, z);
+    }
+    for (let i = 0; i < merged.length; i += 2) cells += merged[i + 1]! - merged[i]! + 1;
+    rows.push(merged);
+  }
+  return { w, h, rows, cells, angle, minX: b.minX, minY: b.minY, realW: b.w, realH: b.h };
+}
+
+const maskCache = new Map<string, Mask[]>();
+
+/** Every square way the part can lie on a slab (each a different mask). */
+function partMasks(_key: string, polys: readonly (readonly Pt[])[]): Mask[] {
+  // Keyed by the exact outline, so different designs never share a mask.
+  const key = polys.map((poly) => poly.map((p) => `${r3(p.x)},${r3(p.y)}`).join(";")).join("|");
+  const hit = maskCache.get(key);
+  if (hit) return hit;
+  const masks: Mask[] = [];
+  const seen = new Set<string>();
+  for (const base of squareAngles(polys)) {
+    for (let k = 0; k < 4; k += 1) {
+      const m = rasterize(polys, base + (k * Math.PI) / 2);
+      const sig = `${m.w}x${m.h}:${m.rows.map((r) => r.join(",")).join("|")}`;
+      if (seen.has(sig)) continue;
+      seen.add(sig);
+      masks.push(m);
+    }
+  }
+  if (maskCache.size > 4000) maskCache.clear();
+  maskCache.set(key, masks);
+  return masks;
+}
+
+class SlabGrid {
+  readonly W: number;
+  readonly H: number;
+  /** free[y][x] = free cells in a row starting at x. */
+  readonly free: Int32Array[];
+  freeCells: number;
+  constructor(slab: SlabDimensions) {
+    this.W = Math.floor(slab.lengthIn / SLAB_GRID_IN + 1e-6);
+    this.H = Math.floor(slab.widthIn / SLAB_GRID_IN + 1e-6);
+    this.free = Array.from({ length: this.H }, () => {
+      const row = new Int32Array(this.W + 1);
+      for (let x = this.W - 1; x >= 0; x -= 1) row[x] = row[x + 1]! + 1;
+      return row;
+    });
+    this.freeCells = this.W * this.H;
+  }
+  fits(m: Mask, ox: number, oy: number): boolean {
+    for (let r = 0; r < m.h; r += 1) {
+      const spans = m.rows[r]!;
+      const row = this.free[oy + r]!;
+      for (let i = 0; i < spans.length; i += 2) {
+        if (row[ox + spans[i]!]! < spans[i + 1]! - spans[i]! + 1) return false;
+      }
+    }
+    return true;
+  }
+  /** Lowest, then leftmost, spot for a mask, or null. */
+  spot(m: Mask): { x: number; y: number } | null {
+    if (m.w > this.W || m.h > this.H || m.cells > this.freeCells) return null;
+    for (let oy = 0; oy + m.h <= this.H; oy += 1) {
+      for (let ox = 0; ox + m.w <= this.W; ox += 1) if (this.fits(m, ox, oy)) return { x: ox, y: oy };
+    }
+    return null;
+  }
+  place(m: Mask, ox: number, oy: number): void {
+    for (let r = 0; r < m.h; r += 1) {
+      const spans = m.rows[r]!;
+      const row = this.free[oy + r]!;
+      for (let i = 0; i < spans.length; i += 2) for (let x = ox + spans[i]!; x <= ox + spans[i + 1]!; x += 1) row[x] = 0;
+      for (let x = this.W - 1; x >= 0; x -= 1) row[x] = row[x]! === 0 ? 0 : row[x + 1]! + 1;
+    }
+    this.freeCells -= m.cells;
+  }
+}
+
+type PackPart = { id: string; label: string; key: string; polys: Pt[][] };
+
+function placementFor(part: PackPart, m: Mask, at: { x: number; y: number }): SlabPlacement {
+  const x = at.x * SLAB_GRID_IN;
+  const y = at.y * SLAB_GRID_IN;
+  const outline = part.polys.map((poly) => rotatePts(poly, -m.angle).map((p) => ({ x: r3(p.x - m.minX + x), y: r3(p.y - m.minY + y) })));
+  const quarter = Math.round(m.angle / (Math.PI / 2));
+  return { partId: part.id, label: part.label, x, y, w: r1(m.realW), h: r1(m.realH), rotated: quarter % 2 !== 0, outline };
+}
+
+function packOnce(parts: readonly PackPart[], slab: SlabDimensions): SlabPlacement[][] | null {
+  const grids: { grid: SlabGrid; placements: SlabPlacement[] }[] = [];
+  for (const part of parts) {
+    const masks = partMasks(part.key, part.polys);
+    let done = false;
+    for (const g of grids) {
+      let best: { m: Mask; at: { x: number; y: number } } | null = null;
+      for (const m of masks) {
+        const at = g.grid.spot(m);
+        if (at && (!best || at.y < best.at.y || (at.y === best.at.y && (at.x < best.at.x || (at.x === best.at.x && m.h < best.m.h))))) best = { m, at };
+      }
+      if (best) { g.grid.place(best.m, best.at.x, best.at.y); g.placements.push(placementFor(part, best.m, best.at)); done = true; break; }
+    }
+    if (done) continue;
+    const grid = new SlabGrid(slab);
+    const flat = masks.filter((m) => m.w <= grid.W && m.h <= grid.H).sort((a, b) => a.h - b.h)[0];
+    if (!flat) return null; // bigger than the slab in every orientation: never placed
+    grid.place(flat, 0, 0);
+    grids.push({ grid, placements: [placementFor(part, flat, { x: 0, y: 0 })] });
+  }
+  return grids.map((g) => g.placements);
+}
+
+/** Pack parts on as few slabs as possible (a few orders tried). Null when a part can't fit at all. */
+function packParts(parts: readonly PackPart[], slab: SlabDimensions): SlabPlacement[][] | null {
+  const area = (p: PackPart) => p.polys.reduce((s, poly) => s + Math.abs(polyArea(poly)), 0);
+  const long = (p: PackPart) => { const b = minBox(p.polys); return b.lengthIn; };
+  const orders = [
+    (a: PackPart, b: PackPart) => area(b) - area(a) || long(b) - long(a),
+    (a: PackPart, b: PackPart) => long(b) - long(a) || area(b) - area(a),
+  ];
+  let best: SlabPlacement[][] | null = null;
+  for (const order of orders) {
+    const packed = packOnce([...parts].sort(order), slab);
+    if (packed && (!best || packed.length < best.length)) best = packed;
+    if (best && best.length === 1) break;
+  }
+  return best;
+}
+
+/** Rectangles on slabs (kept for callers that only have sizes). */
+export function packRects(rects: readonly { id: string; label: string; l: number; d: number }[], slab: SlabDimensions): SlabPlacement[][] | null {
+  return packParts(rects.map((r) => ({ id: r.id, label: r.label, key: `rect:${r.l}x${r.d}`, polys: [[{ x: 0, y: 0 }, { x: r.l, y: 0 }, { x: r.l, y: r.d }, { x: 0, y: r.d }]] })), slab);
+}
+
+function maskFitsSlab(key: string, polys: readonly (readonly Pt[])[], slab: SlabDimensions): boolean {
+  const W = Math.floor(slab.lengthIn / SLAB_GRID_IN + 1e-6);
+  const H = Math.floor(slab.widthIn / SLAB_GRID_IN + 1e-6);
+  return partMasks(key, polys).some((m) => m.w <= W && m.h <= H);
+}
+
+// ── Cutting a piece ──
+type Node = { id: string; poly: Pt[]; corner: boolean; base: string };
+type Joint = { a: number; b: number; from: Pt; to: Pt; forced: boolean };
+type Plan = { groups: Node[][]; lines: SlabCutLine[]; cornerCuts: number; seamCuts: number; key: string };
+
+function nodeFrame(poly: readonly Pt[]) {
+  return minBox([poly]);
+}
+
+/** Split a run straight across its length at `at` inches from its start. */
+function splitNode(node: Node, at: number, tag: string): { a: Node; b: Node; line: { from: Pt; to: Pt } } | null {
+  const f = nodeFrame(node.poly);
+  const ux = Math.cos(f.angle);
+  const uy = Math.sin(f.angle);
+  const cut = f.minU + at;
+  const a = clipHalf(node.poly, ux, uy, cut);
+  const b = clipHalf(node.poly, -ux, -uy, -cut);
+  if (a.length < 3 || b.length < 3 || Math.abs(polyArea(a)) < 1 || Math.abs(polyArea(b)) < 1) return null;
+  const onCut = node.poly.length ? [...a, ...b].filter((p) => Math.abs(p.x * ux + p.y * uy - cut) < 1e-3) : [];
+  if (onCut.length < 2) return null;
+  const vs = onCut.map((p) => -p.x * uy + p.y * ux);
+  const lo = Math.min(...vs);
+  const hi = Math.max(...vs);
+  const toWorld = (v: number): Pt => ({ x: cut * ux - v * uy, y: cut * uy + v * ux });
+  return {
+    a: { id: `${node.id}<${tag}`, poly: a, corner: false, base: node.base },
+    b: { id: `${node.id}>${tag}`, poly: b, corner: false, base: node.base },
+    line: { from: toWorld(lo), to: toWorld(hi) },
+  };
+}
+
+function jointsOf(nodes: readonly Node[], forcedPairs: ReadonlySet<string>): Joint[] {
+  const joints: Joint[] = [];
+  for (let i = 0; i < nodes.length; i += 1) {
+    for (let j = i + 1; j < nodes.length; j += 1) {
+      const edge = sharedEdge(nodes[i]!.poly, nodes[j]!.poly);
+      if (edge) joints.push({ a: i, b: j, ...edge, forced: forcedPairs.has(`${nodes[i]!.id}|${nodes[j]!.id}`) || forcedPairs.has(`${nodes[j]!.id}|${nodes[i]!.id}`) });
+    }
+  }
+  return joints;
+}
+
+/** A run is a corner top when it meets two runs along joints that are not parallel. */
+function markCorners(nodes: Node[]): void {
+  const joints = jointsOf(nodes, new Set());
+  nodes.forEach((node, i) => {
+    const dirs = joints.filter((j) => j.a === i || j.b === i).map((j) => {
+      const len = Math.hypot(j.to.x - j.from.x, j.to.y - j.from.y) || 1;
+      return { x: (j.to.x - j.from.x) / len, y: (j.to.y - j.from.y) / len };
+    });
+    node.corner = dirs.some((d, k) => dirs.slice(k + 1).some((e) => Math.abs(d.x * e.y - d.y * e.x) > 0.2));
+  });
+}
+
+function shapeOf(group: readonly Node[]): SlabPart["shape"] {
+  const corners = group.filter((n) => n.corner).length;
+  if (group.length === 1) return "straight";
+  const joints = jointsOf(group, new Set());
+  const turns = joints.filter((j) => {
+    // A joint is a turn when the two runs' long directions differ.
+    const fa = nodeFrame(group[j.a]!.poly);
+    const fb = nodeFrame(group[j.b]!.poly);
+    return Math.abs(Math.sin(fa.angle - fb.angle)) > 0.2;
+  }).length;
+  const t = Math.max(turns, corners);
+  return t === 0 ? "straight" : t === 1 ? "L" : t === 2 ? "U" : "other";
+}
+
+/** Fewest straight cuts that make a run fit a slab, kept clear of sinks; null when it can't. */
+function forcedSplit(node: Node, slab: SlabDimensions, sinks: readonly SlabSinkZone[]): { parts: Node[]; lines: { from: Pt; to: Pt }[] } | null {
+  const f = nodeFrame(node.poly);
+  const maxLen = f.depthIn <= slab.widthIn + EPS ? slab.lengthIn : f.depthIn <= slab.lengthIn + EPS ? slab.widthIn : 0;
+  if (maxLen <= 0) return null;
+  const L = f.lengthIn;
+  const fitsWith = (cuts: number[]) => {
+    let rest = node;
+    const parts: Node[] = [];
+    const lines: { from: Pt; to: Pt }[] = [];
+    let start = 0;
+    for (let k = 0; k < cuts.length; k += 1) {
+      const at = cuts[k]!;
+      const s = splitNode(rest, at - start, `f${k}`);
+      if (!s || !clearOfSinks(s.line, sinks)) return null;
+      parts.push(s.a); lines.push(s.line); rest = s.b; start = at;
+    }
+    parts.push(rest);
+    const ok = parts.every((p) => maskFitsSlab(`poly:${p.poly.map((q) => `${r3(q.x)},${r3(q.y)}`).join(";")}`, [p.poly], slab));
+    return ok ? { parts, lines } : null;
+  };
+  for (let count = Math.max(1, Math.ceil(L / maxLen - 1e-9)); count <= Math.ceil(L / MIN_SEAM_PART_IN); count += 1) {
+    if (count === 1) { const whole = fitsWith([]); if (whole) return whole; continue; }
+    // Equal parts first, then cuts nudged in 1 in steps to clear a sink.
+    const equal = Array.from({ length: count - 1 }, (_, i) => r1((L / count) * (i + 1)));
+    const tryCuts = (cuts: number[]) => {
+      const sorted = [...cuts].sort((a, b) => a - b);
+      const lens = [0, ...sorted, L].slice(1).map((v, i, arr) => v - (i === 0 ? 0 : arr[i - 1]!));
+      if (lens.some((x) => x < MIN_SEAM_PART_IN - EPS || x > maxLen + EPS)) return null;
+      return fitsWith(sorted);
+    };
+    const direct = tryCuts(equal);
+    if (direct) return direct;
+    for (let shift = 1; shift <= maxLen; shift += 1) {
+      for (const sign of [1, -1]) {
+        for (let k = 0; k < equal.length; k += 1) {
+          const cuts = equal.map((c, i) => (i === k ? r1(c + sign * shift) : c));
+          const got = tryCuts(cuts);
+          if (got) return got;
+        }
+      }
+    }
+  }
+  return null;
+}
+
+function groupKey(group: readonly Node[]): string {
+  return group.map((n) => n.id).sort().join("+");
+}
+
+/** Every way to cut one piece for a mode: corner cuts at run joints, plus (seams) one straight cut. */
+function piecePlans(piece: CleanPiece, slab: SlabDimensions, mode: CountertopSeamMode, step: number): Plan[] {
+  const runs: Node[] = piece.runs.map((run) => ({ id: run.id, poly: polyArea(run.outline) < 0 ? [...run.outline].reverse() : [...run.outline], corner: false, base: run.id }));
+  markCorners(runs);
+  const variants: { nodes: Node[]; forced: Set<string>; lines: SlabCutLine[] }[] = [{ nodes: runs, forced: new Set(), lines: [] }];
+  if (mode === "seams") {
+    runs.forEach((node, i) => {
+      if (node.corner) return;
+      const len = nodeFrame(node.poly).lengthIn;
+      for (let at = MIN_SEAM_PART_IN; at <= len - MIN_SEAM_PART_IN + EPS; at += step) {
+        const s = splitNode(node, r1(at), `s${r1(at)}`);
+        if (!s || !clearOfSinks(s.line, piece.sinks)) continue;
+        const nodes = [...runs.slice(0, i), s.a, s.b, ...runs.slice(i + 1)];
+        variants.push({ nodes, forced: new Set([`${s.a.id}|${s.b.id}`]), lines: [{ pieceId: piece.id, kind: "seam", ...s.line }] });
+      }
+    });
+  }
+  const plans: Plan[] = [];
+  const seenKeys = new Set<string>();
+  for (const v of variants) {
+    const joints = jointsOf(v.nodes, v.forced);
+    const free = joints.filter((j) => !j.forced);
+    const subsets: number[][] = [];
+    const n = free.length;
+    if (n <= 10) for (let mask = 0; mask < 1 << n; mask += 1) subsets.push(free.map((_, k) => k).filter((k) => mask & (1 << k)));
+    else { subsets.push([]); free.forEach((_, a) => { subsets.push([a]); free.forEach((__, b) => { if (b > a) subsets.push([a, b]); }); }); }
+    for (const subset of subsets) {
+      const cutList = subset.map((k) => free[k]!);
+      const cut = new Set(cutList);
+      if (cutList.some((j) => !clearOfSinks(j, piece.sinks))) continue;
+      const parent = v.nodes.map((_, i) => i);
+      const find = (i: number): number => (parent[i] === i ? i : (parent[i] = find(parent[i]!)));
+      for (const j of joints) if (!j.forced && !cut.has(j)) parent[find(j.a)] = find(j.b);
+      const groupsMap = new Map<number, Node[]>();
+      v.nodes.forEach((node, i) => groupsMap.set(find(i), [...(groupsMap.get(find(i)) ?? []), node]));
+      let groups = Array.from(groupsMap.values());
+      // A corner top always stays with one of its legs.
+      if (groups.some((g) => g.length === 1 && g[0]!.corner && v.nodes.length > 1)) continue;
+      const lines: SlabCutLine[] = [...v.lines, ...cutList.map((j) => ({ pieceId: piece.id, kind: "corner" as const, from: j.from, to: j.to }))];
+      // A group too big for one slab: a single run gets the fewest straight cuts; otherwise this plan can't work.
+      const next: Node[][] = [];
+      let ok = true;
+      let forcedSeams = 0;
+      for (const g of groups) {
+        if (maskFitsSlab(`g:${piece.id}:${groupKey(g)}`, g.map((x) => x.poly), slab)) { next.push(g); continue; }
+        if (g.length !== 1) { ok = false; break; }
+        const split = forcedSplit(g[0]!, slab, piece.sinks);
+        if (!split) { ok = false; break; }
+        split.parts.forEach((p) => next.push([p]));
+        split.lines.forEach((line) => lines.push({ pieceId: piece.id, kind: "seam", ...line }));
+        forcedSeams += split.lines.length;
+      }
+      if (!ok) continue;
+      groups = next;
+      const key = groups.map(groupKey).sort().join("/");
+      if (seenKeys.has(key)) continue;
+      seenKeys.add(key);
+      plans.push({ groups, lines, cornerCuts: cut.size, seamCuts: v.lines.length + forcedSeams, key });
+    }
+  }
+  return plans;
+}
+
+function partsOf(piece: CleanPiece, plan: Plan): SlabPart[] {
+  const many = plan.groups.length > 1;
+  return plan.groups.map((g, i) => {
+    const box = minBox(g.map((n) => n.poly));
+    return {
+      id: many ? `${piece.id}.${i + 1}` : piece.id,
+      pieceId: piece.id,
+      label: many ? `${piece.label}${String.fromCharCode(97 + i)}` : piece.label,
+      lengthIn: r1(box.lengthIn),
+      depthIn: r1(box.depthIn),
+      startIn: 0,
+      shape: shapeOf(g),
+      outline: g.map((n) => n.poly.map((p) => ({ x: r3(p.x), y: r3(p.y) }))),
+    };
+  });
+}
+
+/** Order a piece's parts along its length, so a/b/c read left to right. */
+function orderGroups(plan: Plan): Plan {
+  const angle = minBox(plan.groups.flatMap((g) => g.map((n) => n.poly))).angle;
+  const u = (g: Node[]) => Math.min(...g.flatMap((n) => rotatePts(n.poly, -angle).map((p) => p.x)));
+  return { ...plan, groups: [...plan.groups].sort((a, b) => u(a) - u(b)) };
+}
+
+function packKey(piece: CleanPiece, part: SlabPart, group: readonly Node[]): PackPart {
+  return { id: part.id, label: part.label, key: `g:${piece.id}:${groupKey(group)}`, polys: group.map((n) => n.poly) };
+}
+
+function evaluatePlans(pieces: readonly CleanPiece[], plans: readonly Plan[], slab: SlabDimensions) {
+  const parts: SlabPart[] = [];
+  const pack: PackPart[] = [];
+  pieces.forEach((piece, i) => {
+    const plan = orderGroups(plans[i]!);
+    const ps = partsOf(piece, plan);
+    ps.forEach((p, k) => { parts.push(p); pack.push(packKey(piece, p, plan.groups[k]!)); });
+  });
+  return { parts, slabs: packParts(pack, slab) };
+}
+
+const cutCount = (plans: readonly Plan[]) => plans.reduce((n, p) => n + p.cornerCuts + p.seamCuts, 0);
+
+/**
+ * Fit pieces on slabs. "no-seams": a piece that fits whole stays whole; one too
+ * big for a slab gets the cuts that use the fewest slabs (listed in `oversize`,
+ * drawn as cut lines). "seams": corner and straight cuts chosen to use the
+ * fewest slabs; never more slabs than "no-seams", and no cut when it saves nothing.
+ */
+export function fitPiecesOnSlabs(input: readonly SlabPieceInput[], slab: SlabDimensions, mode: CountertopSeamMode): PieceSlabFit {
+  const all = cleanPieces(input);
+  const sinksChecked = all.reduce((n, p) => n + p.sinks.length, 0);
+  // Plans for "no-seams": whole when it fits, else the forced cut options.
+  const forcedPlans = all.map((piece) => {
+    const plans = piecePlans(piece, slab, "no-seams", 6);
+    const whole = plans.find((p) => p.groups.length === 1 && p.cornerCuts === 0 && p.seamCuts === 0);
+    return whole ? [whole] : plans.filter((p) => p.groups.length > 1);
+  });
+  const unplaced = all.filter((_, i) => forcedPlans[i]!.length === 0).map((p) => p.label);
+  const usableIdx = all.map((_, i) => i).filter((i) => forcedPlans[i]!.length > 0);
+  const pieces = usableIdx.map((i) => all[i]!);
+  const oversize = usableIdx.filter((i) => forcedPlans[i]![0]!.groups.length > 1).map((i) => all[i]!.label);
+
+  const result = (plans: Plan[], m: CountertopSeamMode): PieceSlabFit => {
+    const { parts, slabs } = evaluatePlans(pieces, plans, slab);
+    const seamsByPiece: Record<string, number[]> = {};
+    const cutLines = plans.flatMap((p) => p.lines).map((l) => ({ ...l, from: { x: r3(l.from.x), y: r3(l.from.y) }, to: { x: r3(l.to.x), y: r3(l.to.y) } }));
+    pieces.forEach((piece, i) => {
+      if (piece.geometry) return;
+      const offsets = plans[i]!.lines.map((l) => r1(Math.min(l.from.x, l.to.x))).sort((a, b) => a - b);
+      if (offsets.length) seamsByPiece[piece.id] = offsets;
+    });
+    return {
+      mode: m,
+      slabCount: slabs?.length ?? 0,
+      slabs: slabs ?? [],
+      parts,
+      seamsByPiece,
+      cutLines,
+      oversize: [...unplaced, ...oversize],
+      unplaced,
+      seamsCut: cutLines.length > 0,
+      sinksChecked,
+    };
+  };
+
+  // Choose one plan per piece with the fewest slabs, then the fewest cuts.
+  const choose = (options: Plan[][]): Plan[] => {
+    let best: { plans: Plan[]; count: number; cuts: number } | null = null;
+    const area = pieces.reduce((s, p) => s + p.runs.reduce((a, r) => a + Math.abs(polyArea(r.outline)), 0), 0);
+    const lowerBound = Math.max(1, Math.ceil(area / (slab.lengthIn * slab.widthIn) - 1e-9));
+    const consider = (plans: Plan[]) => {
+      const cuts = cutCount(plans);
+      if (best && best.count <= lowerBound && cuts >= best.cuts) return;
+      const { slabs } = evaluatePlans(pieces, plans, slab);
+      if (!slabs) return;
+      if (!best || slabs.length < best.count || (slabs.length === best.count && cuts < best.cuts)) best = { plans: [...plans], count: slabs.length, cuts };
+    };
+    // Each piece's options, fewest cuts first, capped so the search stays quick.
+    const capped = options.map((o) => [...o].sort((a, b) => (a.cornerCuts + a.seamCuts) - (b.cornerCuts + b.seamCuts)).slice(0, 120));
+    const combos = capped.reduce((n, o) => n * Math.max(1, o.length), 1);
+    if (combos <= 1500) {
+      const walk = (i: number, acc: Plan[]) => {
+        if (i === capped.length) { consider(acc); return; }
+        for (const option of capped[i]!) walk(i + 1, [...acc, option]);
+      };
+      walk(0, []);
+    } else {
+      let current = capped.map((o) => o[0]!);
+      consider(current);
+      for (let round = 0; round < 2; round += 1) {
+        for (let i = 0; i < capped.length; i += 1) {
+          for (const option of capped[i]!) consider(current.map((p, j) => (j === i ? option : p)));
+          if (best) current = [...(best as { plans: Plan[] }).plans];
+        }
+      }
+    }
+    return best ? (best as { plans: Plan[] }).plans : options.map((o) => o[0]!);
+  };
+
+  if (pieces.length === 0) return result([], mode);
+  const noSeamsPlans = choose(forcedPlans.filter((o) => o.length > 0));
+  const noSeams = result(noSeamsPlans, "no-seams");
+  if (mode === "no-seams") return noSeams;
+
+  const area = pieces.reduce((s, p) => s + p.runs.reduce((a, r) => a + Math.abs(polyArea(r.outline)), 0), 0);
+  const lowerBound = Math.max(1, Math.ceil(area / (slab.lengthIn * slab.widthIn) - 1e-9));
+  if (noSeams.slabCount <= lowerBound) return { ...noSeams, mode: "seams" };
+  const totalLen = pieces.reduce((s, p) => s + p.runs.reduce((a, r) => a + nodeFrame(r.outline).lengthIn, 0), 0);
+  const step = [1, 2, 3, 6, 12].find((s) => totalLen / s <= 90) ?? 12;
+  const seamPlans = pieces.map((piece, i) => {
+    const plans = piecePlans(piece, slab, "seams", step);
+    return plans.length ? plans : [noSeamsPlans[i]!];
+  });
+  const best = choose(seamPlans);
+  const seams = result(best, "seams");
+  return seams.slabCount > 0 && seams.slabCount < noSeams.slabCount ? seams : { ...noSeams, mode: "seams" };
 }
 
 const inch = (n: number) => (Number.isInteger(n) ? String(n) : String(r1(n)));
@@ -339,10 +896,13 @@ const inch = (n: number) => (Number.isInteger(n) ? String(n) : String(r1(n)));
 /** "No seams: 2 pieces (115×50, 118×35.5) on 126×63 slabs = 2 slabs" */
 export function pieceSlabFitNote(fit: PieceSlabFit, slab: SlabDimensions): string {
   const label = fit.mode === "no-seams" ? "No seams" : fit.seamsCut ? "Seams approved" : "Seams approved, none needed";
-  const list = fit.parts.map((p) => `${inch(p.lengthIn)}×${inch(p.depthIn)}`).join(", ");
+  const list = fit.parts.map((p) => `${p.shape === "L" || p.shape === "U" ? `${p.shape} ` : ""}${inch(p.lengthIn)}×${inch(p.depthIn)}`).join(", ");
   const n = fit.parts.length;
-  const text = `${label}: ${n} ${n === 1 ? "piece" : "pieces"} (${list}) on ${inch(slab.lengthIn)}×${inch(slab.widthIn)} slabs = ${fit.slabCount} ${fit.slabCount === 1 ? "slab" : "slabs"}`;
-  return fit.oversize.length ? `${text}. Longer than one slab, so it needs a seam: ${fit.oversize.join(", ")}` : text;
+  let text = `${label}: ${n} ${n === 1 ? "piece" : "pieces"} (${list}) on ${inch(slab.lengthIn)}×${inch(slab.widthIn)} slabs = ${fit.slabCount} ${fit.slabCount === 1 ? "slab" : "slabs"}`;
+  const cutToFit = fit.oversize.filter((p) => !fit.unplaced.includes(p));
+  if (cutToFit.length) text += `. Bigger than one slab, so it is cut to fit: ${cutToFit.join(", ")}`;
+  if (fit.unplaced.length) text += `. Too big for this slab even when cut, not counted: ${fit.unplaced.join(", ")}`;
+  return text;
 }
 
 /**
@@ -360,7 +920,7 @@ export function countertopSlabLayoutFromRoomData(roomData: unknown): CountertopS
   if (!layout || typeof layout !== "object") return null;
   const l = layout as { pieces?: unknown; slabSize?: unknown; seamMode?: unknown };
   if (!Array.isArray(l.pieces) || !parseSlabDimensions(l.slabSize)) return null;
-  const pieces = cleanPieces(l.pieces as SlabPieceInput[]);
+  const pieces = cleanPieces(l.pieces as SlabPieceInput[]).map(pieceInputOf);
   if (pieces.length === 0) return null;
   return { pieces, slabSize: parseSlabDimensions(l.slabSize)!, seamMode: isCountertopSeamMode(l.seamMode) ? l.seamMode : null };
 }
@@ -372,7 +932,7 @@ export function slabsFromLayout(layout: CountertopSlabLayout | null | undefined)
   if (!slab) return null;
   const pieces = cleanPieces(layout.pieces ?? []);
   if (pieces.length === 0) return null;
-  const fit = fitPiecesOnSlabs(pieces, slab, layout.seamMode === "seams" ? "seams" : "no-seams");
+  const fit = fitPiecesOnSlabs(pieces.map(pieceInputOf), slab, layout.seamMode === "seams" ? "seams" : "no-seams");
   if (fit.slabCount <= 0) return null;
   return { slabs: fit.slabCount, note: pieceSlabFitNote(fit, slab), slab, fit };
 }

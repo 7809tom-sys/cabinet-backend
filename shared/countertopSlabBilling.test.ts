@@ -81,12 +81,47 @@ describe("per-piece slab billing (Tom, Nov 30 2026)", () => {
     expect(slabsNeeded(46.7, 55.125, { ...tom, slabSize: '138" x 79"', seamMode: "seams" })).toBe(1);
   });
 
-  it("cuts seams straight across the length only: parts keep the piece depth and are at least 12 in long", () => {
+  it("cuts a plain rectangle piece straight across its length only: parts keep its depth and are at least 12 in long", () => {
     const fit = fitPiecesOnSlabs(tom.pieces, { lengthIn: 138, widthIn: 79 }, "seams");
     expect(fit.slabCount).toBe(1);
-    expect(fit.parts.map((p) => [p.lengthIn, p.depthIn])).toEqual([[36, 50], [79, 50], [30, 35.5], [88, 35.5]]);
-    expect(fit.parts.every((p) => p.lengthIn >= MIN_SEAM_PART_IN)).toBe(true);
+    for (const part of fit.parts) {
+      const piece = part.pieceId === "piece-1" ? 50 : 35.5;
+      expect([part.lengthIn, part.depthIn]).toContain(piece);
+      expect(Math.min(part.lengthIn, part.depthIn)).toBeGreaterThanOrEqual(MIN_SEAM_PART_IN);
+    }
     expect(fitPiecesOnSlabs(tom.pieces, { lengthIn: 126, widthIn: 63 }, "seams")).toMatchObject({ slabCount: 2, seamsCut: false });
+  });
+
+  it("fits real outlines: an L piece takes a straight piece in its empty corner, and nothing overlaps", () => {
+    const rect = (x: number, y: number, w: number, d: number) => [{ x, y }, { x: x + w, y }, { x: x + w, y: y + d }, { x, y: y + d }];
+    const pieces = [
+      { id: "l", label: "L", lengthIn: 76, depthIn: 56, runs: [{ id: "a", outline: rect(0, 0, 56, 25) }, { id: "b", outline: rect(0, 25, 25, 51) }] },
+      { id: "s", label: "Sink run", lengthIn: 83.5, depthIn: 25, runs: [{ id: "c", outline: rect(150, 0, 83.5, 25) }] },
+    ];
+    const fit = fitPiecesOnSlabs(pieces, { lengthIn: 126, widthIn: 63 }, "no-seams");
+    expect(fit.slabCount).toBe(1);
+    expect(fit.parts.map((p) => p.shape)).toEqual(["L", "straight"]);
+    // As boxes (76 x 56 and 83.5 x 25) they would need 2 slabs.
+    expect(fitPiecesOnSlabs(pieces.map(({ runs: _runs, ...box }) => box), { lengthIn: 126, widthIn: 63 }, "no-seams").slabCount).toBe(2);
+  });
+
+  it("keeps a forced seam 3 in clear of a sink", () => {
+    const piece = { id: "run", label: "Run", lengthIn: 150, depthIn: 25.5, runs: [{ id: "r", outline: [{ x: 0, y: 0 }, { x: 150, y: 0 }, { x: 150, y: 25.5 }, { x: 0, y: 25.5 }] }], sinks: [{ label: "Sink", outline: [{ x: 58.5, y: 1.5 }, { x: 91.5, y: 1.5 }, { x: 91.5, y: 23.5 }, { x: 58.5, y: 23.5 }] }] };
+    const fit = fitPiecesOnSlabs([piece], { lengthIn: 126, widthIn: 63 }, "no-seams");
+    expect(fit.sinksChecked).toBe(1);
+    const x = fit.cutLines[0]!.from.x;
+    expect(x <= 55.5 + 1e-6 || x >= 94.5 - 1e-6).toBe(true);
+    // The layout (with outlines and sinks) round-trips through the quote's roomData.
+    const layout = countertopSlabLayoutFromRoomData({ quoteFabrication: { slabLayout: { pieces: [piece], slabSize: '126" x 63"', seamMode: "no-seams" } } });
+    expect(layout?.pieces[0]?.sinks).toHaveLength(1);
+    expect(slabsNeeded(26.6, 55.125, layout)).toBe(1);
+  });
+
+  it("never places a part bigger than the slab both ways: it is flagged instead", () => {
+    const fit = fitPiecesOnSlabs([{ id: "big", label: "Big", lengthIn: 130, depthIn: 130 }, { lengthIn: 60, depthIn: 25 }], { lengthIn: 126, widthIn: 63 }, "seams");
+    expect(fit.unplaced).toEqual(["Big"]);
+    expect(fit.slabs.flat().map((p) => p.partId)).toEqual(["piece-2"]);
+    expect(fit.slabCount).toBe(1);
   });
 
   it("builds the invoice line from the layout in the quote's roomData", () => {
