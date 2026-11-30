@@ -52,6 +52,7 @@ import { loadAffiliateStorefrontPricing } from "../lib/affiliateStorefrontPricin
 import { affiliateStorefrontSale, dollarsToCents } from "../lib/affiliateTierPricing";
 import { buildAffiliateOrderPersistence } from "@shared/affiliateOrderAlias";
 import { createCheckoutSession, getStripe } from "../stripe";
+import { sendEmail } from "../email";
 import { canPlaceSampleOrder, lineClaimsSample } from "../../shared/samples";
 import { resolveAffiliateAccess } from "../lib/affiliateAccess";
 import { canConfirmOrder, orderActorError, readOrderAccessToken } from "../lib/orderActorGuard";
@@ -2168,7 +2169,26 @@ export const ordersRouter = router({
           successUrl: `${origin}/orders?payment=success`,
           cancelUrl: `${origin}/orders?payment=cancelled`,
         });
-        return { url };
+        // Email the link when we have an address. Best-effort: a mail failure
+        // must not lose the link, so the URL is returned either way.
+        let emailedTo: string | null = null;
+        const to = (order.originatorEmail ?? "").trim();
+        if (to) {
+          try {
+            const amount = (amountCents / 100).toLocaleString("en-US", { style: "currency", currency: "USD" });
+            const sent = await sendEmail({
+              to,
+              subject: `Payment for order ${order.requestNumber}`,
+              text: `Hello${order.originatorName ? ` ${order.originatorName}` : ""},\n\nYour Cabinet Dealz order ${order.requestNumber} is ready for payment of ${amount}.\n\nPay securely here: ${url}\n\nThis link is hosted by Stripe. You will receive a receipt by email once payment completes.\n\nThank you,\nCabinet Dealz`,
+              html: `<p>Hello${order.originatorName ? ` ${order.originatorName}` : ""},</p><p>Your Cabinet Dealz order <strong>${order.requestNumber}</strong> is ready for payment of <strong>${amount}</strong>.</p><p><a href="${url}">Pay securely here</a></p><p>This link is hosted by Stripe. You will receive a receipt by email once payment completes.</p><p>Thank you,<br/>Cabinet Dealz</p>`,
+            });
+            if (sent.success) emailedTo = to;
+            else console.warn(`[Orders] Payment link email to ${to} failed: ${sent.error ?? "unknown"}`);
+          } catch (mailError) {
+            console.warn("[Orders] Payment link email could not be sent:", mailError instanceof Error ? mailError.message : String(mailError));
+          }
+        }
+        return { url, emailedTo };
       } catch (error) {
         console.error("[Orders] Could not create a payment link:", error instanceof Error ? error.message : String(error));
         throw new TRPCError({ code: "BAD_GATEWAY", message: "Stripe could not create a payment link." });

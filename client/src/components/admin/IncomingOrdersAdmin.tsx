@@ -400,12 +400,16 @@ export default function IncomingOrdersAdmin() {
   // it can be texted or emailed to the customer. Stripe emails the receipt after
   // payment, and the webhook stamps paidAt.
   const sendPaymentLink = trpc.orders.adminPaymentLink.useMutation({
-    onSuccess: async ({ url }) => {
+    onSuccess: async ({ url, emailedTo }) => {
+      if (emailedTo) {
+        toast.success(`Payment link emailed to ${emailedTo}`, { description: "A copy is on your clipboard too." });
+      } else {
+        toast.success("Payment link copied — no customer email on this order", { description: url });
+      }
       try {
         await navigator.clipboard.writeText(url);
-        toast.success("Payment link copied", { description: url });
       } catch {
-        toast.success("Payment link created", { description: url });
+        /* clipboard unavailable; the URL was shown in the toast */
       }
       window.open(url, "_blank", "noopener");
     },
