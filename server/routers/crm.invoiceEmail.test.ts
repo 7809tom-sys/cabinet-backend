@@ -782,4 +782,37 @@ describe("countertop quote slab line on the deal invoice", () => {
     expect(after.shippingOnFile).toBe(true);
     expect(after.shippingMessage).toBeNull();
   });
+
+  it("bills 115x50 and 118x35.5 on a 126x63 slab with no seams as 2 slabs at $1,368.00", async () => {
+    // 69.02 sq ft would be 3 slabs at the sq ft / 30 fallback. The layout in
+    // roomData is what makes this 2 slabs × $1,368.00 = $2,736.00.
+    const roomData = {
+      quoteFabrication: {
+        slabLayout: {
+          pieces: [{ lengthIn: 115, depthIn: 50 }, { lengthIn: 118, depthIn: 35.5 }],
+          slabSize: '126" x 63"',
+          seamMode: "no-seams",
+        },
+      },
+    };
+    const LINE = "Quartz countertop, 2 slabs (No seams: 2 pieces (115×50, 118×35.5) on 126×63 slabs = 2 slabs), 69.02 sq ft, at $1,368.00 per slab = $2,736.00";
+    const world = memoryDb({
+      deals: [dealFixture({ orderRequestId: null, ...shipped })],
+      quotes: [quoteFixture({ material: "Quartz", squareFeet: "69.02", quotedPrice: "1368.00", roomData })],
+      emailSettings: [savedSmtp],
+    });
+    configureResend();
+    const caller = adminCaller();
+    const options = await caller.countertopQuoteInvoiceOptions({ dealId: 501 });
+    expect(options.quotes[0]).toMatchObject({
+      id: 7001,
+      slabs: 2,
+      slabSizeWarning: null,
+      line: { description: LINE, amount: 2736, kind: "charge" },
+    });
+    const result = await caller.sendInvoiceEmail({ dealId: 501, lines: [], linkedDesignId: null, notes: null, countertopQuoteId: 7001 });
+    expectPdfAttachment("ana.lead@example.com", result.invoiceNumber);
+    expect(pdfInputs.at(-1)?.lines).toEqual([{ description: LINE, amount: 2736, kind: "charge" }]);
+    expect(JSON.stringify(world.tables.get(crmActivities) ?? [])).toContain("Countertop quote #7001: 2 slabs");
+  });
 });
