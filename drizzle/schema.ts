@@ -1993,8 +1993,7 @@ export type OrderLineItem = {
   unitDistributorCost?: number | null;
 };
 
-export const orderRequests = mysqlTable("order_requests", {
-  id: int("id").autoincrement().primaryKey(),
+export const orderRequests = mysqlTable("order_requests", {  id: int("id").autoincrement().primaryKey(),
   userId: int("userId"), // null for guest/email-only originators
   // Unguessable guest confirmation credential. Null on orders created before
   // this column existed; those rows are readable by the signed-in owner or an
@@ -5334,3 +5333,21 @@ export const kitchenRuleSettings = mysqlTable("kitchen_rule_settings", {
 });
 
 export type KitchenRuleSetting = typeof kitchenRuleSettings.$inferSelect;
+
+/**
+ * One row per order closed WITHOUT payment (write-off / abandoned / cancelled).
+ * Kept separate from order_requests so adding it can never break the queries
+ * that read orders with select(). The order itself carries status=cancelled;
+ * this row carries why, who, and when.
+ */
+export const orderClosures = mysqlTable("order_closures", {
+  id: int("id").autoincrement().primaryKey(),
+  orderRequestId: int("orderRequestId").notNull(),
+  requestNumber: varchar("requestNumber", { length: 64 }).notNull(),
+  reason: text("reason").notNull(),
+  closedBy: varchar("closedBy", { length: 256 }),
+  closedAt: timestamp("closedAt").defaultNow().notNull(),
+}, (t) => ({
+  orderUq: uniqueIndex("order_closures_order_uq").on(t.orderRequestId),
+}));
+export type OrderClosure = typeof orderClosures.$inferSelect;

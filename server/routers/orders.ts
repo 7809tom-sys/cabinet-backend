@@ -13,6 +13,7 @@ import {
   doorStyles,
   distributors,
   orderRequests,
+  orderClosures,
   users,
   kitchenDesigns,
   crmDealDesigns,
@@ -2283,6 +2284,41 @@ export const ordersRouter = router({
         console.error("[Orders] Could not send an invoice:", error instanceof Error ? error.message : String(error));
         throw new TRPCError({ code: "BAD_GATEWAY", message: "Stripe could not create or send the invoice." });
       }
+    }),
+
+  /**
+   * Close an order that will never be collected (abandoned, written off).
+   * Sets status = cancelled and records why/who/when in order_closures.
+   * It does NOT set paidAt: a cancelled order must never look paid.
+   */
+  adminCloseUnpaid: adminProcedure
+    .input(z.object({ id: z.number().int().positive(), reason: z.string().trim().min(3).max(500) }))
+    .mutation(async ({ input, ctx }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database not available." });
+      const [order] = await db
+        .select({ id: orderRequests.id, requestNumber: orderRequests.requestNumber, paidAt: orderRequests.paidAt, status: orderRequests.status })
+        .from(orderRequests)
+        .where(eq(orderRequests.id, input.id))
+        .limit(1);
+      if (!order) throw new TRPCError({ code: "NOT_FOUND", message: "Order not found." });
+      if (order.paidAt) {
+        throw new TRPCError({ code: "CONFLICT", message: "This order has a payment recorded, so it cannot be closed as unpaid." });
+      }
+      await db.update(orderRequests).set({ status: "cancelled" }).where(eq(orderRequests.id, order.id));
+      // Audit row is best-effort: closing the order matters more than the note,
+      // and 0299 may not have been run yet.
+      try {
+        await db.insert(orderClosures).values({
+          orderRequestId: order.id,
+          requestNumber: order.requestNumber,
+          reason: input.reason,
+          closedBy: ctx.user.name ?? "Admin",
+        });
+      } catch (error) {
+        console.warn("[Orders] Could not record the closure reason (run docs/sql/0299):", error instanceof Error ? error.message : String(error));
+      }
+      return { id: order.id, closed: true as const };
     }),
 
   adminMarkPaid: adminProcedure
