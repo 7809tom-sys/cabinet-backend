@@ -341,6 +341,8 @@ export default function IncomingOrdersAdmin() {
   const [kindFilter, setKindFilter] = useState<string>("all");
   // "unpaid" = no paidAt recorded, so the money was never collected.
   const [paymentFilter, setPaymentFilter] = useState<string>("unpaid");
+  // Chosen form of payment per order id; defaults to cash when untouched.
+  const [payMethod, setPayMethod] = useState<Record<number, string>>({});
   const [expandedId, setExpandedId] = useState<number | null>(null);
   const [detailOrder, setDetailOrder] = useState<OrderRow | null>(null);
   const [qboOpen, setQboOpen] = useState(false);
@@ -615,19 +617,37 @@ export default function IncomingOrdersAdmin() {
                       {order.status}
                     </Badge>
                     {!order.paidAt && order.status !== "cancelled" && (
-                      <Button
-                        variant="destructive"
-                        size="sm"
-                        className="h-6 px-2 text-xs"
-                        disabled={markPaid.isPending}
-                        title="No payment recorded. Click to mark this order paid; paidAt is stamped by the server."
-                        onClick={() => {
-                          if (!window.confirm(`Mark order ${order.requestNumber} as paid? This records the payment time.`)) return;
-                          markPaid.mutate({ id: order.id });
-                        }}
-                      >
-                        Unpaid
-                      </Button>
+                      <span className="flex items-center gap-1.5">
+                        <Select
+                          value={payMethod[order.id] ?? "cash"}
+                          onValueChange={(value) => setPayMethod((prev) => ({ ...prev, [order.id]: value }))}
+                        >
+                          <SelectTrigger className="h-6 w-28 text-xs">
+                            <SelectValue placeholder="Method" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="cash">Cash</SelectItem>
+                            <SelectItem value="check">Check</SelectItem>
+                            <SelectItem value="ach">ACH / bank</SelectItem>
+                            <SelectItem value="card_external">Card (outside)</SelectItem>
+                            <SelectItem value="other">Other</SelectItem>
+                          </SelectContent>
+                        </Select>
+                        <Button
+                          variant="destructive"
+                          size="sm"
+                          className="h-6 px-2 text-xs"
+                          disabled={markPaid.isPending}
+                          title="No payment recorded. Marks the order paid and records the chosen form of payment, timestamped by the server."
+                          onClick={() => {
+                            const method = payMethod[order.id] ?? "cash";
+                            if (!window.confirm(`Mark ${order.requestNumber} as paid by ${method}?`)) return;
+                            markPaid.mutate({ id: order.id, method: method as "cash" | "check" | "ach" | "card_external" | "other" });
+                          }}
+                        >
+                          Unpaid
+                        </Button>
+                      </span>
                     )}
                     <span className="text-sm text-muted-foreground hidden sm:block">
                       {order.originatorName || order.originatorEmail || "Guest"}

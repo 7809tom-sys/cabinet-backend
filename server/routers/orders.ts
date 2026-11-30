@@ -2117,9 +2117,14 @@ export const ordersRouter = router({
     }),
 
   adminMarkPaid: adminProcedure
-    .input(z.object({ id: z.number().int().positive() }))
+    .input(
+      z.object({
+        id: z.number().int().positive(),
+        method: z.enum(["cash", "check", "ach", "card_external", "other"]).default("other"),
+      }),
+    )
     .mutation(async ({ input, ctx }) => {
-      await adminMarkOrderPaid(input.id, ctx.user.name || "Admin");
+      await adminMarkOrderPaid(input.id, ctx.user.name || "Admin", input.method);
       return { id: input.id };
     }),
 
