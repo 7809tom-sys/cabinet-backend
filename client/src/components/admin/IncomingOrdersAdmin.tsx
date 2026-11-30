@@ -384,6 +384,16 @@ export default function IncomingOrdersAdmin() {
   );
 
   const utils = trpc.useUtils();
+  // Marks an order paid. The server stamps paidAt (its own clock) and moves
+  // draft/submitted to confirmed, so the moment of payment is recorded.
+  const markPaid = trpc.orders.adminMarkPaid.useMutation({
+    onSuccess: () => {
+      toast.success("Order marked paid");
+      utils.orders.adminListWithPoSkus.invalidate();
+      utils.orders.adminList.invalidate();
+    },
+    onError: (e) => toast.error(e.message || "Could not mark the order paid"),
+  });
   const deleteOrder = trpc.orders.adminDelete.useMutation({
     onSuccess: (res) => {
       toast.success(`Deleted ${res.deleted} order${res.deleted === 1 ? "" : "s"}`);
@@ -605,9 +615,19 @@ export default function IncomingOrdersAdmin() {
                       {order.status}
                     </Badge>
                     {!order.paidAt && order.status !== "cancelled" && (
-                      <Badge variant="destructive" className="text-xs" title="No payment has been recorded for this order">
+                      <Button
+                        variant="destructive"
+                        size="sm"
+                        className="h-6 px-2 text-xs"
+                        disabled={markPaid.isPending}
+                        title="No payment recorded. Click to mark this order paid; paidAt is stamped by the server."
+                        onClick={() => {
+                          if (!window.confirm(`Mark order ${order.requestNumber} as paid? This records the payment time.`)) return;
+                          markPaid.mutate({ id: order.id });
+                        }}
+                      >
                         Unpaid
-                      </Badge>
+                      </Button>
                     )}
                     <span className="text-sm text-muted-foreground hidden sm:block">
                       {order.originatorName || order.originatorEmail || "Guest"}
