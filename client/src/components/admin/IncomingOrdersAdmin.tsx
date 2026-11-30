@@ -396,6 +396,21 @@ export default function IncomingOrdersAdmin() {
     },
     onError: (e) => toast.error(e.message || "Could not mark the order paid"),
   });
+  // Creates a Stripe Checkout link for THIS order and puts it on the clipboard so
+  // it can be texted or emailed to the customer. Stripe emails the receipt after
+  // payment, and the webhook stamps paidAt.
+  const sendPaymentLink = trpc.orders.adminPaymentLink.useMutation({
+    onSuccess: async ({ url }) => {
+      try {
+        await navigator.clipboard.writeText(url);
+        toast.success("Payment link copied", { description: url });
+      } catch {
+        toast.success("Payment link created", { description: url });
+      }
+      window.open(url, "_blank", "noopener");
+    },
+    onError: (e) => toast.error(e.message || "Could not create a payment link"),
+  });
   const deleteOrder = trpc.orders.adminDelete.useMutation({
     onSuccess: (res) => {
       toast.success(`Deleted ${res.deleted} order${res.deleted === 1 ? "" : "s"}`);
@@ -646,6 +661,16 @@ export default function IncomingOrdersAdmin() {
                           }}
                         >
                           Unpaid
+                        </Button>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="h-6 px-2 text-xs"
+                          disabled={sendPaymentLink.isPending}
+                          title="Create a Stripe payment link for this order and copy it, so it can be sent to the customer."
+                          onClick={() => sendPaymentLink.mutate({ id: order.id })}
+                        >
+                          Pay link
                         </Button>
                       </span>
                     )}
