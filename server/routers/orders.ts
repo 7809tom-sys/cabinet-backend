@@ -13,6 +13,7 @@ import {
   doorStyles,
   distributors,
   orderRequests,
+  orderClosures,
   users,
   kitchenDesigns,
   crmDealDesigns,
@@ -52,6 +53,7 @@ import { loadAffiliateStorefrontPricing } from "../lib/affiliateStorefrontPricin
 import { affiliateStorefrontSale, dollarsToCents } from "../lib/affiliateTierPricing";
 import { buildAffiliateOrderPersistence } from "@shared/affiliateOrderAlias";
 import { createCheckoutSession, getStripe } from "../stripe";
+import type Stripe from "stripe";
 import { sendEmail } from "../email";
 import { canPlaceSampleOrder, lineClaimsSample } from "../../shared/samples";
 import { resolveAffiliateAccess } from "../lib/affiliateAccess";
@@ -2193,6 +2195,130 @@ export const ordersRouter = router({
         console.error("[Orders] Could not create a payment link:", error instanceof Error ? error.message : String(error));
         throw new TRPCError({ code: "BAD_GATEWAY", message: "Stripe could not create a payment link." });
       }
+    }),
+
+  /**
+   * Send an itemised Stripe INVOICE for an unpaid order: numbered, downloadable
+   * as a PDF, re-sendable, and recorded in Stripe. This is the accounting
+   * document; adminPaymentLink remains the quick checkout link.
+   *
+   * Line items come from the stored order lines so the customer sees the same 84
+   * rows the admin sees, not one "balance due" line.
+   */
+  adminSendInvoice: adminProcedure
+    .input(z.object({ id: z.number().int().positive(), daysUntilDue: z.number().int().min(1).max(90).default(30) }))
+    .mutation(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database not available." });
+      const [order] = await db.select().from(orderRequests).where(eq(orderRequests.id, input.id)).limit(1);
+      if (!order) throw new TRPCError({ code: "NOT_FOUND", message: "Order not found." });
+      if (order.paidAt) throw new TRPCError({ code: "CONFLICT", message: "This order is already paid." });
+      const email = (order.originatorEmail ?? "").trim();
+      if (!email) throw new TRPCError({ code: "BAD_REQUEST", message: "This order has no customer email, so an invoice cannot be sent." });
+
+      const stripe = getStripe();
+      const lines = Array.isArray(order.lineItems) ? order.lineItems : [];
+      const itemLines = lines
+        .map((line) => {
+          const qty = Math.max(1, Math.floor(Number(line.qty) || 0));
+          const unit = Number(line.unitPrice ?? (line.linePrice != null ? line.linePrice / qty : 0));
+          const amount = Math.round((Number.isFinite(unit) ? unit : 0) * 100);
+          return { description: line.description || line.masterCode || "Item", qty, amount };
+        })
+        .filter((line) => line.amount > 0);
+
+      const fallbackCents = Math.round(Number(order.totalAmount ?? 0) * 100);
+      if (itemLines.length === 0 && (!Number.isFinite(fallbackCents) || fallbackCents <= 0)) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "This order has nothing to bill." });
+      }
+
+      try {
+        // Reuse the customer by email so repeat invoices stay on one record.
+        const found = await stripe.customers.list({ email, limit: 1 });
+        const customer = found.data[0] ?? await stripe.customers.create({
+          email,
+          name: order.originatorName ?? undefined,
+          metadata: { orderId: String(order.id), orderNumber: order.requestNumber },
+        });
+
+        const invoice = await stripe.invoices.create({
+          customer: customer.id,
+          collection_method: "send_invoice",
+          days_until_due: input.daysUntilDue,
+          auto_advance: false,
+          description: `Cabinet Dealz order ${order.requestNumber}`,
+          metadata: { orderId: String(order.id), orderNumber: order.requestNumber, purpose: "order_invoice" },
+        } as Stripe.InvoiceCreateParams);
+
+        if (itemLines.length > 0) {
+          for (const line of itemLines) {
+            await stripe.invoiceItems.create({
+              customer: customer.id,
+              invoice: invoice.id,
+              currency: "usd",
+              unit_amount: line.amount,
+              quantity: line.qty,
+              description: line.description.slice(0, 500),
+            } as Stripe.InvoiceItemCreateParams);
+          }
+        } else {
+          await stripe.invoiceItems.create({
+            customer: customer.id,
+            invoice: invoice.id,
+            currency: "usd",
+            amount: fallbackCents,
+            description: `Balance due — order ${order.requestNumber}`,
+          } as Stripe.InvoiceItemCreateParams);
+        }
+
+        const finalized = await stripe.invoices.finalizeInvoice(invoice.id, { auto_advance: true });
+        const sent = await stripe.invoices.sendInvoice(finalized.id);
+        return {
+          invoiceId: sent.id,
+          number: sent.number ?? null,
+          hostedUrl: sent.hosted_invoice_url ?? null,
+          amountDueCents: sent.amount_due ?? null,
+          emailedTo: email,
+        };
+      } catch (error) {
+        console.error("[Orders] Could not send an invoice:", error instanceof Error ? error.message : String(error));
+        throw new TRPCError({ code: "BAD_GATEWAY", message: "Stripe could not create or send the invoice." });
+      }
+    }),
+
+  /**
+   * Close an order that will never be collected (abandoned, written off).
+   * Sets status = cancelled and records why/who/when in order_closures.
+   * It does NOT set paidAt: a cancelled order must never look paid.
+   */
+  adminCloseUnpaid: adminProcedure
+    .input(z.object({ id: z.number().int().positive(), reason: z.string().trim().min(3).max(500) }))
+    .mutation(async ({ input, ctx }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database not available." });
+      const [order] = await db
+        .select({ id: orderRequests.id, requestNumber: orderRequests.requestNumber, paidAt: orderRequests.paidAt, status: orderRequests.status })
+        .from(orderRequests)
+        .where(eq(orderRequests.id, input.id))
+        .limit(1);
+      if (!order) throw new TRPCError({ code: "NOT_FOUND", message: "Order not found." });
+      if (order.paidAt) {
+        throw new TRPCError({ code: "CONFLICT", message: "This order has a payment recorded, so it cannot be closed as unpaid." });
+      }
+      await db.update(orderRequests).set({ status: "cancelled" }).where(eq(orderRequests.id, order.id));
+      // Audit row is best-effort: closing the order matters more than the note,
+      // and 0299 may not have been run yet.
+      try {
+        await db.insert(orderClosures).values({
+          orderRequestId: order.id,
+          requestNumber: order.requestNumber,
+          reason: input.reason,
+          closedBy: ctx.user.name ?? "Admin",
+        });
+      } catch (error) {
+        console.warn("[Orders] Could not record the closure reason (run docs/sql/0299):", error instanceof Error ? error.message : String(error));
+      }
+      return { id: order.id, closed: true as const };
     }),
 
   adminMarkPaid: adminProcedure
