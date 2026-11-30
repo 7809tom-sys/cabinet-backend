@@ -6,6 +6,7 @@ import {
   distributorSkus,
   distributors,
   orderRequests,
+  payments,
   users,
   type OrderLineItem,
 } from "../../drizzle/schema";
@@ -1004,18 +1005,46 @@ export async function noteStripeMatchedPayment(orderId: number, status: string):
   if (status === "refunded" || status === "partially_refunded") await flagOrderCrmRefund(orderId, "Stripe sync");
 }
 
-export async function adminMarkOrderPaid(orderId: number, by: string): Promise<void> {
+/** How an admin recorded money received outside the card gateway. */
+export const ADMIN_PAYMENT_METHODS = ["cash", "check", "ach", "card_external", "other"] as const;
+export type AdminPaymentMethod = (typeof ADMIN_PAYMENT_METHODS)[number];
+
+export async function adminMarkOrderPaid(
+  orderId: number,
+  by: string,
+  method: AdminPaymentMethod = "other",
+): Promise<void> {
   const db = await getDb();
   if (!db) return;
-  const [order] = await db.select({ id: orderRequests.id, paidAt: orderRequests.paidAt, status: orderRequests.status })
+  const [order] = await db.select({ id: orderRequests.id, paidAt: orderRequests.paidAt, status: orderRequests.status, requestNumber: orderRequests.requestNumber, totalAmount: orderRequests.totalAmount, originatorName: orderRequests.originatorName })
     .from(orderRequests).where(eq(orderRequests.id, orderId)).limit(1);
   if (!order) return;
+  const alreadyPaid = Boolean(order.paidAt);
   await db.update(orderRequests).set({
     paidAt: order.paidAt ?? new Date(),
     status: order.status === "draft" || order.status === "submitted" ? "confirmed" : order.status,
   }).where(eq(orderRequests.id, orderId));
+  // Record HOW it was paid. `payments` already exists, so this needs no schema
+  // change, and createdAt is set by the database. Best-effort: a failure here
+  // must not undo the payment mark above.
+  if (!alreadyPaid) {
+    try {
+      const dollars = Number(order.totalAmount ?? 0);
+      await db.insert(payments).values({
+        orderRequestId: order.id,
+        requestNumber: order.requestNumber,
+        provider: method,
+        status: "approved",
+        amountCents: Math.max(0, Math.round((Number.isFinite(dollars) ? dollars : 0) * 100)),
+        payerName: order.originatorName ?? null,
+        message: `Marked paid by ${by} (${method}).`,
+      });
+    } catch (error) {
+      console.warn("[OrderCrm] Could not record the payment method; the order is still marked paid.", error);
+    }
+  }
   await onOrderPaid(orderId);
-  console.log(`[OrderCrm] ${by} marked order ${orderId} paid.`);
+  console.log(`[OrderCrm] ${by} marked order ${orderId} paid via ${method}.`);
 }
 
 function memoryFromDeal(deal: typeof crmDeals.$inferSelect): MemoryDeal {
