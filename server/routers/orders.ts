@@ -2116,6 +2116,65 @@ export const ordersRouter = router({
       return { id: input.id };
     }),
 
+  /**
+   * Create a hosted Stripe Checkout link for an unpaid order, so money can be
+   * collected by card (and any wallet Stripe enables) instead of only being
+   * recorded by hand. The customer pays at Stripe; the existing webhook then
+   * stamps paidAt, so Stripe stays the source of truth.
+   */
+  adminPaymentLink: adminProcedure
+    .input(z.object({ id: z.number().int().positive() }))
+    .mutation(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database not available." });
+      const [order] = await db
+        .select({
+          id: orderRequests.id,
+          requestNumber: orderRequests.requestNumber,
+          totalAmount: orderRequests.totalAmount,
+          paidAt: orderRequests.paidAt,
+          userId: orderRequests.userId,
+          originatorEmail: orderRequests.originatorEmail,
+          originatorName: orderRequests.originatorName,
+          affiliateId: orderRequests.affiliateId,
+        })
+        .from(orderRequests)
+        .where(eq(orderRequests.id, input.id))
+        .limit(1);
+      if (!order) throw new TRPCError({ code: "NOT_FOUND", message: "Order not found." });
+      if (order.paidAt) {
+        throw new TRPCError({ code: "CONFLICT", message: "This order is already paid." });
+      }
+      const amountCents = Math.round(Number(order.totalAmount ?? 0) * 100);
+      if (!Number.isFinite(amountCents) || amountCents <= 0) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "This order has no payable total." });
+      }
+      const origin = "https://www.cabinetdealz.com";
+      try {
+        const { url } = await createCheckoutSession({
+          orderId: order.id,
+          orderNumber: order.requestNumber,
+          userId: order.userId ?? 0,
+          customerEmail: order.originatorEmail ?? undefined,
+          customerName: order.originatorName ?? undefined,
+          affiliateId: order.affiliateId ?? null,
+          lineItems: [
+            {
+              description: `Balance due — order ${order.requestNumber}`,
+              quantity: 1,
+              unitPriceCents: amountCents,
+            },
+          ],
+          successUrl: `${origin}/orders?payment=success`,
+          cancelUrl: `${origin}/orders?payment=cancelled`,
+        });
+        return { url };
+      } catch (error) {
+        console.error("[Orders] Could not create a payment link:", error instanceof Error ? error.message : String(error));
+        throw new TRPCError({ code: "BAD_GATEWAY", message: "Stripe could not create a payment link." });
+      }
+    }),
+
   adminMarkPaid: adminProcedure
     .input(
       z.object({
