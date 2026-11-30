@@ -2124,7 +2124,18 @@ export const ordersRouter = router({
       }),
     )
     .mutation(async ({ input, ctx }) => {
-      await adminMarkOrderPaid(input.id, ctx.user.name || "Admin", input.method);
+      try {
+        await adminMarkOrderPaid(input.id, ctx.user.name || "Admin", input.method);
+      } catch (error) {
+        // Stripe is authoritative: never let a manual mark contradict it.
+        if (error instanceof Error && error.message === "STRIPE_ALREADY_RECORDED") {
+          throw new TRPCError({
+            code: "CONFLICT",
+            message: "Stripe already records a payment for this order, so it cannot be marked manually.",
+          });
+        }
+        throw error;
+      }
       return { id: input.id };
     }),
 

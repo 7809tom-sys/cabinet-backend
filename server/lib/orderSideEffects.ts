@@ -1019,6 +1019,21 @@ export async function adminMarkOrderPaid(
   const [order] = await db.select({ id: orderRequests.id, paidAt: orderRequests.paidAt, status: orderRequests.status, requestNumber: orderRequests.requestNumber, totalAmount: orderRequests.totalAmount, originatorName: orderRequests.originatorName })
     .from(orderRequests).where(eq(orderRequests.id, orderId)).limit(1);
   if (!order) return;
+  // Stripe is the source of truth for whether money arrived. If a gateway
+  // payment already exists, a manual mark would contradict the record we trust,
+  // so refuse instead of writing a second, conflicting one.
+  const [gatewayPayment] = await db
+    .select({ id: payments.id })
+    .from(payments)
+    .where(and(
+      eq(payments.orderRequestId, orderId),
+      eq(payments.status, "approved"),
+      inArray(payments.provider, ["stripe", "authorizenet"]),
+    ))
+    .limit(1);
+  if (gatewayPayment) {
+    throw new Error("STRIPE_ALREADY_RECORDED");
+  }
   const alreadyPaid = Boolean(order.paidAt);
   await db.update(orderRequests).set({
     paidAt: order.paidAt ?? new Date(),
