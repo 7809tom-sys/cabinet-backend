@@ -9,6 +9,11 @@
 -- the pelicanCode, slug, prices, category and images are untouched.
 --
 -- Reversible without a backup: the old name is CONCAT(name, ' Bottom Grid').
+--
+-- Run it as one paste: the USE line makes the target database explicit, so the
+-- editor's current database selection cannot send the UPDATE somewhere else.
+
+USE cabinet_dealz;
 
 -- 1) Preview exactly what will change.
 SELECT `pelicanCode`, `name` AS `currentName`,

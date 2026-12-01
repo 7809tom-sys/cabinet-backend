@@ -10,12 +10,13 @@ import { router, publicProcedure, adminProcedure, supplierProfileProcedure } fro
 import { getDb } from "../db";
 import { CATALOG_TAGS, servePublicCatalog } from "../lib/publicCatalogCache";
 import { storagePut } from "../storage";
-import { pelicanProducts, pelicanShippingProfiles } from "../../drizzle/pelicanSchema";
+import { pelicanProducts, pelicanShippingProfiles, pelicanSinkPackages } from "../../drizzle/pelicanSchema";
 import { distributors, pelicanCategoryMarkups, vendorLines } from "../../drizzle/schema";
 import { normalizeCode } from "../../shared/cabinetCodeMatch";
 import { positiveAuthorizedSurfaceBase } from "../../shared/surfacePricing";
 import { auditPelicanDesignerReadiness, isPelicanDesignerSelectable, pelicanDesignerRenderFlags } from "../lib/pelicanDesignerReadiness";
 import { comparisonProfileForPelicanProduct } from "../../shared/pelicanComparablePackaging";
+import { listSinkPackages, rebuildSinkPackages, sinkGridGaps } from "../lib/pelicanSinkPackages";
 import { loadAffiliateStorefrontPricing } from "../lib/affiliateStorefrontPricing";
 import { resolveAffiliateRetail, resolveMarkupBps } from "../../shared/affiliateBranding";
 import { isAttachProductCategory, resolveAffiliateTierCost } from "../../shared/affiliatePricingTier";
@@ -1434,6 +1435,50 @@ export const pelicanRouter = router({
         .update(pelicanProducts)
         .set({ materialImageUrl: input.materialImageUrl?.trim() || null })
         .where(eq(pelicanProducts.id, input.id));
+      return { success: true } as const;
+    }),
+
+  // ─── Pelican sink + bottom-grid add-on packages ─────────────────────────
+  // One stored row per package; the price is derived on every read as the sum
+  // of the two members' own sell prices (each with its own category markup).
+  /**
+   * Admin list. Also reports the sinks that have no grid naming their model, so
+   * a catalog gap is visible instead of silently missing from the offer.
+   */
+  listSinkGridPackages: adminProcedure
+    .input(z.object({ activeOnly: z.boolean().default(false) }).optional())
+    .query(async ({ input }) => {
+      const db = await getDb();
+      if (!db) return { packages: [], unpaired: [] };
+      const [packages, unpaired] = await Promise.all([
+        listSinkPackages(db, { activeOnly: input?.activeOnly ?? false }),
+        sinkGridGaps(db),
+      ]);
+      return { packages, unpaired };
+    }),
+
+  /**
+   * Discover membership from the live catalog (grid name = sink model, shared
+   * grids with slash names) and upsert it. Never reactivates a package an admin
+   * turned off.
+   */
+  rebuildSinkGridPackages: adminProcedure.mutation(async ({ ctx }) => {
+    const db = await getDb();
+    if (!db) return { success: false, discovered: 0, saved: 0, unpaired: [] as Array<{ sinkCode: string; reason: string }> };
+    const result = await rebuildSinkPackages(db, ctx.user.openId);
+    return { success: true, ...result };
+  }),
+
+  /** Turn one package on/off without touching its derived price. */
+  setSinkGridPackageActive: adminProcedure
+    .input(z.object({ sinkCode: z.string().min(1).max(255), isActive: z.boolean() }))
+    .mutation(async ({ input, ctx }) => {
+      const db = await getDb();
+      if (!db) return { success: false } as const;
+      await db
+        .update(pelicanSinkPackages)
+        .set({ isActive: input.isActive, updatedByOpenId: ctx.user.openId })
+        .where(eq(pelicanSinkPackages.sinkCode, input.sinkCode));
       return { success: true } as const;
     }),
 });

@@ -4,50 +4,22 @@ import { router, publicProcedure, protectedProcedure } from "../_core/trpc";
 import { getDb } from "../db";
 import { guardAffiliateFeature } from "../lib/affiliateFeaturePublish";
 import { pelicanProducts } from "../../drizzle/pelicanSchema";
-import { pelicanCategoryMarkups, surfacePreviews } from "../../drizzle/schema";
-import { positiveAuthorizedSurfaceBase } from "../../shared/surfacePricing";
+import { surfacePreviews } from "../../drizzle/schema";
 import { generateRoomSceneImage, surfacePreviewKitchenPrompt } from "../lib/roomScenePromptRules";
 import { storageGetSignedUrl } from "../storage";
 import { isPelicanDesignerSelectable, pelicanDesignerRenderFlags, pelicanDesignerRole } from "../lib/pelicanDesignerReadiness";
 import { isPelicanVanityFaucetCode, isPelicanVanitySinkCode } from "../lib/pelicanFixtureRole";
 import { matchingFlooringAccessories } from "../lib/flooringAccessoryMatch";
+import { activePackageGridIds, packageForSinkProduct } from "../lib/pelicanSinkPackages";
+// Shared cost -> sell helper. `sellPriceOf` is re-exported because
+// server/pelican.priceBase.test.ts imports it from this router.
+import { loadMarkupMap, sellPriceOf } from "../lib/pelicanSurfacePricing";
+export { sellPriceOf };
 import {
   isSourceVerifiedPelicanBathtub,
   isSourceVerifiedPelicanToiletOrBidet,
   officialPelicanBathroomCatalogImage,
 } from "../lib/pelicanBathroomCatalog";
-
-// --- pricing helpers (mirror pelican router) ---
-const DEFAULT_MARKUP_BPS: Record<string, number> = {
-  Flooring: 6500,
-  "Tile & Mosaic": 5500,
-  "Sinks & Faucets": 3800,
-  "Toilets & Bidets": 3500,
-  "Shower & Bath": 2200,
-  "Quartz Slabs (Countertops)": 1800,
-};
-type MarkupMap = Record<string, number>;
-async function loadMarkupMap(db: NonNullable<Awaited<ReturnType<typeof getDb>>>): Promise<MarkupMap> {
-  const rows = await db
-    .select({ category: pelicanCategoryMarkups.category, markupBps: pelicanCategoryMarkups.markupBps })
-    .from(pelicanCategoryMarkups);
-  const map: MarkupMap = {};
-  for (const r of rows) map[r.category] = r.markupBps;
-  return map;
-}
-function markupBpsFor(map: MarkupMap, category: string): number {
-  if (map[category] !== undefined) return map[category];
-  return DEFAULT_MARKUP_BPS[category] ?? 0;
-}
-export function sellPriceOf(
-  p: { listPrice: string | null; yourCost: string | null; category: string },
-  map: MarkupMap
-): number | null {
-  const cost = positiveAuthorizedSurfaceBase(p);
-  if (cost == null) return null;
-  const bps = markupBpsFor(map, p.category);
-  return Math.round(cost * (1 + bps / 10000) * 100) / 100;
-}
 
 // Convert a stored imageUrl (/manus-storage/<key> or absolute) into an absolute, fetchable URL
 // suitable for passing to the image generator as a reference.
@@ -359,9 +331,51 @@ export const surfacesRouter = router({
     }),
 
   /**
+   * The sold-together sink + bottom-grid add-on for one exact sink row.
+   *
+   * Returns null unless the package is active, both members are priced, and the
+   * grid is shipping-ready: a grid line without an enabled freight profile would
+   * block checkout for the whole cart. The price is the sum of the two members'
+   * own sell prices, never a blended markup.
+   */
+  sinkGridPackage: publicProcedure
+    .input(z.object({ sinkProductId: z.number().int().positive() }))
+    .query(async ({ input }) => {
+      const db = await getDb();
+      if (!db) return null;
+      const pkg = await packageForSinkProduct(db, input.sinkProductId);
+      if (!pkg || !pkg.readyToSell || pkg.packageSellPrice == null || pkg.grid.sellPrice == null) return null;
+      return {
+        packageCode: pkg.packageCode,
+        packageLabel: pkg.name,
+        packageSellPrice: pkg.packageSellPrice,
+        sink: {
+          id: pkg.sink.id,
+          pelicanCode: pkg.sink.code,
+          name: pkg.sink.name,
+          sellPrice: pkg.sink.sellPrice,
+        },
+        grid: {
+          id: pkg.grid.id,
+          pelicanCode: pkg.grid.code,
+          slug: pkg.grid.slug,
+          name: pkg.grid.name,
+          category: pkg.grid.category,
+          subCategory: pkg.grid.subCategory,
+          size: pkg.grid.size,
+          imageUrl: pkg.grid.imageUrl,
+          materialImageUrl: pkg.grid.materialImageUrl,
+          sellPrice: pkg.grid.sellPrice,
+        },
+      };
+    }),
+
+  /**
    * Refreshes saved Designer selections with their current source-backed price.
    * Flooring trim is a deliberately selected quoted accessory rather than a 3D
    * floor material, so it stays outside designerByIds' geometry/readiness gate.
+   * A package's bottom grid is added by the sink's add-on, never offered in the
+   * palette, but it must survive a reload so its cart line does not vanish.
    */
   designSelectionByIds: publicProcedure
     .input(z.object({ ids: z.array(z.number().int().positive()).max(40), affiliateSlug: z.string().trim().max(64).optional() }))
@@ -369,7 +383,11 @@ export const surfacesRouter = router({
       const db = await getDb();
       if (!db || input.ids.length === 0) return [];
       await guardAffiliateFeature(db, { role: ctx.user?.role, slug: input.affiliateSlug, feature: "pelican_catalog" });
-      const map = await loadMarkupMap(db);
+      const [map, packageGridIds] = await Promise.all([
+        loadMarkupMap(db),
+        activePackageGridIds(db),
+      ]);
+      const packageGrids = new Set(packageGridIds);
       const rows = await db
         .select()
         .from(pelicanProducts)
@@ -381,9 +399,9 @@ export const surfacesRouter = router({
       return rows
         .map((row) => ({ ...row, sellPrice: sellPriceOf(row, map), ...pelicanDesignerRenderFlags(row) }))
         .filter((row) => row.sellPrice != null && row.sellPrice > 0)
-        .filter((row) => isPelicanDesignerSelectable(row) || (
-          row.category === "Flooring" && row.subCategory === "Moldings & Trim"
-        ));
+        .filter((row) => isPelicanDesignerSelectable(row)
+          || packageGrids.has(row.id)
+          || (row.category === "Flooring" && row.subCategory === "Moldings & Trim"));
     }),
 
   /**

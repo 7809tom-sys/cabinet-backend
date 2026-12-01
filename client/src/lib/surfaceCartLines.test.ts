@@ -228,3 +228,40 @@ describe("buildSurfaceCartLines — box quantity with overage", () => {
     expect(line.qty).toBe(7);
   });
 });
+
+describe("sink + bottom grid package lines", () => {
+  const sink: SurfacePick = {
+    id: 501,
+    name: "PL-VS3018 16g",
+    category: "Sinks & Faucets",
+    subCategory: "Sinks",
+    sellPrice: 124.2,
+  };
+  const grid: SurfacePick = {
+    id: 502,
+    name: "PL-VS3018",
+    category: "Sinks & Faucets",
+    subCategory: "Sink & Faucet Accessories",
+    sellPrice: 47.82,
+    packageCode: "PL-VS3018 16g",
+  };
+
+  it("groups two real member lines under one package: no synthetic SKU, price = sum", () => {
+    const lines = buildSurfaceCartLines([sink, grid], "homeowner");
+    expect(lines.map((line) => line.masterCode)).toEqual(["PEL-501", "PEL-502"]);
+    expect(lines.map((line) => line.bundleRole)).toEqual(["sink", "grid"]);
+    expect(new Set(lines.map((line) => line.bundleId)).size).toBe(1);
+    expect(lines[0]!.bundleLabel).toBe("PL-VS3018 16g sink + bottom grid");
+    expect(lines.reduce((sum, line) => sum + (line.unitPrice ?? 0), 0)).toBeCloseTo(172.02, 2);
+  });
+
+  it("pairs the sink by the grid's marker even when the grid is listed first", () => {
+    const lines = buildSurfaceCartLines([grid, sink], "homeowner");
+    expect(lines.map((line) => line.bundleRole)).toEqual(["grid", "sink"]);
+  });
+
+  it("leaves a grid loose when its sink is not in the design", () => {
+    const [line] = buildSurfaceCartLines([grid], "homeowner");
+    expect(line!.bundleId).toBeUndefined();
+  });
+});
