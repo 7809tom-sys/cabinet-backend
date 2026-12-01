@@ -68,6 +68,7 @@ import { DesignerCoverageAdmin } from "@/components/admin/DesignerCoverageAdmin"
 import { AdminTabHelp } from "@/components/admin/AdminTabHelp";
 import ApprovedVendorsAdmin from "@/components/admin/ApprovedVendorsAdmin";
 import PelicanCatalogAdmin from "@/components/admin/PelicanCatalogAdmin";
+import PelicanSinkPackagesAdmin from "@/components/admin/PelicanSinkPackagesAdmin";
 import { AnalyticsAdmin } from "@/components/admin/AnalyticsAdmin";
 import FullDatabaseExport from "@/components/admin/FullDatabaseExport";
 
@@ -153,6 +154,7 @@ const GROUPS = [
       { value: "door-model-audit", label: "3D Door Audit" },
       { value: "images", label: "Product Images" },
       { value: "pelican-catalog", label: "Pelican Catalog" },
+      { value: "pelican-sink-packages", label: "Pelican Sink Packages" },
       { value: "conflicts", label: "Conflicts" },
       { value: "merge-suggestions", label: "Merge Suggestions" },
       { value: "master-sku", label: "Master SKU Aliases" },
@@ -636,6 +638,7 @@ export default function AdminGroupedTabs() {
         <TabsContent value="door-corrections" className="mt-6"><AdminTabHelp tab="door-corrections" /><DoorCorrectionsAdmin /></TabsContent>
         <TabsContent value="images" className="mt-6"><AdminTabHelp tab="images" /><SkuImageManager /></TabsContent>
         <TabsContent value="pelican-catalog" className="mt-6"><PelicanCatalogAdmin /></TabsContent>
+        <TabsContent value="pelican-sink-packages" className="mt-6"><PelicanSinkPackagesAdmin /></TabsContent>
         <TabsContent value="conflicts" className="mt-6"><AdminTabHelp tab="conflicts" /><ConflictsAdmin /></TabsContent>
         <TabsContent value="merge-suggestions" className="mt-6"><PotentialMergesAdmin /></TabsContent>
         <TabsContent value="master-sku" className="mt-6"><MasterSkuAdmin /></TabsContent>

@@ -93,6 +93,41 @@ export type PelicanProduct = typeof pelicanProducts.$inferSelect;
 export type InsertPelicanProduct = typeof pelicanProducts.$inferInsert;
 
 /**
+ * One row per sink + bottom-grid add-on package.
+ *
+ * The members are the exact catalog rows; the price is NEVER stored here. It is
+ * derived on every read as the sum of each member's own sell price (cost x that
+ * member's category markup), so a markup or cost change cannot leave a stale
+ * package price behind. `sinkCode` is the exact sink catalog name and is unique:
+ * one sink SKU is one package. `gridCode`/`gridProductId` point at the grid row
+ * the naming rule paired it with.
+ *
+ * Created by docs/sql/0300_pelican_sink_packages.tidb.sql. Rows are discovered
+ * by the admin "Rebuild packages" action; `isActive` is the admin's on/off
+ * switch and is never overwritten by a rebuild.
+ */
+export const pelicanSinkPackages = mysqlTable(
+  "pelican_sink_packages",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    sinkCode: varchar("sinkCode", { length: 255 }).notNull().unique(),
+    sinkProductId: int("sinkProductId").notNull(),
+    gridCode: varchar("gridCode", { length: 255 }).notNull(),
+    gridProductId: int("gridProductId").notNull(),
+    isActive: boolean("isActive").default(true).notNull(),
+    updatedByOpenId: varchar("updatedByOpenId", { length: 64 }),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+    updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+  },
+  (table) => ({
+    gridIdx: index("pelican_sink_packages_grid_idx").on(table.gridProductId),
+  }),
+);
+
+export type PelicanSinkPackage = typeof pelicanSinkPackages.$inferSelect;
+export type InsertPelicanSinkPackage = typeof pelicanSinkPackages.$inferInsert;
+
+/**
  * Carrier-ready shipment evidence for one exact Pelican catalog row/SKU.
  *
  * Product dimensions are never repurposed as carton dimensions. The evidence

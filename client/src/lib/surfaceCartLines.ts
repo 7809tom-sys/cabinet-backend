@@ -16,6 +16,8 @@ export type SurfacePick = {
   coverageSqFt?: number | null;
   /** Countertop assignment; legacy undefined applies the product to the combined design area. */
   countertopScope?: "perimeter" | "island" | "all";
+  /** Set on a package's bottom grid: the exact sink name it was sold with. */
+  packageCode?: string | null;
 };
 
 /** Minimal cart line shape (subset of CartItem) produced for a surface pick. */
@@ -37,6 +39,10 @@ export type SurfaceCartLine = {
   qty: number;
   /** When qty was auto-calculated from area, this note explains the math. */
   qtyNote?: string;
+  /** Shared by the sink and its bottom grid so Cart shows one package group. */
+  bundleId?: string;
+  bundleLabel?: string;
+  bundleRole?: "sink" | "grid";
 };
 
 /**
@@ -117,9 +123,35 @@ export function buildSurfaceCartLines(
   // A replaced flooring or backsplash product is not part of the final kitchen.
   // Normalize defensively here as well as in the Designer state so stale saved
   // selections cannot leak into cart pricing or checkout.
-  for (const s of normalizeFinalMaterialSelections(surfaces)) {
+  const normalized = normalizeFinalMaterialSelections(surfaces);
+  const sinkNames = new Set(normalized.filter((s) => surfaceRole(s) === "sink").map((s) => s.name));
+  /**
+   * A sink + bottom-grid package groups its two REAL member lines, never a
+   * synthetic SKU: each member keeps its own catalog id, price and freight
+   * profile, and the group total is exactly the sum of the members' sell prices.
+   * The grid carries `packageCode` (the sink name) from the add-on; the sink
+   * pairs by finding that marker, so a reloaded design still groups.
+   */
+  const packageCodeFor = (surface: SurfacePick): string | null => {
+    const explicit = surface.packageCode?.trim();
+    if (explicit && sinkNames.has(explicit)) return explicit;
+    if (surfaceRole(surface) === "sink"
+      && normalized.some((other) => other.id !== surface.id && other.packageCode?.trim() === surface.name)) {
+      return surface.name;
+    }
+    return null;
+  };
+  for (const s of normalized) {
     if (s.sellPrice == null) continue; // skip unpriced (quote-only) picks
     const label = s.size ? `${s.category} · ${s.size}` : s.category;
+    const packageCode = packageCodeFor(s);
+    const bundleFields = packageCode
+      ? {
+        bundleId: `sink-grid:${packageCode}`,
+        bundleLabel: `${packageCode} sink + bottom grid`,
+        bundleRole: surfaceRole(s) === "sink" ? "sink" as const : "grid" as const,
+      }
+      : {};
     let qty = 1;
     let qtyNote: string | undefined;
     if (fixtureQuantities?.has(s.id)) {
@@ -172,6 +204,7 @@ export function buildSurfaceCartLines(
       category: s.category,
       qty,
       ...(qtyNote ? { qtyNote } : {}),
+      ...bundleFields,
     });
   }
   return lines;

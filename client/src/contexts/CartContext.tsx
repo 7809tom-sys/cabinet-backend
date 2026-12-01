@@ -26,12 +26,13 @@ export type CartItem = {
   /** A price selected in the Design Tool must survive cart and checkout unchanged. */
   priceLocked?: boolean;
   qty: number;
-  // Optional bundle grouping (e.g. a Split Pantry made of a top + bottom part).
-  // Both parts share the same bundleId so the cart UI can group them under one
-  // heading; pricing/keying stay per-part. `bundleRole` marks top vs bottom.
+  // Optional bundle grouping. Split Pantry parts share a bundleId (top/bottom);
+  // a Pelican sink + bottom-grid package shares one too, so Cart shows the two
+  // member lines under one package heading while each keeps its own real SKU,
+  // price and freight identity. Pricing/keying stay per-part.
   bundleId?: string;
   bundleLabel?: string;
-  bundleRole?: "top" | "bottom";
+  bundleRole?: "top" | "bottom" | "sink" | "grid";
   /** Explanation of box-quantity calculation (e.g. "30 sq ft × 15% → 4 boxes") */
   qtyNote?: string;
   /** Product image URL (for pelican products, surfaces, etc.) */
