@@ -117,7 +117,12 @@ export function slabsNeeded(squareFeet: unknown, slabSqFt: number = CORIAN_SHEET
 //    corner top always stays with one of its legs (never cut out alone).
 //  - A straight cut ACROSS a run's length; every part keeps its true depth and
 //    is at least MIN_SEAM_PART_IN long. Nothing is ever cut along the depth.
-//  - No cut falls over a sink cutout or within SINK_SEAM_CLEARANCE_IN of it.
+//  - Sinks (Tom, 6:31-6:37 PM ET): a cut stays SINK_SEAM_CLEARANCE_IN or more
+//    from a sink cutout (over a cabinet wall). A cut exactly on the sink's
+//    center line is allowed only when it saves a slab compared with every
+//    legal cut clear of the sink. Never partly through the cutout off-center.
+//  - Dishwashers: no cut over a dishwasher, or within
+//    DISHWASHER_SEAM_CLEARANCE_IN of its width.
 // Parts are fitted by their real outlines (an L part can take a straight part
 // in its empty corner), on a SLAB_GRID_IN grid rounded outward, so placements
 // never overlap and never leave the slab, whatever 90 degree turn is used. A
@@ -129,7 +134,11 @@ export function slabsNeeded(squareFeet: unknown, slabSqFt: number = CORIAN_SHEET
 
 export type CountertopSeamMode = "no-seams" | "seams";
 export const MIN_SEAM_PART_IN = 12;
-export const SINK_SEAM_CLEARANCE_IN = 3;
+export const SINK_SEAM_CLEARANCE_IN = 4;
+/** How close a cut must be to the sink's center line to count as "on the center line". */
+export const SINK_CENTER_TOLERANCE_IN = 0.25;
+export const DISHWASHER_SEAM_CLEARANCE_IN = 1;
+export const COOKTOP_SEAM_CLEARANCE_IN = 4;
 export const SLAB_GRID_IN = 0.5;
 
 export interface SlabPoint { x: number; y: number }
@@ -145,6 +154,12 @@ export interface SlabPieceInput {
   depthIn: number;
   runs?: SlabRunInput[];
   sinks?: SlabSinkZone[];
+  /** Dishwasher footprints (plan inches): no cut over one. */
+  dishwashers?: SlabSinkZone[];
+  /** Cooktop cutouts (plan inches): cuts stay 4 in clear, no center-line exception. */
+  cooktops?: SlabSinkZone[];
+  /** An island top: whole when it fits one slab, else one seam centered on its length. */
+  island?: boolean;
 }
 /** A slab, long side first. */
 export interface SlabDimensions { lengthIn: number; widthIn: number }
@@ -190,7 +205,14 @@ export interface PieceSlabFit {
   seamsCut: boolean;
   /** How many sink cutouts the cuts were kept clear of. 0 means no sink was given. */
   sinksChecked: number;
+  /** How many dishwashers the cuts were kept off. */
+  dishwashersChecked: number;
+  /** Cuts placed on a sink's center line (only when that saves a slab). */
+  sinkCenterCuts: number;
+  /** Cuts that break a rule and need the fabricator to look (shown in orange). */
+  flagged: SlabFlag[];
 }
+export interface SlabFlag { pieceId: string; label: string; note: string }
 export interface CountertopSlabLayout { pieces: SlabPieceInput[]; slabSize: string | SlabDimensions; seamMode?: CountertopSeamMode | null }
 
 export function isCountertopSeamMode(value: unknown): value is CountertopSeamMode {
@@ -218,7 +240,7 @@ const r3 = (n: number) => Math.round(n * 1000) / 1000;
 const EPS = 1e-6;
 
 type Pt = SlabPoint;
-type CleanPiece = { id: string; label: string; lengthIn: number; depthIn: number; runs: { id: string; outline: Pt[] }[]; sinks: SlabSinkZone[]; geometry: boolean };
+type CleanPiece = { id: string; label: string; lengthIn: number; depthIn: number; runs: { id: string; outline: Pt[] }[]; sinks: SlabSinkZone[]; dishwashers: SlabSinkZone[]; cooktops: SlabSinkZone[]; island: boolean; geometry: boolean };
 
 function cleanPoints(points: unknown): Pt[] | null {
   if (!Array.isArray(points) || points.length < 3) return null;
@@ -237,6 +259,12 @@ function cleanPieces(pieces: readonly SlabPieceInput[]): CleanPiece[] {
       const sinks = (Array.isArray(p.sinks) ? p.sinks : [])
         .map((s) => ({ label: typeof s?.label === "string" ? s.label : "Sink", outline: cleanPoints(s?.outline) }))
         .filter((s): s is { label: string; outline: Pt[] } => s.outline != null);
+      const dishwashers = (Array.isArray(p.dishwashers) ? p.dishwashers : [])
+        .map((s) => ({ label: typeof s?.label === "string" ? s.label : "Dishwasher", outline: cleanPoints(s?.outline) }))
+        .filter((s): s is { label: string; outline: Pt[] } => s.outline != null);
+      const cooktops = (Array.isArray(p.cooktops) ? p.cooktops : [])
+        .map((s) => ({ label: typeof s?.label === "string" ? s.label : "Cooktop", outline: cleanPoints(s?.outline) }))
+        .filter((s): s is { label: string; outline: Pt[] } => s.outline != null);
       const geometry = runs.length > 0;
       const length = Math.max(a, b);
       const depth = Math.min(a, b);
@@ -248,6 +276,9 @@ function cleanPieces(pieces: readonly SlabPieceInput[]): CleanPiece[] {
         // A piece without outlines is its plain rectangle (older quotes).
         runs: geometry ? runs : [{ id: "rect", outline: [{ x: 0, y: 0 }, { x: length, y: 0 }, { x: length, y: depth }, { x: 0, y: depth }] }],
         sinks: geometry ? sinks : [],
+        dishwashers: geometry ? dishwashers : [],
+        cooktops: geometry ? cooktops : [],
+        island: p.island === true,
         geometry,
       };
     })
@@ -256,7 +287,7 @@ function cleanPieces(pieces: readonly SlabPieceInput[]): CleanPiece[] {
 
 function pieceInputOf(p: CleanPiece): SlabPieceInput {
   const base: SlabPieceInput = { id: p.id, label: p.label, lengthIn: p.lengthIn, depthIn: p.depthIn };
-  return p.geometry ? { ...base, runs: p.runs, ...(p.sinks.length ? { sinks: p.sinks } : {}) } : base;
+  return p.geometry ? { ...base, runs: p.runs, ...(p.sinks.length ? { sinks: p.sinks } : {}), ...(p.dishwashers.length ? { dishwashers: p.dishwashers } : {}), ...(p.cooktops.length ? { cooktops: p.cooktops } : {}), ...(p.island ? { island: true } : {}) } : { ...base, ...(p.island ? { island: true } : {}) };
 }
 
 // ── Geometry helpers ──
@@ -373,8 +404,32 @@ function segToPolyDistance(a: Pt, b: Pt, poly: readonly Pt[]): number {
   return d;
 }
 
-function clearOfSinks(line: { from: Pt; to: Pt }, sinks: readonly SlabSinkZone[]): boolean {
-  return sinks.every((s) => segToPolyDistance(line.from, line.to, s.outline) >= SINK_SEAM_CLEARANCE_IN - 1e-6);
+function centroidOf(poly: readonly Pt[]): Pt {
+  return { x: poly.reduce((t, p) => t + p.x, 0) / poly.length, y: poly.reduce((t, p) => t + p.y, 0) / poly.length };
+}
+
+/** Distance from a point to the infinite line through a cut. */
+function distToLine(p: Pt, a: Pt, b: Pt): number {
+  const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+  return Math.abs((b.x - a.x) * (a.y - p.y) - (a.x - p.x) * (b.y - a.y)) / len;
+}
+
+type Keep = { sinks: readonly SlabSinkZone[]; dishwashers: readonly SlabSinkZone[]; cooktops: readonly SlabSinkZone[] };
+/**
+ * Whether a cut may go here: "clear" (4 in or more off every sink, 1 in off every
+ * dishwasher), "center" (exactly on a sink's center line, allowed only when it
+ * saves a slab), or null (never: over a dishwasher, or partly through a sink).
+ */
+function cutCheck(line: { from: Pt; to: Pt }, keep: Keep): "clear" | "center" | null {
+  if (keep.dishwashers.some((d) => segToPolyDistance(line.from, line.to, d.outline) < DISHWASHER_SEAM_CLEARANCE_IN - 1e-6)) return null;
+  if (keep.cooktops.some((d) => segToPolyDistance(line.from, line.to, d.outline) < COOKTOP_SEAM_CLEARANCE_IN - 1e-6)) return null;
+  let center = false;
+  for (const s of keep.sinks) {
+    if (segToPolyDistance(line.from, line.to, s.outline) >= SINK_SEAM_CLEARANCE_IN - 1e-6) continue;
+    if (distToLine(centroidOf(s.outline), line.from, line.to) <= SINK_CENTER_TOLERANCE_IN) { center = true; continue; }
+    return null;
+  }
+  return center ? "center" : "clear";
 }
 
 /** Where two convex outlines share an edge (their joint), or null. */
@@ -576,7 +631,7 @@ function maskFitsSlab(key: string, polys: readonly (readonly Pt[])[], slab: Slab
 // ── Cutting a piece ──
 type Node = { id: string; poly: Pt[]; corner: boolean; base: string };
 type Joint = { a: number; b: number; from: Pt; to: Pt; forced: boolean };
-type Plan = { groups: Node[][]; lines: SlabCutLine[]; cornerCuts: number; seamCuts: number; key: string };
+type Plan = { groups: Node[][]; lines: SlabCutLine[]; cornerCuts: number; seamCuts: number; key: string; center: number; flags?: string[] };
 
 function nodeFrame(poly: readonly Pt[]) {
   return minBox([poly]);
@@ -641,50 +696,115 @@ function shapeOf(group: readonly Node[]): SlabPart["shape"] {
   return t === 0 ? "straight" : t === 1 ? "L" : t === 2 ? "U" : "other";
 }
 
-/** Fewest straight cuts that make a run fit a slab, kept clear of sinks; null when it can't. */
-function forcedSplit(node: Node, slab: SlabDimensions, sinks: readonly SlabSinkZone[]): { parts: Node[]; lines: { from: Pt; to: Pt }[] } | null {
+type Split = { parts: Node[]; lines: { from: Pt; to: Pt }[]; center: number };
+
+/**
+ * Straight cuts that make a run fit a slab: the fewest cuts clear of sinks and
+ * dishwashers, and (as a separate option) the fewest cuts using a sink's
+ * center line. The caller keeps a center-line option only when it saves a slab.
+ * Empty when the run can't be cut to fit.
+ */
+function forcedSplits(node: Node, slab: SlabDimensions, keep: Keep): Split[] {
   const f = nodeFrame(node.poly);
   const maxLen = f.depthIn <= slab.widthIn + EPS ? slab.lengthIn : f.depthIn <= slab.lengthIn + EPS ? slab.widthIn : 0;
-  if (maxLen <= 0) return null;
+  if (maxLen <= 0) return [];
   const L = f.lengthIn;
-  const fitsWith = (cuts: number[]) => {
+  const ux = Math.cos(f.angle);
+  const uy = Math.sin(f.angle);
+  const fitsWith = (cuts: number[]): Split | null => {
     let rest = node;
     const parts: Node[] = [];
     const lines: { from: Pt; to: Pt }[] = [];
     let start = 0;
+    let center = 0;
     for (let k = 0; k < cuts.length; k += 1) {
       const at = cuts[k]!;
-      const s = splitNode(rest, at - start, `f${k}`);
-      if (!s || !clearOfSinks(s.line, sinks)) return null;
+      const s = splitNode(rest, at - start, `f${r1(at)}`);
+      if (!s) return null;
+      const check = cutCheck(s.line, keep);
+      if (!check) return null;
+      if (check === "center") center += 1;
       parts.push(s.a); lines.push(s.line); rest = s.b; start = at;
     }
     parts.push(rest);
     const ok = parts.every((p) => maskFitsSlab(`poly:${p.poly.map((q) => `${r3(q.x)},${r3(q.y)}`).join(";")}`, [p.poly], slab));
-    return ok ? { parts, lines } : null;
+    return ok ? { parts, lines, center } : null;
   };
-  for (let count = Math.max(1, Math.ceil(L / maxLen - 1e-9)); count <= Math.ceil(L / MIN_SEAM_PART_IN); count += 1) {
-    if (count === 1) { const whole = fitsWith([]); if (whole) return whole; continue; }
-    // Equal parts first, then cuts nudged in 1 in steps to clear a sink.
+  const tryCuts = (cuts: number[]) => {
+    const sorted = [...cuts].sort((x, y) => x - y);
+    const lens = [0, ...sorted, L].slice(1).map((v, i, arr) => v - (i === 0 ? 0 : arr[i - 1]!));
+    if (lens.some((x) => x < MIN_SEAM_PART_IN - EPS || x > maxLen + EPS)) return null;
+    return fitsWith(sorted);
+  };
+  const minCount = Math.max(1, Math.ceil(L / maxLen - 1e-9));
+  const maxCount = Math.ceil(L / MIN_SEAM_PART_IN);
+  if (minCount === 1) { const whole = fitsWith([]); if (whole) return [whole]; }
+  const out: Split[] = [];
+  // Edges of each keep-clear zone along the run (where a cut 4 in off a sink, or 1 in off a dishwasher, can go).
+  const edges: number[] = [];
+  for (const z of keep.sinks) { const us = z.outline.map((q) => q.x * ux + q.y * uy - f.minU); edges.push(r1(Math.min(...us) - SINK_SEAM_CLEARANCE_IN), r1(Math.max(...us) + SINK_SEAM_CLEARANCE_IN)); }
+  for (const z of keep.cooktops) { const us = z.outline.map((q) => q.x * ux + q.y * uy - f.minU); edges.push(r1(Math.min(...us) - COOKTOP_SEAM_CLEARANCE_IN), r1(Math.max(...us) + COOKTOP_SEAM_CLEARANCE_IN)); }
+  for (const z of keep.dishwashers) { const us = z.outline.map((q) => q.x * ux + q.y * uy - f.minU); edges.push(r1(Math.min(...us) - DISHWASHER_SEAM_CLEARANCE_IN), r1(Math.max(...us) + DISHWASHER_SEAM_CLEARANCE_IN)); }
+  // 1) Fewest cuts clear of every sink and dishwasher: equal parts, then nudged in
+  //    1 in steps and pushed to the zone edges. Several positions are kept, spread
+  //    along the run, so the slab search can pick the one that packs best.
+  for (let count = Math.max(2, minCount); count <= maxCount; count += 1) {
     const equal = Array.from({ length: count - 1 }, (_, i) => r1((L / count) * (i + 1)));
-    const tryCuts = (cuts: number[]) => {
-      const sorted = [...cuts].sort((a, b) => a - b);
-      const lens = [0, ...sorted, L].slice(1).map((v, i, arr) => v - (i === 0 ? 0 : arr[i - 1]!));
-      if (lens.some((x) => x < MIN_SEAM_PART_IN - EPS || x > maxLen + EPS)) return null;
-      return fitsWith(sorted);
-    };
-    const direct = tryCuts(equal);
-    if (direct) return direct;
+    const candidates: number[][] = [equal];
     for (let shift = 1; shift <= maxLen; shift += 1) {
-      for (const sign of [1, -1]) {
-        for (let k = 0; k < equal.length; k += 1) {
-          const cuts = equal.map((c, i) => (i === k ? r1(c + sign * shift) : c));
-          const got = tryCuts(cuts);
-          if (got) return got;
-        }
+      for (const sign of [1, -1]) for (let k = 0; k < equal.length; k += 1) candidates.push(equal.map((c, i) => (i === k ? r1(c + sign * shift) : c)));
+    }
+    for (const e of edges) for (let k = 0; k < equal.length; k += 1) candidates.push(equal.map((c, i) => (i === k ? e : c)));
+    if (count <= 3) {
+      // Positions that tend to pack well: zone edges, a full slab length from an
+      // end or an edge, the shortest part. One or two cuts try every pair of them.
+      const spots = [...equal, ...edges, maxLen, L - maxLen, MIN_SEAM_PART_IN, L - MIN_SEAM_PART_IN, ...edges.flatMap((e) => [e - maxLen, e + maxLen])]
+        .map(r1).filter((v, i, arr) => v >= MIN_SEAM_PART_IN - EPS && v <= L - MIN_SEAM_PART_IN + EPS && arr.indexOf(v) === i);
+      if (count === 2) spots.forEach((x) => candidates.push([x]));
+      else spots.forEach((x, i) => spots.slice(i + 1).forEach((y) => candidates.push([x, y])));
+    }
+    // The zone-edge and full-slab-length spots are always kept; the 1 in nudges
+    // fill in, spread along the run.
+    const nudgeEnd = 1 + 2 * Math.floor(maxLen) * equal.length;
+    const special = candidates.slice(nudgeEnd);
+    const found: Split[] = [];
+    const extra: Split[] = [];
+    const seen = new Set<string>();
+    [candidates[0]!, ...special, ...candidates.slice(1, nudgeEnd)].forEach((cuts, idx) => {
+      const key = [...cuts].sort((x, y) => x - y).join(",");
+      if (seen.has(key)) return;
+      seen.add(key);
+      const got = tryCuts(cuts);
+      if (!got || got.center !== 0) return;
+      if (idx < 1 + special.length) found.push(got); else extra.push(got);
+    });
+    if (found.length || extra.length) {
+      const fill = Math.max(0, 16 - found.length);
+      const spread = extra.length <= fill ? extra : Array.from({ length: fill }, (_, i) => extra[Math.round((i * (extra.length - 1)) / Math.max(1, fill - 1))]!);
+      out.push(...found.slice(0, 40), ...spread);
+      break;
+    }
+  }
+  // 2) Fewest cuts with one on a sink's center line (the rest split the two sides evenly).
+  const centers = keep.sinks.map((z) => {
+    const c = centroidOf(z.outline);
+    return r3(c.x * ux + c.y * uy - f.minU);
+  }).filter((u, i, arr) => u > MIN_SEAM_PART_IN - EPS && u < L - MIN_SEAM_PART_IN + EPS && arr.findIndex((v) => Math.abs(v - u) < 0.5) === i);
+  centerLoop: for (let count = Math.max(2, minCount); count <= maxCount && centers.length; count += 1) {
+    for (const c of centers) {
+      for (let left = 0; left <= count - 2; left += 1) {
+        const right = count - 2 - left;
+        const cuts = [
+          ...Array.from({ length: left }, (_, i) => r1((c / (left + 1)) * (i + 1))),
+          c,
+          ...Array.from({ length: right }, (_, i) => r1(c + ((L - c) / (right + 1)) * (i + 1))),
+        ];
+        const got = tryCuts(cuts);
+        if (got && got.center > 0) { out.push(got); break centerLoop; }
       }
     }
   }
-  return null;
+  return out;
 }
 
 function groupKey(group: readonly Node[]): string {
@@ -692,23 +812,77 @@ function groupKey(group: readonly Node[]): string {
 }
 
 /** Every way to cut one piece for a mode: corner cuts at run joints, plus (seams) one straight cut. */
+/**
+ * Islands (Tom, 6:44 PM ET): no seam when the island fits one slab; otherwise
+ * one seam centered on its length. The centered seam still keeps the sink,
+ * cooktop and dishwasher rules; when it can't, it is kept and flagged so the
+ * fabricator looks at it. Null when even two halves don't fit (falls back to
+ * the usual forced cuts, also flagged).
+ */
+function islandPlan(piece: CleanPiece, node: Node, slab: SlabDimensions, keep: Keep): Plan | null {
+  const key = (g: Node[][]) => g.map(groupKey).sort().join("/");
+  if (maskFitsSlab(`g:${piece.id}:${groupKey([node])}`, [node.poly], slab)) {
+    return { groups: [[node]], lines: [], cornerCuts: 0, seamCuts: 0, key: key([[node]]), center: 0 };
+  }
+  const len = nodeFrame(node.poly).lengthIn;
+  const half = r3(len / 2);
+  const s = splitNode(node, half, `i${half}`);
+  if (!s) return null;
+  const fits = [s.a, s.b].every((p) => maskFitsSlab(`poly:${p.poly.map((q) => `${r3(q.x)},${r3(q.y)}`).join(";")}`, [p.poly], slab));
+  if (!fits) return null;
+  const check = cutCheck(s.line, keep);
+  const flags: string[] = [];
+  if (check == null) {
+    const near = [
+      ...keep.sinks.filter((z) => segToPolyDistance(s.line.from, s.line.to, z.outline) < SINK_SEAM_CLEARANCE_IN - 1e-6).map(() => `within ${SINK_SEAM_CLEARANCE_IN} in of the sink (and off its center line)`),
+      ...keep.cooktops.filter((z) => segToPolyDistance(s.line.from, s.line.to, z.outline) < COOKTOP_SEAM_CLEARANCE_IN - 1e-6).map(() => `within ${COOKTOP_SEAM_CLEARANCE_IN} in of the cooktop`),
+      ...keep.dishwashers.filter((z) => segToPolyDistance(s.line.from, s.line.to, z.outline) < DISHWASHER_SEAM_CLEARANCE_IN - 1e-6).map(() => "over the dishwasher"),
+    ];
+    flags.push(`Island seam centered at ${inch(r1(half))} in falls ${near.join(" and ") || "on a keep-clear zone"}; fabricator to check`);
+  }
+  const groups = [[s.a], [s.b]];
+  return { groups, lines: [{ pieceId: piece.id, kind: "seam", ...s.line }], cornerCuts: 0, seamCuts: 1, key: key(groups), center: check === "center" ? 1 : 0, ...(flags.length ? { flags } : {}) };
+}
+
 function piecePlans(piece: CleanPiece, slab: SlabDimensions, mode: CountertopSeamMode, step: number): Plan[] {
   const runs: Node[] = piece.runs.map((run) => ({ id: run.id, poly: polyArea(run.outline) < 0 ? [...run.outline].reverse() : [...run.outline], corner: false, base: run.id }));
   markCorners(runs);
-  const variants: { nodes: Node[]; forced: Set<string>; lines: SlabCutLine[] }[] = [{ nodes: runs, forced: new Set(), lines: [] }];
+  const keep: Keep = { sinks: piece.sinks, dishwashers: piece.dishwashers, cooktops: piece.cooktops };
+  if (piece.island && runs.length === 1) {
+    const island = islandPlan(piece, runs[0]!, slab, keep);
+    if (island) return [island];
+  }
+  const variants: { nodes: Node[]; forced: Set<string>; lines: SlabCutLine[]; center: number }[] = [{ nodes: runs, forced: new Set(), lines: [], center: 0 }];
   if (mode === "seams") {
     runs.forEach((node, i) => {
       if (node.corner) return;
-      const len = nodeFrame(node.poly).lengthIn;
-      for (let at = MIN_SEAM_PART_IN; at <= len - MIN_SEAM_PART_IN + EPS; at += step) {
-        const s = splitNode(node, r1(at), `s${r1(at)}`);
-        if (!s || !clearOfSinks(s.line, piece.sinks)) continue;
+      const fr = nodeFrame(node.poly);
+      const len = fr.lengthIn;
+      const offsets: number[] = [];
+      for (let at = MIN_SEAM_PART_IN; at <= len - MIN_SEAM_PART_IN + EPS; at += step) offsets.push(r1(at));
+      // Each sink's center line, and the nearest spots 4 in clear of each sink and dishwasher.
+      for (const z of [...piece.sinks, ...piece.dishwashers, ...piece.cooktops]) {
+        const us = z.outline.map((q) => q.x * Math.cos(fr.angle) + q.y * Math.sin(fr.angle) - fr.minU);
+        const lo = Math.min(...us);
+        const hi = Math.max(...us);
+        const clearance = piece.sinks.includes(z) ? SINK_SEAM_CLEARANCE_IN : piece.cooktops.includes(z) ? COOKTOP_SEAM_CLEARANCE_IN : DISHWASHER_SEAM_CLEARANCE_IN;
+        offsets.push(r1(lo - clearance), r1(hi + clearance));
+        if (piece.sinks.includes(z)) offsets.push(r3((lo + hi) / 2));
+      }
+      for (const at of offsets) {
+        if (at < MIN_SEAM_PART_IN - EPS || at > len - MIN_SEAM_PART_IN + EPS) continue;
+        const s = splitNode(node, at, `s${at}`);
+        if (!s) continue;
+        const check = cutCheck(s.line, keep);
+        if (!check) continue;
         const nodes = [...runs.slice(0, i), s.a, s.b, ...runs.slice(i + 1)];
-        variants.push({ nodes, forced: new Set([`${s.a.id}|${s.b.id}`]), lines: [{ pieceId: piece.id, kind: "seam", ...s.line }] });
+        if (variants.some((v) => v.lines.length && Math.abs(v.lines[0]!.from.x - s.line.from.x) < 1e-6 && Math.abs(v.lines[0]!.from.y - s.line.from.y) < 1e-6 && Math.abs(v.lines[0]!.to.x - s.line.to.x) < 1e-6 && Math.abs(v.lines[0]!.to.y - s.line.to.y) < 1e-6)) continue;
+        variants.push({ nodes, forced: new Set([`${s.a.id}|${s.b.id}`]), lines: [{ pieceId: piece.id, kind: "seam", ...s.line }], center: check === "center" ? 1 : 0 });
       }
     });
   }
   const plans: Plan[] = [];
+  const islandNote = piece.island ? "Island is too big for one centered seam; cut as shown, fabricator to check" : null;
   const seenKeys = new Set<string>();
   for (const v of variants) {
     const joints = jointsOf(v.nodes, v.forced);
@@ -720,35 +894,42 @@ function piecePlans(piece: CleanPiece, slab: SlabDimensions, mode: CountertopSea
     for (const subset of subsets) {
       const cutList = subset.map((k) => free[k]!);
       const cut = new Set(cutList);
-      if (cutList.some((j) => !clearOfSinks(j, piece.sinks))) continue;
+      const checks = cutList.map((j) => cutCheck(j, keep));
+      if (checks.some((c) => c == null)) continue;
+      const jointCenter = checks.filter((c) => c === "center").length;
       const parent = v.nodes.map((_, i) => i);
       const find = (i: number): number => (parent[i] === i ? i : (parent[i] = find(parent[i]!)));
       for (const j of joints) if (!j.forced && !cut.has(j)) parent[find(j.a)] = find(j.b);
       const groupsMap = new Map<number, Node[]>();
       v.nodes.forEach((node, i) => groupsMap.set(find(i), [...(groupsMap.get(find(i)) ?? []), node]));
-      let groups = Array.from(groupsMap.values());
+      const groups = Array.from(groupsMap.values());
       // A corner top always stays with one of its legs.
       if (groups.some((g) => g.length === 1 && g[0]!.corner && v.nodes.length > 1)) continue;
-      const lines: SlabCutLine[] = [...v.lines, ...cutList.map((j) => ({ pieceId: piece.id, kind: "corner" as const, from: j.from, to: j.to }))];
-      // A group too big for one slab: a single run gets the fewest straight cuts; otherwise this plan can't work.
-      const next: Node[][] = [];
-      let ok = true;
-      let forcedSeams = 0;
+      const baseLines: SlabCutLine[] = [...v.lines, ...cutList.map((j) => ({ pieceId: piece.id, kind: "corner" as const, from: j.from, to: j.to }))];
+      // A group too big for one slab: a single run gets straight cuts (clear of sinks,
+      // or on a sink's center line as a separate option); otherwise this plan can't work.
+      let combos: { groups: Node[][]; lines: SlabCutLine[]; seams: number; center: number }[] = [{ groups: [], lines: baseLines, seams: 0, center: v.center + jointCenter }];
       for (const g of groups) {
-        if (maskFitsSlab(`g:${piece.id}:${groupKey(g)}`, g.map((x) => x.poly), slab)) { next.push(g); continue; }
-        if (g.length !== 1) { ok = false; break; }
-        const split = forcedSplit(g[0]!, slab, piece.sinks);
-        if (!split) { ok = false; break; }
-        split.parts.forEach((p) => next.push([p]));
-        split.lines.forEach((line) => lines.push({ pieceId: piece.id, kind: "seam", ...line }));
-        forcedSeams += split.lines.length;
+        if (maskFitsSlab(`g:${piece.id}:${groupKey(g)}`, g.map((x) => x.poly), slab)) {
+          combos = combos.map((c) => ({ ...c, groups: [...c.groups, g] }));
+          continue;
+        }
+        const splits = g.length === 1 ? forcedSplits(g[0]!, slab, keep) : [];
+        if (!splits.length) { combos = []; break; }
+        combos = combos.flatMap((c) => splits.map((sp) => ({
+          groups: [...c.groups, ...sp.parts.map((p) => [p])],
+          lines: [...c.lines, ...sp.lines.map((line) => ({ pieceId: piece.id, kind: "seam" as const, ...line }))],
+          seams: c.seams + sp.lines.length,
+          center: c.center + sp.center,
+        }))).slice(0, 24);
       }
-      if (!ok) continue;
-      groups = next;
-      const key = groups.map(groupKey).sort().join("/");
-      if (seenKeys.has(key)) continue;
-      seenKeys.add(key);
-      plans.push({ groups, lines, cornerCuts: cut.size, seamCuts: v.lines.length + forcedSeams, key });
+      for (const c of combos) {
+        const key = c.groups.map(groupKey).sort().join("/");
+        if (seenKeys.has(key)) continue;
+        seenKeys.add(key);
+        const needsLook = islandNote && c.groups.length > 1;
+        plans.push({ groups: c.groups, lines: c.lines, cornerCuts: cut.size, seamCuts: v.lines.length + c.seams, key, center: c.center, ...(needsLook ? { flags: [islandNote] } : {}) });
+      }
     }
   }
   return plans;
@@ -804,6 +985,7 @@ const cutCount = (plans: readonly Plan[]) => plans.reduce((n, p) => n + p.corner
 export function fitPiecesOnSlabs(input: readonly SlabPieceInput[], slab: SlabDimensions, mode: CountertopSeamMode): PieceSlabFit {
   const all = cleanPieces(input);
   const sinksChecked = all.reduce((n, p) => n + p.sinks.length, 0);
+  const dishwashersChecked = all.reduce((n, p) => n + p.dishwashers.length, 0);
   // Plans for "no-seams": whole when it fits, else the forced cut options.
   const forcedPlans = all.map((piece) => {
     const plans = piecePlans(piece, slab, "no-seams", 6);
@@ -835,23 +1017,31 @@ export function fitPiecesOnSlabs(input: readonly SlabPieceInput[], slab: SlabDim
       unplaced,
       seamsCut: cutLines.length > 0,
       sinksChecked,
+      dishwashersChecked,
+      sinkCenterCuts: plans.reduce((n, p) => n + p.center, 0),
+      flagged: plans.flatMap((p, i) => (p.flags ?? []).map((note) => ({ pieceId: pieces[i]!.id, label: pieces[i]!.label, note }))),
     };
   };
 
-  // Choose one plan per piece with the fewest slabs, then the fewest cuts.
+  // Choose one plan per piece with the fewest slabs; then no cut on a sink's
+  // center line (so a sink-center cut only wins when it saves a slab); then the fewest cuts.
   const choose = (options: Plan[][]): Plan[] => {
-    let best: { plans: Plan[]; count: number; cuts: number } | null = null;
+    let best: { plans: Plan[]; count: number; center: number; cuts: number } | null = null;
     const area = pieces.reduce((s, p) => s + p.runs.reduce((a, r) => a + Math.abs(polyArea(r.outline)), 0), 0);
     const lowerBound = Math.max(1, Math.ceil(area / (slab.lengthIn * slab.widthIn) - 1e-9));
     const consider = (plans: Plan[]) => {
       const cuts = cutCount(plans);
-      if (best && best.count <= lowerBound && cuts >= best.cuts) return;
+      const center = plans.reduce((n, p) => n + p.center, 0);
+      const notBetter = (b: { center: number; cuts: number }) => center > b.center || (center === b.center && cuts >= b.cuts);
+      if (best && best.count <= lowerBound && notBetter(best)) return;
       const { slabs } = evaluatePlans(pieces, plans, slab);
       if (!slabs) return;
-      if (!best || slabs.length < best.count || (slabs.length === best.count && cuts < best.cuts)) best = { plans: [...plans], count: slabs.length, cuts };
+      if (!best || slabs.length < best.count || (slabs.length === best.count && !notBetter(best))) best = { plans: [...plans], count: slabs.length, center, cuts };
     };
     // Each piece's options, fewest cuts first, capped so the search stays quick.
-    const capped = options.map((o) => [...o].sort((a, b) => (a.cornerCuts + a.seamCuts) - (b.cornerCuts + b.seamCuts)).slice(0, 120));
+    // (Sink-center options keep their own share, so the search still sees them.)
+    const byCuts = (a: Plan, b: Plan) => (a.cornerCuts + a.seamCuts) - (b.cornerCuts + b.seamCuts);
+    const capped = options.map((o) => [...o.filter((p) => p.center === 0).sort(byCuts).slice(0, 100), ...o.filter((p) => p.center > 0).sort(byCuts).slice(0, 20)]);
     const combos = capped.reduce((n, o) => n * Math.max(1, o.length), 1);
     if (combos <= 1500) {
       const walk = (i: number, acc: Plan[]) => {
@@ -901,6 +1091,7 @@ export function pieceSlabFitNote(fit: PieceSlabFit, slab: SlabDimensions): strin
   let text = `${label}: ${n} ${n === 1 ? "piece" : "pieces"} (${list}) on ${inch(slab.lengthIn)}×${inch(slab.widthIn)} slabs = ${fit.slabCount} ${fit.slabCount === 1 ? "slab" : "slabs"}`;
   const cutToFit = fit.oversize.filter((p) => !fit.unplaced.includes(p));
   if (cutToFit.length) text += `. Bigger than one slab, so it is cut to fit: ${cutToFit.join(", ")}`;
+  if (fit.flagged?.length) text += `. Check: ${fit.flagged.map((f) => `${f.label}: ${f.note}`).join("; ")}`;
   if (fit.unplaced.length) text += `. Too big for this slab even when cut, not counted: ${fit.unplaced.join(", ")}`;
   return text;
 }

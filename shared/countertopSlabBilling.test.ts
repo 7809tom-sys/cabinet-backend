@@ -7,8 +7,11 @@ import {
   countertopSlabSize,
   fitPiecesOnSlabs,
   MIN_SEAM_PART_IN,
+  pieceSlabFitNote,
   slabsNeeded,
 } from "./countertopSlabBilling";
+
+const box = (x: number, y: number, l: number, d: number) => [{ x, y }, { x: x + l, y }, { x: x + l, y: y + d }, { x, y: y + d }];
 
 describe("countertop slab billing", () => {
   it("uses the 30 x 144 in Corian sheet (30 sq ft) and rounds up to whole slabs", () => {
@@ -105,16 +108,87 @@ describe("per-piece slab billing (Tom, Nov 30 2026)", () => {
     expect(fitPiecesOnSlabs(pieces.map(({ runs: _runs, ...box }) => box), { lengthIn: 126, widthIn: 63 }, "no-seams").slabCount).toBe(2);
   });
 
-  it("keeps a forced seam 3 in clear of a sink", () => {
+  it("keeps a seam 4 in clear of the sink when a sink-center seam saves no slab", () => {
     const piece = { id: "run", label: "Run", lengthIn: 150, depthIn: 25.5, runs: [{ id: "r", outline: [{ x: 0, y: 0 }, { x: 150, y: 0 }, { x: 150, y: 25.5 }, { x: 0, y: 25.5 }] }], sinks: [{ label: "Sink", outline: [{ x: 58.5, y: 1.5 }, { x: 91.5, y: 1.5 }, { x: 91.5, y: 23.5 }, { x: 58.5, y: 23.5 }] }] };
     const fit = fitPiecesOnSlabs([piece], { lengthIn: 126, widthIn: 63 }, "no-seams");
     expect(fit.sinksChecked).toBe(1);
+    // A cut at 75 (sink center) would also use 1 slab, so it is not used.
+    expect(fit.slabCount).toBe(1);
+    expect(fit.sinkCenterCuts).toBe(0);
+    expect(fit.cutLines).toHaveLength(1);
     const x = fit.cutLines[0]!.from.x;
-    expect(x <= 55.5 + 1e-6 || x >= 94.5 - 1e-6).toBe(true);
+    expect(x <= 54.5 + 1e-6 || x >= 95.5 - 1e-6).toBe(true);
+    expect(fitPiecesOnSlabs([piece], { lengthIn: 126, widthIn: 63 }, "seams").sinkCenterCuts).toBe(0);
     // The layout (with outlines and sinks) round-trips through the quote's roomData.
     const layout = countertopSlabLayoutFromRoomData({ quoteFabrication: { slabLayout: { pieces: [piece], slabSize: '126" x 63"', seamMode: "no-seams" } } });
     expect(layout?.pieces[0]?.sinks).toHaveLength(1);
     expect(slabsNeeded(26.6, 55.125, layout)).toBe(1);
+  });
+
+  it("cuts through the sink center only when that saves a slab", () => {
+    // 194 in run with the sink centered at 94 in, plus a 60 in run, on 126 x 63.
+    // Clear of the sink (cut at or under 73.5, or at or over 114.5) every split needs 2 slabs;
+    // one cut on the sink's center line (94 / 100) packs everything on 1 slab.
+    const run = { id: "run", label: "Sink run", lengthIn: 194, depthIn: 25.5, runs: [{ id: "r", outline: box(0, 0, 194, 25.5) }], sinks: [{ label: "Sink", outline: box(77.5, 1.5, 33, 22) }] };
+    const other = { id: "o", label: "Range run", lengthIn: 60, depthIn: 25.5, runs: [{ id: "o", outline: box(0, 100, 60, 25.5) }] };
+    for (const mode of ["no-seams", "seams"] as const) {
+      const fit = fitPiecesOnSlabs([run, other], { lengthIn: 126, widthIn: 63 }, mode);
+      expect(fit.slabCount).toBe(1);
+      expect(fit.sinkCenterCuts).toBe(1);
+      expect(fit.cutLines.map((l) => l.from.x)).toEqual([94]);
+    }
+    // The same cut is not allowed when it saves nothing: with the sink kept fully
+    // clear the count is 2, so the center line is the only reason it is 1.
+    const { sinks, ...plain } = run;
+    const clear = fitPiecesOnSlabs([{ ...plain, dishwashers: sinks }, other], { lengthIn: 126, widthIn: 63 }, "no-seams");
+    expect(clear.slabCount).toBe(2);
+    // On a Super Jumbo nothing needs cutting through the sink.
+    const jumbo = fitPiecesOnSlabs([run, other], { lengthIn: 138, widthIn: 79 }, "no-seams");
+    expect(jumbo.sinkCenterCuts).toBe(0);
+    for (const l of jumbo.cutLines) expect(l.from.x <= 73.5 + 1e-6 || l.from.x >= 114.5 - 1e-6).toBe(true);
+  });
+
+  it("islands: no seam when one slab holds it, else one seam centered on its length (Tom, 6:44 PM ET)", () => {
+    const island = (len: number, extra: Record<string, unknown> = {}) => ({ id: "isl", label: "Island", lengthIn: len, depthIn: 42, island: true, runs: [{ id: "i", outline: box(0, 0, len, 42) }], ...extra });
+    for (const mode of ["no-seams", "seams"] as const) {
+      const fits = fitPiecesOnSlabs([island(96)], { lengthIn: 126, widthIn: 63 }, mode);
+      expect(fits.cutLines).toHaveLength(0);
+      expect(fits.slabCount).toBe(1);
+      // 150 in: one seam at 75, never an off-center "cheaper" spot.
+      const long = fitPiecesOnSlabs([island(150)], { lengthIn: 126, widthIn: 63 }, mode);
+      expect(long.cutLines.map((l) => l.from.x)).toEqual([75]);
+      expect(long.flagged).toEqual([]);
+      expect(long.slabCount).toBe(2);
+    }
+    // A sink 4 in or more off the center: fine. A cooktop over the center: kept, flagged.
+    expect(fitPiecesOnSlabs([island(150, { sinks: [{ label: "Sink", outline: box(30, 10, 33, 22) }] })], { lengthIn: 126, widthIn: 63 }, "no-seams").flagged).toEqual([]);
+    const cooktop = fitPiecesOnSlabs([island(150, { cooktops: [{ label: "Cooktop", outline: box(60, 10, 30, 21) }] })], { lengthIn: 126, widthIn: 63 }, "no-seams");
+    expect(cooktop.cutLines.map((l) => l.from.x)).toEqual([75]);
+    expect(cooktop.flagged).toHaveLength(1);
+    expect(cooktop.flagged[0]!.note).toMatch(/cooktop/);
+    expect(pieceSlabFitNote(cooktop, { lengthIn: 126, widthIn: 63 })).toMatch(/Check: Island: Island seam centered at 75 in/);
+    // A sink near the center but off its center line is flagged too.
+    expect(fitPiecesOnSlabs([island(150, { sinks: [{ label: "Sink", outline: box(50, 10, 33, 22) }] })], { lengthIn: 126, widthIn: 63 }, "no-seams").flagged[0]?.note).toMatch(/sink/);
+    // The island flag survives the quote round trip.
+    const layout = countertopSlabLayoutFromRoomData({ quoteFabrication: { slabLayout: { pieces: [island(150)], slabSize: '126" x 63"', seamMode: "no-seams" } } });
+    expect(layout?.pieces[0]?.island).toBe(true);
+  });
+
+  it("never puts a seam over a dishwasher (1 in clear)", () => {
+    const run = { id: "run", label: "Run", lengthIn: 150, depthIn: 25.5, runs: [{ id: "r", outline: [{ x: 0, y: 0 }, { x: 150, y: 0 }, { x: 150, y: 25.5 }, { x: 0, y: 25.5 }] }] };
+    const dw = { label: "DW24", outline: [{ x: 63, y: 0 }, { x: 87, y: 0 }, { x: 87, y: 24 }, { x: 63, y: 24 }] };
+    for (const slab of [{ lengthIn: 126, widthIn: 63 }, { lengthIn: 80, widthIn: 63 }]) {
+      for (const mode of ["no-seams", "seams"] as const) {
+        const fit = fitPiecesOnSlabs([{ ...run, dishwashers: [dw] }], slab, mode);
+        expect(fit.dishwashersChecked).toBe(1);
+        expect(fit.cutLines.length).toBeGreaterThan(0);
+        for (const l of fit.cutLines) expect(l.from.x <= 62 + 1e-6 || l.from.x >= 88 - 1e-6).toBe(true);
+      }
+    }
+    // On the 80 in slab the dishwasher forces 2 cuts (no single cut off it leaves parts of 80 or less).
+    expect(fitPiecesOnSlabs([{ ...run, dishwashers: [dw] }], { lengthIn: 80, widthIn: 63 }, "no-seams").cutLines).toHaveLength(2);
+    const layout = countertopSlabLayoutFromRoomData({ quoteFabrication: { slabLayout: { pieces: [{ ...run, dishwashers: [dw] }], slabSize: '126" x 63"', seamMode: "no-seams" } } });
+    expect(layout?.pieces[0]?.dishwashers).toHaveLength(1);
   });
 
   it("never places a part bigger than the slab both ways: it is flagged instead", () => {
