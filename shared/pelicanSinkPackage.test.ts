@@ -1,5 +1,5 @@
 ﻿import { describe, expect, it } from "vitest";
-import { buildSinkGridPackage, gridSinkModel, planSinkGridPackages } from "./pelicanSinkPackage";
+import { buildSinkGridPackage, gridSinkModel, packageSellPrices, planSinkGridPackages, sellPriceForCost } from "./pelicanSinkPackage";
 
 const sink = {
   pelicanCode: "PL-FC3018SB",
@@ -60,4 +60,24 @@ describe("sink + bottom grid package", () => {
     expect(planned.unpaired.map((entry) => entry.sinkCode)).toContain("PL-FC2522SB");
   });
 });
+
+
+describe("package sell price", () => {
+  it("sells at the sum of the members' own sell prices, not one blended markup", () => {
+    const sinkCosts = { listPrice: 699, priceTier2: 659, priceTier3: 619, priceTier4: 579 };
+    const gridCosts = { listPrice: 99, priceTier2: 89, priceTier3: 79, priceTier4: 69 };
+    // Sinks are marked up 25%, accessories 40%.
+    const sell = packageSellPrices({ sinkCosts, gridCosts, sinkMarkupBps: 2500, gridMarkupBps: 4000 });
+    expect(sell.listPrice).toBe(1012.35);   // 699*1.25=873.75 + 99*1.4=138.60
+    expect(sell.priceTier4).toBe(820.35);  // 579*1.25=723.75 + 69*1.4=96.60
+    // Never below cost.
+    const costSum = sinkCosts.listPrice + gridCosts.listPrice;
+    expect(sell.listPrice).toBeGreaterThanOrEqual(costSum);
+  });
+
+  it("applies a zero markup as cost, so a missing markup cannot invent margin", () => {
+    expect(sellPriceForCost(100, 0)).toBe(100);
+  });
+});
+
 

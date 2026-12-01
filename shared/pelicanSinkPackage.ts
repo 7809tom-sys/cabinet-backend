@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Sink + bottom grid package (Tom, Nov 30 2026).
  *
  * "You can make it a whole package as a add on item" â€” and the package price is
@@ -106,6 +106,40 @@ export function buildSinkGridPackage(
       `Package ${sinkCode}: the sink plus its matching bottom grid (${gridCode}), priced as the sum of the two items in every tier.`,
       `Tier prices: $${summed.listPrice.toFixed(2)} / $${summed.priceTier2.toFixed(2)} / $${summed.priceTier3.toFixed(2)} / $${summed.priceTier4.toFixed(2)}.`,
     ],
+  };
+}
+
+/**
+ * SELL price for a package (Tom, Nov 30 2026).
+ *
+ * The catalog figures — here and in the vendor PDF — are OUR COST, not a shelf
+ * price. The Designer sells a Pelican product at cost × (1 + the markup for its
+ * own category), from `pelican_category_markups`. A package therefore sells at
+ * the SUM OF ITS MEMBERS' SELL PRICES, each with its own category markup — never
+ * one blended markup on the summed cost, which would move margin the moment the
+ * sink and the accessory are marked up differently.
+ */
+export function sellPriceForCost(cost: number, markupBps: number): number {
+  const bps = Number.isFinite(markupBps) ? markupBps : 0;
+  return Math.round(cost * (1 + bps / 10000) * 100) / 100;
+}
+
+/** Sell tiers for a package: Σ member sell price, tier by tier. */
+export function packageSellPrices(input: {
+  sinkCosts: SinkPackagePrices;
+  gridCosts: SinkPackagePrices;
+  sinkMarkupBps: number;
+  gridMarkupBps: number;
+}): SinkPackagePrices {
+  const tier = (key: keyof SinkPackagePrices) => Math.round((
+    sellPriceForCost(input.sinkCosts[key], input.sinkMarkupBps)
+    + sellPriceForCost(input.gridCosts[key], input.gridMarkupBps)
+  ) * 100) / 100;
+  return {
+    listPrice: tier("listPrice"),
+    priceTier2: tier("priceTier2"),
+    priceTier3: tier("priceTier3"),
+    priceTier4: tier("priceTier4"),
   };
 }
 
