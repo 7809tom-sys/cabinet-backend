@@ -1,5 +1,5 @@
 -- Staff-entered Pelican sink measurements. By-hand TiDB SQL. NOT RUN.
--- Numbered 0301, after the highest cabinet-backend docs/sql file (0300).
+-- Numbered 0303. 0301 is the cost backfill and 0302 is the fixture subcategory file.
 -- Paste each numbered block on its own in the TiDB SQL editor.
 -- One statement per block. Do not paste this into an automatic migration.
 -- The table is cabinet_dealz.pelican_products. Safe to re-run: IF NOT EXISTS.

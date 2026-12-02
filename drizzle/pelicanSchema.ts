@@ -55,7 +55,7 @@ export const pelicanProducts = mysqlTable("pelican_products", {
   // Added by hand in docs/sql/0242_pelican_room_scene_image.tidb.sql. That SQL
   // must run before deploy: list and detail queries select every column.
   roomSceneImageUrl: varchar("roomSceneImageUrl", { length: 512 }),
-  // Staff-entered sink measurements. Null until docs/sql/0301_pelican_sink_measurements.tidb.sql
+  // Staff-entered sink measurements. Null until docs/sql/0303_pelican_sink_measurements.tidb.sql
   // is run by hand. The Designer merges these over the hardcoded fixture profile.
   exteriorWidthIn: decimal("exteriorWidthIn", { precision: 8, scale: 3 }),
   exteriorDepthIn: decimal("exteriorDepthIn", { precision: 8, scale: 3 }),
