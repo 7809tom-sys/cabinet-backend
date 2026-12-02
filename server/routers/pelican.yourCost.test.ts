@@ -311,7 +311,7 @@ describe("pelican cost fallback for orders and price shop", () => {
 });
 
 describe("pelican yourCost backfill sql", () => {
-  const sql = readFileSync(new URL("../../docs/sql/0294_pelican_yourcost_backfill.tidb.sql", import.meta.url), "utf8");
+  const sql = readFileSync(new URL("../../docs/sql/0301_pelican_yourcost_backfill.tidb.sql", import.meta.url), "utf8");
 
   it("targets cabinet_dealz and fills only empty costs from a positive list price", () => {
     expect(sql).toContain("USE cabinet_dealz;");
