@@ -15,6 +15,7 @@ import { distributors, pelicanCategoryMarkups, vendorLines } from "../../drizzle
 import { normalizeCode } from "../../shared/cabinetCodeMatch";
 import { positiveAuthorizedSurfaceBase } from "../../shared/surfacePricing";
 import { auditPelicanDesignerReadiness, isPelicanDesignerSelectable, pelicanDesignerRenderFlags } from "../lib/pelicanDesignerReadiness";
+import { validatePelicanSinkMeasurementDraft, type PelicanSinkMeasurementDraft } from "../../client/src/lib/pelicanSinkMeasurements";
 import { comparisonProfileForPelicanProduct } from "../../shared/pelicanComparablePackaging";
 import { listSinkPackages, rebuildSinkPackages, sinkGridGaps } from "../lib/pelicanSinkPackages";
 import { loadAffiliateStorefrontPricing } from "../lib/affiliateStorefrontPricing";
@@ -1129,6 +1130,87 @@ export const pelicanRouter = router({
         await db.update(pelicanProducts).set(patch).where(eq(pelicanProducts.id, input.id));
       }
       return { success: true, unpublished: resultingBase == null } as const;
+    }),
+  /**
+   * One admin Save for a Pelican Catalog row: verified cost, supplier list,
+   * and sink measurements. Markup settings are not writable here. Sell price
+   * keeps coming from the category markup. Photos use uploadProductImage.
+   */
+  saveAdminCatalogRow: adminProcedure
+    .input(z.object({
+      id: z.number().int().positive(),
+      yourCost: z.number().nonnegative().optional(),
+      listPrice: z.number().nonnegative().optional(),
+      exteriorWidthIn: z.number().positive().max(200).optional(),
+      exteriorDepthIn: z.number().positive().max(200).optional(),
+      exteriorHeightIn: z.number().positive().max(200).optional(),
+      minimumCabinetWidthIn: z.number().positive().max(200).optional(),
+      bowlCount: z.union([z.literal(1), z.literal(2)]).optional(),
+      bowlWidthIn: z.number().positive().max(200).optional(),
+      bowlDepthIn: z.number().positive().max(200).optional(),
+      bowlHeightIn: z.number().positive().max(200).optional(),
+      bowl2WidthIn: z.number().positive().max(200).nullable().optional(),
+      bowl2DepthIn: z.number().positive().max(200).nullable().optional(),
+      bowl2HeightIn: z.number().positive().max(200).nullable().optional(),
+    }))
+    .mutation(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Pelican catalog is unavailable." });
+      const [existing] = await db
+        .select({ id: pelicanProducts.id, listPrice: pelicanProducts.listPrice, yourCost: pelicanProducts.yourCost })
+        .from(pelicanProducts)
+        .where(eq(pelicanProducts.id, input.id))
+        .limit(1);
+      if (!existing) throw new TRPCError({ code: "NOT_FOUND", message: "Pelican product not found." });
+      const patch: Record<string, string | number | boolean | null> = {};
+      if (input.yourCost !== undefined) patch.yourCost = String(input.yourCost);
+      if (input.listPrice !== undefined) patch.listPrice = String(input.listPrice);
+      const measurementKeys = ["exteriorWidthIn", "exteriorDepthIn", "exteriorHeightIn", "minimumCabinetWidthIn", "bowlWidthIn", "bowlDepthIn", "bowlHeightIn"] as const;
+      if (measurementKeys.some((key) => input[key] !== undefined)) {
+        const draft: PelicanSinkMeasurementDraft = {
+          exteriorWidthIn: String(input.exteriorWidthIn ?? ""),
+          exteriorDepthIn: String(input.exteriorDepthIn ?? ""),
+          exteriorHeightIn: String(input.exteriorHeightIn ?? ""),
+          minimumCabinetWidthIn: String(input.minimumCabinetWidthIn ?? ""),
+          bowlCount: input.bowlCount === 2 ? 2 : 1,
+          bowlWidthIn: String(input.bowlWidthIn ?? ""),
+          bowlDepthIn: String(input.bowlDepthIn ?? ""),
+          bowlHeightIn: String(input.bowlHeightIn ?? ""),
+          bowl2WidthIn: input.bowl2WidthIn == null ? "" : String(input.bowl2WidthIn),
+          bowl2DepthIn: input.bowl2DepthIn == null ? "" : String(input.bowl2DepthIn),
+          bowl2HeightIn: input.bowl2HeightIn == null ? "" : String(input.bowl2HeightIn),
+        };
+        const validated = validatePelicanSinkMeasurementDraft(draft);
+        if (!validated.ok) throw new TRPCError({ code: "BAD_REQUEST", message: validated.message });
+        const [first, second] = validated.value.bowls;
+        Object.assign(patch, {
+          exteriorWidthIn: String(validated.value.exteriorWidthIn),
+          exteriorDepthIn: String(validated.value.exteriorDepthIn),
+          exteriorHeightIn: String(validated.value.exteriorHeightIn),
+          minimumCabinetWidthIn: String(validated.value.minimumCabinetWidthIn),
+          bowlCount: validated.value.bowlCount,
+          bowlWidthIn: String(first.widthIn),
+          bowlDepthIn: String(first.depthIn),
+          bowlHeightIn: String(first.heightIn),
+          bowl2WidthIn: second ? String(second.widthIn) : null,
+          bowl2DepthIn: second ? String(second.depthIn) : null,
+          bowl2HeightIn: second ? String(second.heightIn) : null,
+        });
+      }
+      const resultingBase = positiveAuthorizedSurfaceBase({
+        listPrice: input.listPrice === undefined ? existing.listPrice : String(input.listPrice),
+        yourCost: input.yourCost === undefined ? existing.yourCost : String(input.yourCost),
+      });
+      if (resultingBase == null && (input.yourCost !== undefined || input.listPrice !== undefined)) {
+        patch.isActive = false;
+        patch.showInCatalog = false;
+        patch.showInDesigner = false;
+        patch.isPopular = false;
+      }
+      if (Object.keys(patch).length) {
+        await db.update(pelicanProducts).set(patch).where(eq(pelicanProducts.id, input.id));
+      }
+      return { success: true, unpublished: resultingBase == null && (input.yourCost !== undefined || input.listPrice !== undefined) } as const;
     }),
   updateProduct: supplierProfileProcedure
     .input(z.object({

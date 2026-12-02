@@ -3,6 +3,7 @@ import {
   verifiedPelicanPotFillerProfile,
   verifiedPelicanSinkProfile,
 } from "../../client/src/lib/pelicanFixtureProfiles";
+import type { PelicanSinkMeasurementInput } from "../../client/src/lib/pelicanSinkMeasurements";
 import { pelicanFixtureRole } from "./pelicanFixtureRole";
 
 export type PelicanDesignerReadinessProduct = {
@@ -12,7 +13,7 @@ export type PelicanDesignerReadinessProduct = {
   name?: string | null;
   description?: string | null;
   materialImageUrl?: string | null;
-};
+} & PelicanSinkMeasurementInput;
 
 /** Source fields needed to audit a configured Designer row without changing it. */
 export type PelicanDesignerAuditProduct = PelicanDesignerReadinessProduct & {
@@ -118,7 +119,7 @@ export function hasApprovedPelicanMaterialSwatch(product: PelicanDesignerReadine
 /** Fixtures require their code to resolve to an exact source-measured profile. */
 export function hasVerifiedPelicanFixtureProfile(product: PelicanDesignerReadinessProduct): boolean {
   const role = pelicanDesignerRole(product);
-  if (role === "sink") return Boolean(verifiedPelicanSinkProfile(product.pelicanCode));
+  if (role === "sink") return Boolean(verifiedPelicanSinkProfile(product.pelicanCode, product, product.name));
   if (role === "faucet") return Boolean(verifiedPelicanFaucetProfile(product.pelicanCode));
   if (role === "pot-filler") return Boolean(verifiedPelicanPotFillerProfile(product.pelicanCode));
   return false;

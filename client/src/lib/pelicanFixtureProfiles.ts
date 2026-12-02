@@ -6,6 +6,7 @@
  * The profile creates measured parametric geometry; it never treats a catalog
  * photo, product thumbnail, or room image as a 3D model or material texture.
  */
+import { applyPelicanSinkMeasurementOverride, type PelicanSinkMeasurementInput } from "./pelicanSinkMeasurements";
 
 export type VerifiedPelicanSinkProfile = {
   id: string;
@@ -647,7 +648,7 @@ function normalizedPelicanCode(value: string | null | undefined): string {
   return normalized;
 }
 
-export function verifiedPelicanSinkProfile(code: string | null | undefined): VerifiedPelicanSinkProfile | null {
+function publishedPelicanSinkProfile(code: string | null | undefined): VerifiedPelicanSinkProfile | null {
   const profile = VERIFIED_PELICAN_SINKS[normalizedPelicanCode(code)] ?? null;
   if (!profile || profile.pelicanCode !== "PL-3099") return profile;
   const normalized = (code ?? "").trim().toUpperCase();
@@ -659,6 +660,18 @@ export function verifiedPelicanSinkProfile(code: string | null | undefined): Ver
         ? "vitreous-china-bone" as const
         : "vitreous-china" as const;
   return { ...profile, surfaceFinish };
+}
+
+/**
+ * Published profile, with a saved measurement row merged over it.
+ * The frontend copy of this file does the same merge. Keep them in step.
+ */
+export function verifiedPelicanSinkProfile(
+  code: string | null | undefined,
+  stored?: PelicanSinkMeasurementInput | null,
+  name?: string | null,
+): VerifiedPelicanSinkProfile | null {
+  return applyPelicanSinkMeasurementOverride(publishedPelicanSinkProfile(code), code, name, stored);
 }
 
 export function verifiedPelicanFaucetProfile(code: string | null | undefined): VerifiedPelicanFaucetProfile | null {
