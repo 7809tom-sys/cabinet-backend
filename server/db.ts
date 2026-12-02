@@ -9,6 +9,7 @@ import {
   approvedVendorMatchesDistributor,
 } from "./lib/approvedVendorAccess";
 import { installMysqlPoolFreeShippingGuard, primeCabinetFreeShippingColumn } from "./lib/cabinetFreeShippingSchema";
+import { installMysqlPoolUsableAsFloorGuard, primePelicanUsableAsFloorColumn } from "./lib/pelicanUsableAsFloorSchema";
 import { linkApprovedContractorAccess } from "./lib/contractorAccessGrant";
 import { isOwnerEmail, shouldPromoteOwnerToAdmin } from "./lib/ownerAdmin";
 import { runSignupAffiliateStamp } from "./lib/signupAffiliateStamp";
@@ -128,9 +129,11 @@ export async function getDb() {
         waitForConnections: true,
       });
       installMysqlPoolFreeShippingGuard(pool);
+      installMysqlPoolUsableAsFloorGuard(pool);
       _db = drizzle(pool);
       console.log(`[Database] Connected to ${describeDatabaseTarget(process.env.DATABASE_URL)}`);
       await primeCabinetFreeShippingColumn(pool.promise());
+      await primePelicanUsableAsFloorColumn(pool.promise());
     } catch (error) {
       console.warn("[Database] Failed to connect:", error);
       _db = null;
