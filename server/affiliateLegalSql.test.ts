@@ -99,13 +99,15 @@ describe("0269 affiliate legal e-sign SQL", () => {
   });
 
   it("is not the only file at its number, so it cannot be pasted out of order", () => {
-    // The branch was renumbered to 0272 precisely because main took 0269 twice
-    // over, so this asserts the number is still the highest one present.
+    // 0272 was the tip when this file was renumbered (main had already used 0269
+    // twice). Later migrations sit after it. 0303 is the Pelican sink measurement
+    // file and is the highest number in docs/sql on this branch.
     const numbers = readdirSync(resolve(process.cwd(), "docs/sql"))
       .map((name) => /^(\d{4})_/.exec(name)?.[1])
       .filter((value): value is string => Boolean(value))
       .sort();
-    expect(numbers[numbers.length - 1]).toBe("0272");
+    expect(numbers[numbers.length - 1]).toBe("0303");
     expect(numbers.filter((value) => value === "0272")).toHaveLength(1);
+    expect(numbers.filter((value) => value === "0303")).toHaveLength(1);
   });
 });
