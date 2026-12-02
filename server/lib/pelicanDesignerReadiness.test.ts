@@ -79,6 +79,35 @@ describe("Pelican Designer readiness policy", () => {
     expect(pelicanDesignerReadinessReason(unmeasuredSink)).toBe("Measured technical fixture profile required");
   });
 
+  it("clears the measured-profile and catalog-image blockers from a saved override and uploaded photo", () => {
+    const saved = {
+      id: 77,
+      category: "Sinks & Faucets",
+      subCategory: "Sinks",
+      pelicanCode: "PL-SU3018S",
+      name: "PL-SU3018S",
+      isActive: true,
+      showInDesigner: true,
+      yourCost: "48.60",
+      imageUrl: "/manus-storage/pelican/saved-photo.webp",
+      exteriorWidthIn: "30",
+      exteriorDepthIn: "18",
+      exteriorHeightIn: "9",
+      minimumCabinetWidthIn: "30",
+      bowlCount: 1,
+      bowlWidthIn: "27",
+      bowlDepthIn: "16",
+      bowlHeightIn: "8",
+    };
+    expect(isPelicanDesignerReady(saved)).toBe(true);
+    expect(pelicanDesignerReadinessReason(saved)).toBeNull();
+    const audit = auditPelicanDesignerReadiness([saved]);
+    expect(audit.rows[0]?.blockers).not.toContain("Measured technical fixture profile required");
+    expect(audit.rows[0]?.blockers).not.toContain("Catalog selection image required");
+    expect(audit.rows[0]?.sourceDimensions).toBe(true);
+    expect(audit.rows[0]?.catalogImage).toBe(true);
+  });
+
   it("uses PL-8461's verified source identity rather than its stale local Shower & Bath category", () => {
     const wallFaucet = { category: "Shower & Bath", subCategory: "Shower Accessories", pelicanCode: "PL-8461 BN" };
     expect(pelicanDesignerRole(wallFaucet)).toBe("faucet");

@@ -8,6 +8,7 @@ import { surfacePreviews } from "../../drizzle/schema";
 import { generateRoomSceneImage, surfacePreviewKitchenPrompt } from "../lib/roomScenePromptRules";
 import { storageGetSignedUrl } from "../storage";
 import { isPelicanDesignerSelectable, pelicanDesignerRenderFlags, pelicanDesignerRole } from "../lib/pelicanDesignerReadiness";
+import { pelicanSinkMeasurementFields } from "../../client/src/lib/pelicanSinkMeasurements";
 import { isPelicanVanityFaucetCode, isPelicanVanitySinkCode } from "../lib/pelicanFixtureRole";
 import { matchingFlooringAccessories } from "../lib/flooringAccessoryMatch";
 import { activePackageGridIds, packageForSinkProduct } from "../lib/pelicanSinkPackages";
@@ -271,6 +272,7 @@ export const surfacesRouter = router({
             : r.imageUrl,
           materialImageUrl: r.materialImageUrl,
           sellPrice: sellPriceOf(r, map),
+          ...pelicanSinkMeasurementFields(r),
           ...pelicanDesignerRenderFlags(r),
         }))
         .filter((r) => r.sellPrice != null && r.sellPrice > 0)
