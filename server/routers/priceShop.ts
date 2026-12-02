@@ -25,6 +25,7 @@ import { storagePut } from "../storage";
 import { bundlePricePairs, bundleSurfaceIds, calculateCurrentBundlePrice, publishedBundlePrice, type BundlePriceCandidate, type BundleSnapshotLike } from "../lib/bundleDealPricing";
 import { decidePackageAccess, planKitchenPackageCopy, resolvePackagePrice, type PackageLineItem } from "@shared/kitchenPackage";
 import { decideAssistAccess } from "@shared/customerDirectory";
+import { resolveLayoutCabinetIds } from "@shared/priceShopLayout";
 
 // ─── 10×10 Kitchen Layout ────────────────────────────────────────────────────
 // Industry-standard 10×10 kitchen benchmark (120" × 120").
@@ -39,7 +40,7 @@ const LAYOUT_ITEMS_10x10 = [
   { masterCodes: ["B-18"], label: "Base 18\"", qty: 1 },
   { masterCodes: ["B-30"], label: "Base 30\"", qty: 1 },
   { masterCodes: ["SB-36"], label: "Sink Base 36\"", qty: 1 },
-  { masterCodes: ["DB-18-3"], label: "Drawer Base 18\" (3-drawer)", qty: 1 },
+  { masterCodes: ["DB-18-3", "3DB18"], label: "Drawer Base 18\" (3-drawer)", qty: 1 },
 ] as const;
 
 // ─── 19'L Kitchen Layout ─────────────────────────────────────────────────────
@@ -56,7 +57,7 @@ const LAYOUT_ITEMS = [
   { masterCodes: ["W-12-30"], label: "Wall 12×30", qty: 1 },
   { masterCodes: ["SB-36"], label: "Sink Base 36\"", qty: 1 },
   { masterCodes: ["W-18-30"], label: "Wall 18×30", qty: 2 },
-  { masterCodes: ["DB-18-3"], label: "Drawer Base 18\" (3-drawer)", qty: 1 },
+  { masterCodes: ["DB-18-3", "3DB18"], label: "Drawer Base 18\" (3-drawer)", qty: 1 },
   { masterCodes: ["W-30-12"], label: "Bridge Wall 30×12", qty: 1 },
 ] as const;
 
@@ -222,24 +223,19 @@ export const priceShopRouter = router({
     const isAdmin = ctx.user?.role === "admin";
     const ps = await getPricingSettingsForViewer(ctx.user);
 
-    // 1. Resolve master codes → cabinet IDs (support multiple alternatives per item)
-    const allMasterCodes = LAYOUT_ITEMS.flatMap((i) => [...i.masterCodes]);
+    // 1. Resolve each layout line to its active cabinet rows. Codes are matched
+    //    through normalizeCode, so the layout's legacy spelling (W-30-30) still
+    //    finds the current catalog master (W3030).
     const cabinetRows = await db
       .select({ id: cabinets.id, masterCode: cabinets.masterCode })
       .from(cabinets)
-      .where(and(inArray(cabinets.masterCode, allMasterCodes), eq(cabinets.isActive, true)));
+      .where(eq(cabinets.isActive, true));
 
-    const codeToId = new Map<string, number>();
-    for (const r of cabinetRows) {
-      codeToId.set(r.masterCode, r.id);
-    }
+    // Map each layout item index to all its cabinet IDs (every alternative code
+    // may resolve, because a cabinet can be listed more than once across lines).
+    const itemCabinetIds: number[][] = resolveLayoutCabinetIds(LAYOUT_ITEMS, cabinetRows);
 
-    // Map each layout item index to all its cabinet IDs
-    const itemCabinetIds: number[][] = LAYOUT_ITEMS.map((item) =>
-      item.masterCodes.map((c) => codeToId.get(c)).filter((id): id is number => id != null)
-    );
-
-    const cabinetIds = Array.from(codeToId.values());
+    const cabinetIds = Array.from(new Set(itemCabinetIds.flat()));
     if (cabinetIds.length === 0) return [];
 
     // 2. Fetch all available + published SKUs for these cabinets
@@ -490,17 +486,14 @@ export const priceShopRouter = router({
     const isAdmin = ctx.user?.role === "admin";
     const ps = await getPricingSettingsForViewer(ctx.user);
 
-    const allMasterCodes = LAYOUT_ITEMS_10x10.flatMap((i) => [...i.masterCodes]);
+    // Resolve each layout line through normalized codes, for the same reason as
+    // the 19'L comparison: the catalog no longer stores legacy "W-30-30" spelling.
     const cabinetRows = await db
       .select({ id: cabinets.id, masterCode: cabinets.masterCode })
       .from(cabinets)
-      .where(and(inArray(cabinets.masterCode, allMasterCodes), eq(cabinets.isActive, true)));
-    const codeToId = new Map<string, number>();
-    for (const r of cabinetRows) codeToId.set(r.masterCode, r.id);
-    const itemCabinetIds: number[][] = LAYOUT_ITEMS_10x10.map((item) =>
-      item.masterCodes.map((c) => codeToId.get(c)).filter((id): id is number => id != null)
-    );
-    const cabinetIds = Array.from(codeToId.values());
+      .where(eq(cabinets.isActive, true));
+    const itemCabinetIds: number[][] = resolveLayoutCabinetIds(LAYOUT_ITEMS_10x10, cabinetRows);
+    const cabinetIds = Array.from(new Set(itemCabinetIds.flat()));
     if (cabinetIds.length === 0) return [];
 
     const skuRows = await db
