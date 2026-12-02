@@ -5085,7 +5085,7 @@ export const outreachSettings = mysqlTable("outreach_settings", {
   mode: mysqlEnum("mode", ["preview", "approval", "auto"]).default("preview").notNull(),
   dailyCap: int("dailyCap").default(25).notNull(),
   perContactCap: int("perContactCap").default(3).notNull(),
-  senderName: varchar("senderName", { length: 128 }).default("Tom at CabinetDealz").notNull(),
+  senderName: varchar("senderName", { length: 128 }).default("Cabinetdealz").notNull(),
   sequence: json("sequence"),
   updatedByUserId: int("updatedByUserId"),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
@@ -5190,6 +5190,60 @@ export const outreachEvents = mysqlTable("outreach_events", {
   enrollmentIdx: index("outreach_events_enrollment_idx").on(t.enrollmentId),
 }));
 export type OutreachEvent = typeof outreachEvents.$inferSelect;
+
+// Shop / fabricator sequence. docs/sql/0308_crm_sequence_slots.tidb.sql creates
+// these tables. crm_deals is not altered.
+export const outreachSequenceSettings = mysqlTable("outreach_sequence_settings", {
+  id: int("id").primaryKey(),
+  cabinetdealzLine: varchar("cabinetdealzLine", { length: 64 }),
+  demoLink: varchar("demoLink", { length: 512 }),
+  cadenceEnabled: boolean("cadenceEnabled").default(false).notNull(),
+  cadenceDailyCap: int("cadenceDailyCap").default(30).notNull(),
+  lockDay: varchar("lockDay", { length: 10 }),
+  lockSegment: mysqlEnum("lockSegment", ["A", "B", "C"]),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+});
+export type OutreachSequenceSettings = typeof outreachSequenceSettings.$inferSelect;
+
+export const outreachSequenceContacts = mysqlTable("outreach_sequence_contacts", {
+  dealId: int("dealId").primaryKey(),
+  spacingBusinessDays: int("spacingBusinessDays").default(5).notNull(),
+  contactPaused: boolean("contactPaused").default(false).notNull(),
+  contactFirstName: varchar("contactFirstName", { length: 128 }),
+  shopName: varchar("shopName", { length: 256 }),
+  contactCity: varchar("contactCity", { length: 128 }),
+  contactWebsite: varchar("contactWebsite", { length: 512 }),
+  contactBrands: varchar("contactBrands", { length: 512 }),
+  contactRating: varchar("contactRating", { length: 32 }),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+});
+export type OutreachSequenceContact = typeof outreachSequenceContacts.$inferSelect;
+
+export const outreachSequenceSlots = mysqlTable("outreach_sequence_slots", {
+  id: int("id").autoincrement().primaryKey(),
+  dealId: int("dealId").notNull(),
+  stepIndex: int("stepIndex").notNull(),
+  status: mysqlEnum("status", ["unscheduled", "queued", "sending", "sent", "paused", "stopped_reply"]).default("unscheduled").notNull(),
+  scheduledOn: varchar("scheduledOn", { length: 10 }),
+  sortOn: varchar("sortOn", { length: 10 }),
+  dateManual: boolean("dateManual").default(false).notNull(),
+  stopReason: varchar("stopReason", { length: 32 }),
+  sentAt: timestamp("sentAt"),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => ({
+  dealStep: uniqueIndex("outreach_sequence_slots_deal_step").on(t.dealId, t.stepIndex),
+  dueIdx: index("outreach_sequence_slots_due").on(t.status, t.scheduledOn),
+}));
+export type OutreachSequenceSlot = typeof outreachSequenceSlots.$inferSelect;
+
+export const outreachCadenceLog = mysqlTable("outreach_cadence_log", {
+  day: varchar("day", { length: 10 }).notNull(),
+  segment: mysqlEnum("segment", ["A", "B", "C"]).notNull(),
+  sentCount: int("sentCount").default(0).notNull(),
+}, (t) => ({
+  daySegment: uniqueIndex("outreach_cadence_log_day_segment").on(t.day, t.segment),
+}));
+export type OutreachCadenceLog = typeof outreachCadenceLog.$inferSelect;
 
 // ─── Designer subscriptions ($1,199/yr Designer + Website, $1,599/yr Designer only)
 // One row per Stripe subscription. Created by hand with

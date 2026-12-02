@@ -3,6 +3,7 @@
 // why they got it, the postal address and a working unsubscribe link), plus
 // the List-Unsubscribe headers for one-click unsubscribe in mail apps.
 
+import { mergeSequenceText, SEQUENCE_SIGNATURE } from "@shared/crmSequence";
 import type { OutreachEnv } from "./config";
 
 /** Destinations a tracked link may redirect to. Fixed list = no open redirect. */
@@ -41,6 +42,8 @@ export function renderOutreachEmail(input: {
   subject: string;
   bodyText: string;
   senderName: string;
+  /** Cabinetdealz's line, when it has been set. Empty leaves a visible placeholder. */
+  linePhone?: string | null;
   unsubscribeToken: string;
   messageId: number;
   customerListName: string | null;
@@ -51,13 +54,14 @@ export function renderOutreachEmail(input: {
   const why = input.customerListName
     ? `You're receiving this because you're on the ${env.businessName} customer list (${input.customerListName}).`
     : `You're receiving this because you've been in touch with ${env.businessName}.`;
-  const signature = input.senderName;
+  const signature = mergeSequenceText(SEQUENCE_SIGNATURE, { phone: input.linePhone ?? null });
+  void input.senderName;
   const paragraphs = input.bodyText.split(/\n{2,}/).map((p) => p.trim()).filter(Boolean);
 
   const text = [
     ...paragraphs,
     `Start or open a design: ${cta}`,
-    signature,
+    signature.text,
     "—",
     why,
     `${env.businessName} · ${env.mailingAddress}`,
@@ -68,7 +72,7 @@ export function renderOutreachEmail(input: {
     `<div style="font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.5;color:#1f2937;max-width:600px">`,
     ...paragraphs.map((p) => `<p style="margin:0 0 14px">${escapeHtml(p).replace(/\n/g, "<br>")}</p>`),
     `<p style="margin:0 0 14px"><a href="${escapeHtml(cta)}" style="color:#1a2b4a;font-weight:bold">Start or open a design</a></p>`,
-    `<p style="margin:0 0 24px">${escapeHtml(signature)}</p>`,
+    `<p style="margin:0 0 24px">${signature.html.replace(/\n/g, "<br>")}</p>`,
     `<hr style="border:none;border-top:1px solid #e5e7eb;margin:0 0 12px">`,
     `<p style="margin:0 0 6px;font-size:12px;color:#6b7280">${escapeHtml(why)}</p>`,
     `<p style="margin:0 0 6px;font-size:12px;color:#6b7280">${escapeHtml(env.businessName)} · ${escapeHtml(env.mailingAddress)}</p>`,

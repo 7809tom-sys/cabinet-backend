@@ -72,7 +72,7 @@ export const DEFAULT_OUTREACH_SETTINGS: OutreachSettings = {
   mode: "preview",
   dailyCap: 25,
   perContactCap: 3,
-  senderName: "Tom at CabinetDealz",
+  senderName: "Cabinetdealz",
   sequence: DEFAULT_OUTREACH_SEQUENCE.map((step) => ({ ...step })),
 };
 
@@ -149,6 +149,6 @@ export const OUTREACH_ENROLLMENT_STATUS_LABELS: Record<string, string> = {
   replied: "Replied (stopped)",
   unsubscribed: "Unsubscribed",
   bounced: "Bounced",
-  needs_owner: "Needs Tom (asked a question)",
+  needs_owner: "Needs a person (asked a question)",
   stopped: "Stopped",
 };

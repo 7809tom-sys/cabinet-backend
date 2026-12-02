@@ -29,6 +29,16 @@ import { renderOutreachEmail } from "../lib/outreach/render";
 import { outreachLlm } from "../lib/outreach/runtime";
 import { createOutreachStore, loadOutreachSettings, saveOutreachSettings, type OutreachDb } from "../lib/outreach/store";
 import { notifyOwner } from "../_core/notification";
+import {
+  SEQUENCE_SCHEMA_MESSAGE,
+  cadenceStatus,
+  previewSequence,
+  readSequenceConfig,
+  rescheduleSlot,
+  saveSequenceConfig,
+  saveSequenceFields,
+  scheduleSequence,
+} from "../lib/outreach/sequenceDb";
 
 export const OUTREACH_SCHEMA_MESSAGE = "The outreach tables are not in the database yet. Run docs/sql/0286_crm_customer_import_outreach.tidb.sql first.";
 
@@ -70,6 +80,18 @@ const stepInput = z.object({
 
 async function logAdmin(db: OutreachDb, actorUserId: number, eventType: string, detail: Record<string, unknown>, ids: { messageId?: number; enrollmentId?: number } = {}) {
   await db.insert(outreachEvents).values({ eventType, actorUserId, detail, messageId: ids.messageId ?? null, enrollmentId: ids.enrollmentId ?? null });
+}
+
+async function sequenceGuard<T>(work: () => Promise<T>): Promise<T> {
+  try {
+    return await work();
+  } catch (error) {
+    if (isMissingSchemaError(error)) throw new TRPCError({ code: "PRECONDITION_FAILED", message: SEQUENCE_SCHEMA_MESSAGE });
+    if (error instanceof Error && /date|YYYY-MM-DD|already sent|reply stopped/i.test(error.message)) {
+      throw new TRPCError({ code: "BAD_REQUEST", message: error.message });
+    }
+    throw error;
+  }
 }
 
 function previewEnrollment(dealId: number, email: string): EnrollmentRecord {
@@ -116,6 +138,7 @@ export const crmOutreachRouter = router({
       imports,
       sourceTags: tags.map((row) => ({ sourceTag: row.sourceTag, contacts: Number(row.n) })),
       systemPrompt: OUTREACH_SYSTEM_PROMPT,
+      fromDisplayName: "Cabinetdealz",
     };
   })),
 
@@ -342,7 +365,77 @@ export const crmOutreachRouter = router({
       return db.select().from(outreachEvents).orderBy(desc(outreachEvents.createdAt)).limit(input?.limit ?? 100);
     })),
 
-  /** Owner alert check: confirms the "reply / are you a bot" alerts reach Tom. */
+  // ── Three-email sequence (preview never sends) ──────────────────────────────
+  sequencePreview: adminProcedure
+    .input(z.object({ dealId: z.number().int().positive() }))
+    .query(({ input }) => sequenceGuard(async () => {
+      const db = await database();
+      const preview = await previewSequence(db, input.dealId);
+      if (!preview) throw new TRPCError({ code: "NOT_FOUND", message: "Contact not found." });
+      return preview;
+    })),
+
+  sequenceSchedule: adminProcedure
+    .input(z.object({
+      dealId: z.number().int().positive(),
+      email1On: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+      spacingBusinessDays: z.number().int().min(1).max(30).optional(),
+      email2On: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
+      email3On: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
+    }))
+    .mutation(({ input }) => sequenceGuard(async () => {
+      const db = await database();
+      const preview = await scheduleSequence(db, input);
+      if (!preview) throw new TRPCError({ code: "NOT_FOUND", message: "Contact not found." });
+      return preview;
+    })),
+
+  sequenceReschedule: adminProcedure
+    .input(z.object({
+      dealId: z.number().int().positive(),
+      step: z.union([z.literal(1), z.literal(2), z.literal(3)]),
+      scheduledOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
+      paused: z.boolean().optional(),
+    }))
+    .mutation(({ input }) => sequenceGuard(async () => {
+      const db = await database();
+      const preview = await rescheduleSlot(db, input);
+      if (!preview) throw new TRPCError({ code: "NOT_FOUND", message: "Contact not found." });
+      return preview;
+    })),
+
+  sequenceFields: adminProcedure
+    .input(z.object({
+      dealId: z.number().int().positive(),
+      contactFirstName: z.string().max(128).nullable().optional(),
+      shopName: z.string().max(256).nullable().optional(),
+      contactCity: z.string().max(128).nullable().optional(),
+      contactWebsite: z.string().max(512).nullable().optional(),
+      contactBrands: z.string().max(512).nullable().optional(),
+      contactRating: z.string().max(32).nullable().optional(),
+    }))
+    .mutation(({ input }) => sequenceGuard(async () => {
+      const db = await database();
+      const { dealId, ...fields } = input;
+      const preview = await saveSequenceFields(db, dealId, fields);
+      if (!preview) throw new TRPCError({ code: "NOT_FOUND", message: "Contact not found." });
+      return preview;
+    })),
+
+  sequenceConfig: adminProcedure.query(() => sequenceGuard(async () => readSequenceConfig(await database()))),
+
+  saveSequenceConfig: adminProcedure
+    .input(z.object({
+      cabinetdealzLine: z.string().max(64).nullable(),
+      demoLink: z.string().max(512).nullable(),
+      cadenceEnabled: z.boolean(),
+      cadenceDailyCap: z.number().int().min(20).max(50),
+    }))
+    .mutation(({ input }) => sequenceGuard(async () => saveSequenceConfig(await database(), input))),
+
+  cadenceStatus: adminProcedure.query(() => sequenceGuard(async () => cadenceStatus(await database()))),
+
+  /** Owner alert check: confirms the "reply / are you a bot" alerts reach the owner. */
   testOwnerAlert: adminProcedure.mutation(async () => {
     const ok = await notifyOwner({ title: "Outreach alert test", content: "This is how outreach replies and \"are you a real person?\" questions will reach you. No customer received anything." });
     return { ok };

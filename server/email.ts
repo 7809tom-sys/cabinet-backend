@@ -141,7 +141,7 @@ export async function sendViaResend(
     return { success: false, notConfigured: true, error: `Email is not configured. Set ${missing.join(" and ")}.` };
   }
   const key = env.RESEND_API_KEY!.trim();
-  const from = env.ORDER_EMAIL_FROM!.trim();
+  const from = opts.from?.trim() || env.ORDER_EMAIL_FROM!.trim();
   const attachments = opts.attachments?.map((attachment) => ({
     filename: attachment.filename,
     content: Buffer.isBuffer(attachment.content)

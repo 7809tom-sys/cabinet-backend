@@ -19,6 +19,7 @@ import type { getDb } from "../../db";
 import { BUILT_IN_BLOCKED_NAMES } from "./ai";
 import { readOutreachEnv } from "./config";
 import type { ContactContext, EnrollmentRecord, MessageRecord, OutreachStore } from "./engine";
+import { hasActiveSequence as dealHasSequence, stopSequenceForEmail as stopSequenceSlots } from "./sequenceDb";
 
 export type OutreachDb = NonNullable<Awaited<ReturnType<typeof getDb>>>;
 
@@ -258,6 +259,14 @@ export function createOutreachStore(db: OutreachDb, env: NodeJS.ProcessEnv = pro
       if (affected(result) !== 1) return null;
       await db.insert(crmActivities).values({ dealId, kind: "stage_change", body: `Stage ${deal.stage} → ${next} (outreach ${signal.replace("_", " ")})` });
       return next;
+    },
+
+    hasActiveSequence(dealId) {
+      return dealHasSequence(db, dealId);
+    },
+
+    stopSequenceForEmail(email, reason) {
+      return stopSequenceSlots(db, email, reason);
     },
   };
 }
