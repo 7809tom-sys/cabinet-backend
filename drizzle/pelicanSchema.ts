@@ -68,14 +68,6 @@ export const pelicanProducts = mysqlTable("pelican_products", {
   bowl2WidthIn: decimal("bowl2WidthIn", { precision: 8, scale: 3 }),
   bowl2DepthIn: decimal("bowl2DepthIn", { precision: 8, scale: 3 }),
   bowl2HeightIn: decimal("bowl2HeightIn", { precision: 8, scale: 3 }),
-  // Mosaic floor use. Null until docs/sql/0306_pelican_mosaic_usable_as_floor.tidb.sql
-  // is run by hand. 1 = wall and floor, 0 = wall only, NULL = not chosen yet.
-  // adminList, bySlug, and byCategory select every column. The pool guard
-  // rewrites a missing usableAsFloor to NULL so those reads still succeed.
-  // Run that SQL before this backend deploys: the admin toggle cannot save
-  // until the column exists, and a deploy without the guard would break the
-  // live catalog the way an earlier column add did.
-  usableAsFloor: boolean("usableAsFloor"),
   showInDesigner: boolean("showInDesigner").default(true).notNull(),
   showInCatalog: boolean("showInCatalog").default(true).notNull(),
   isActive: boolean("isActive").default(true).notNull(),
