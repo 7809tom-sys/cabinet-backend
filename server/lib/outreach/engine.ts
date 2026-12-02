@@ -4,6 +4,7 @@
 // mailer and a mocked AI.
 
 import type { OutreachSettings, OutreachSignal, OutreachStep } from "@shared/crmOutreach";
+import { CABINETDEALZ_FROM_NAME, cabinetdealzFromHeader } from "@shared/crmSequence";
 import type { SendEmailOptions, SendEmailResult } from "../../email";
 import { draftOutreachEmail, type LlmInvoke, type OutreachContactFacts } from "./ai";
 import { effectiveMode, sendBlockers, type OutreachEnv } from "./config";
@@ -78,6 +79,10 @@ export interface OutreachStore {
   logEvent(event: OutreachEventInput): Promise<void>;
   addDealActivity(dealId: number, body: string): Promise<void>;
   advanceDealStage(dealId: number, signal: OutreachSignal): Promise<string | null>;
+  /** True when this contact already has the fixed 3-email sequence, so the AI sequence stays quiet. */
+  hasActiveSequence?(dealId: number): Promise<boolean>;
+  /** Stop Email 1–3 for every deal with this address. Missing tables are ignored by the store. */
+  stopSequenceForEmail?(email: string, reason: string): Promise<void>;
 }
 
 export type OutreachDeps = {
@@ -134,7 +139,7 @@ export async function draftForEnrollment(deps: OutreachDeps, enrollment: Enrollm
     facts: context.facts,
     step,
     stepIndex,
-    senderName: settings.senderName,
+    senderName: CABINETDEALZ_FROM_NAME,
     blockedNames,
     now: (deps.now ?? (() => new Date()))(),
     llm: deps.llm,
@@ -172,6 +177,11 @@ export async function runOutreachTick(deps: OutreachDeps): Promise<TickReport> {
         await deps.store.updateEnrollment(enrollment.id, { status: "completed", nextSendAt: null, stopReason: "sequence finished" });
         await deps.store.logEvent({ eventType: "completed", enrollmentId: enrollment.id, dealId: enrollment.dealId, email: enrollment.email });
         report.completed += 1;
+        continue;
+      }
+      if (await deps.store.hasActiveSequence?.(enrollment.dealId)) {
+        await deps.store.updateEnrollment(enrollment.id, { nextSendAt: null });
+        report.skipped += 1;
         continue;
       }
       if (await deps.store.hasOpenMessage(enrollment.id, enrollment.currentStep)) continue;
@@ -253,7 +263,7 @@ async function sendOne(deps: OutreachDeps, message: MessageRecord, settings: Out
     env: deps.env,
     subject: message.subject,
     bodyText: message.bodyText,
-    senderName: settings.senderName,
+    senderName: CABINETDEALZ_FROM_NAME,
     unsubscribeToken: enrollment.unsubscribeToken,
     messageId: message.id,
     customerListName: context?.facts.customerListName ?? null,
@@ -267,6 +277,7 @@ async function sendOne(deps: OutreachDeps, message: MessageRecord, settings: Out
       html: rendered.html,
       replyTo: rendered.replyTo,
       headers: rendered.headers,
+      ...(cabinetdealzFromHeader(process.env.ORDER_EMAIL_FROM) ? { from: cabinetdealzFromHeader(process.env.ORDER_EMAIL_FROM) } : {}),
     });
   } catch (error) {
     result = { success: false, error: error instanceof Error ? error.message : String(error) };
@@ -277,6 +288,7 @@ async function sendOne(deps: OutreachDeps, message: MessageRecord, settings: Out
     await store.logEvent({ eventType: "send_failed", enrollmentId: enrollment.id, messageId: message.id, dealId: message.dealId, email: message.toEmail, detail: { error } });
     if (isPermanentFailure(error)) {
       await store.suppress(message.toEmail, "bounce", `send failure: ${error.slice(0, 100)}`);
+      await store.stopSequenceForEmail?.(message.toEmail, "bounce");
       await stopEnrollment(deps, enrollment, "bounced", "permanent delivery failure");
     }
     return "failed";
@@ -318,6 +330,7 @@ async function sendOne(deps: OutreachDeps, message: MessageRecord, settings: Out
 export async function handleUnsubscribe(deps: OutreachDeps, token: string, via: "link" | "one_click"): Promise<{ ok: boolean }> {
   const enrollment = await deps.store.findEnrollmentByToken(token);
   if (!enrollment) return { ok: false };
+  await deps.store.stopSequenceForEmail?.(enrollment.email, "unsubscribe");
   await deps.store.suppress(enrollment.email, "unsubscribe", via === "one_click" ? "List-Unsubscribe one-click" : "unsubscribe link");
   if (enrollment.status !== "unsubscribed") {
     await stopEnrollment(deps, enrollment, "unsubscribed", `unsubscribed via ${via === "one_click" ? "mail app" : "link"}`);
@@ -359,6 +372,7 @@ export async function handleInboundReply(deps: OutreachDeps, reply: InboundReply
   const fresh = latestReplyText(reply.text);
   const kind = classifyReply(reply.subject, fresh);
   const enrollments = (await deps.store.findEnrollmentsByEmail(email)).filter((e) => !["unsubscribed", "bounced"].includes(e.status));
+  if (kind !== "auto_reply") await deps.store.stopSequenceForEmail?.(email, kind === "unsubscribe" ? "unsubscribe" : "reply");
   const excerpt = fresh.slice(0, 2000);
 
   if (kind === "auto_reply") {
@@ -408,6 +422,7 @@ export async function handleDeliveryEvent(deps: OutreachDeps, event: { type: str
   const type = event.type.replace(/^email\./, "");
   await deps.store.logEvent({ eventType: `delivery_${type}`, enrollmentId: enrollment?.id ?? null, messageId: message?.id ?? null, dealId: message?.dealId ?? null, email: email || null });
   if (!email) return;
+  if (type === "bounced" || type === "complained") await deps.store.stopSequenceForEmail?.(email, type === "bounced" ? "bounce" : "complaint");
   if (type === "bounced") {
     await deps.store.suppress(email, "bounce", "provider bounce event");
     if (enrollment) await stopEnrollment(deps, enrollment, "bounced", "email bounced");

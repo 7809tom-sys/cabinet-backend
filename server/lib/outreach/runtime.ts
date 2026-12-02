@@ -9,6 +9,7 @@ import { notifyOwner } from "../../_core/notification";
 import type { LlmInvoke } from "./ai";
 import { readOutreachEnv } from "./config";
 import { noteDesignStart, runOutreachTick, type OutreachDeps } from "./engine";
+import { runSequenceTick } from "./sequenceDb";
 import { createOutreachStore } from "./store";
 import { isMissingSchemaError } from "../orderSchemaGuard";
 
@@ -35,9 +36,17 @@ export async function buildOutreachDeps(): Promise<OutreachDeps | null> {
 /** Scheduler entry. Returns immediately while OUTREACH_ENABLED is not "true". */
 export async function runScheduledOutreach(): Promise<void> {
   if (!readOutreachEnv().envEnabled) return;
+  const db = await getDb();
   const deps = await buildOutreachDeps();
-  if (!deps) return;
+  if (!db || !deps) return;
   try {
+    try {
+      const sequence = await runSequenceTick(db, deps);
+      if (sequence.ran && (sequence.sent || sequence.failed)) console.log(OUTREACH_LOG, JSON.stringify({ sequence: true, ...sequence }));
+    } catch (error) {
+      if (!isMissingSchemaError(error)) throw error;
+      console.warn(`${OUTREACH_LOG} Sequence tables are missing; run docs/sql/0308 first.`);
+    }
     const report = await runOutreachTick(deps);
     if (report.ran && (report.drafted || report.sent || report.failed)) {
       console.log(OUTREACH_LOG, JSON.stringify(report));

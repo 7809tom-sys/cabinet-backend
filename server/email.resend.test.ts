@@ -81,6 +81,9 @@ describe("Resend email transport", () => {
     expect(init.headers).toMatchObject({ Authorization: "Bearer re_test_key" });
     const body = JSON.parse(String(init.body));
     expect(body.from).toBe(env.ORDER_EMAIL_FROM);
+    const branded = vi.fn(async () => new Response(JSON.stringify({ id: "email_brand" }), { status: 200 }));
+    await sendViaResend({ to: "a@example.com", subject: "s", text: "t", from: "Cabinetdealz <orders@cabinetdealz.com>" }, env, branded as unknown as typeof fetch);
+    expect(JSON.parse(String((branded.mock.calls[0] as [string, RequestInit])[1].body)).from).toBe("Cabinetdealz <orders@cabinetdealz.com>");
     expect(body.to).toEqual(["orders@mill.com"]);
     expect(body.reply_to).toBe("hello@shop.test");
     expect(body.attachments[0].content).toBe(Buffer.from("a,b").toString("base64"));
