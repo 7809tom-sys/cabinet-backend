@@ -8,6 +8,7 @@ import {
   type OrderLineItem,
 } from "../../drizzle/schema";
 import { pelicanProducts } from "../../drizzle/pelicanSchema";
+import { positiveAuthorizedSurfaceBase } from "../../shared/surfacePricing";
 import { dollarsToCents } from "./orderMoney";
 
 type Database = NonNullable<Awaited<ReturnType<typeof getDb>>>;
@@ -61,6 +62,12 @@ function dollarsFromCents(cents: number): number {
   return Number((cents / 100).toFixed(2));
 }
 
+/** Pelican order cost in cents: a positive yourCost, otherwise a positive list price. */
+export function pelicanCatalogCostCents(product: { yourCost: string | null; listPrice: string | null } | null | undefined): number | null {
+  if (!product) return null;
+  return dollarsToCents(positiveAuthorizedSurfaceBase(product));
+}
+
 export async function withDistributorCostSnapshots<T extends OrderLineItem>(db: Database, lines: T[]): Promise<T[]> {
   const cabinetIds = Array.from(new Set(lines.map((line) => line.cabinetId).filter((id): id is number => typeof id === "number" && id > 0)));
   const styleIds = Array.from(new Set(lines.map((line) => line.styleId).filter((id): id is number => typeof id === "number" && id > 0)));
@@ -87,7 +94,12 @@ export async function withDistributorCostSnapshots<T extends OrderLineItem>(db: 
       .where(inArray(vendorProducts.id, vendorIds))
     : [];
   const pelicanRows = pelicanIds.length > 0
-    ? await db.select({ id: pelicanProducts.id, pelicanCode: pelicanProducts.pelicanCode, yourCost: pelicanProducts.yourCost })
+    ? await db.select({
+      id: pelicanProducts.id,
+      pelicanCode: pelicanProducts.pelicanCode,
+      yourCost: pelicanProducts.yourCost,
+      listPrice: pelicanProducts.listPrice,
+    })
       .from(pelicanProducts)
       .where(inArray(pelicanProducts.id, pelicanIds))
     : [];
@@ -107,7 +119,7 @@ export async function withDistributorCostSnapshots<T extends OrderLineItem>(db: 
     }
     if (line.productKind === "surface" && line.pelicanProductId != null) {
       const product = pelicanById.get(line.pelicanProductId);
-      const cents = dollarsToCents(product?.yourCost);
+      const cents = pelicanCatalogCostCents(product);
       if (cents == null) return line;
       return { ...line, unitDistributorCost: dollarsFromCents(cents), distributorSku: line.distributorSku ?? product?.pelicanCode ?? null };
     }

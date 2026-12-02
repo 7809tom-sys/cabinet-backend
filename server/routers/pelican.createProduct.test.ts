@@ -213,7 +213,7 @@ describe("pelican.createProduct", () => {
         showInDesigner: true,
       },
     });
-    expect(state.inserts[0]?.row.yourCost).toBeUndefined();
+    expect(state.inserts[0]?.row.yourCost).toBe("20.00");
     expect(state.inserts[0]?.row.retailPrice).toBeUndefined();
   });
 

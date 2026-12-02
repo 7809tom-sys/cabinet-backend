@@ -278,6 +278,32 @@ function decimalOrNull(value: number | null | undefined): string | null {
   return value.toFixed(2);
 }
 
+function isPositiveMoney(value: string | number | null | undefined): boolean {
+  if (value == null || value === "") return false;
+  const amount = typeof value === "number" ? value : Number(value);
+  return Number.isFinite(amount) && amount > 0;
+}
+
+/**
+ * Cost to store when a list price is part of this save.
+ * Undefined leaves the existing cost unchanged.
+ * An explicit cost on the same save wins, including zero and null.
+ * A positive cost already stored is never replaced by the list price.
+ * Copying a positive list into an empty cost does not change sell price:
+ * sell already uses that same list amount when cost is missing or zero.
+ */
+export function pelicanYourCostForListSave(input: {
+  listPriceSaved: boolean;
+  savedListPrice: string | null;
+  explicitYourCost: string | null | undefined;
+  existingYourCost: string | null;
+}): string | null | undefined {
+  if (input.explicitYourCost !== undefined) return input.explicitYourCost;
+  if (!input.listPriceSaved || !isPositiveMoney(input.savedListPrice)) return undefined;
+  if (isPositiveMoney(input.existingYourCost)) return undefined;
+  return input.savedListPrice;
+}
+
 function mysqlInsertId(result: unknown): number {
   const header = Array.isArray(result) ? result[0] : result;
   const insertId = (header as { insertId?: number } | null)?.insertId;
@@ -1077,8 +1103,16 @@ export const pelicanRouter = router({
         .limit(1);
       if (!existing) throw new TRPCError({ code: "NOT_FOUND", message: "Surface product not found." });
       const patch: Record<string, string | boolean | null> = {};
-      if (input.listPrice !== undefined) patch.listPrice = input.listPrice == null ? null : String(input.listPrice);
-      if (input.yourCost !== undefined) patch.yourCost = input.yourCost == null ? null : String(input.yourCost);
+      const savedListPrice = input.listPrice === undefined ? null : input.listPrice == null ? null : String(input.listPrice);
+      const explicitYourCost = input.yourCost === undefined ? undefined : input.yourCost == null ? null : String(input.yourCost);
+      if (input.listPrice !== undefined) patch.listPrice = savedListPrice;
+      const yourCost = pelicanYourCostForListSave({
+        listPriceSaved: input.listPrice !== undefined,
+        savedListPrice,
+        explicitYourCost,
+        existingYourCost: existing.yourCost,
+      });
+      if (yourCost !== undefined) patch.yourCost = yourCost;
       if (input.retailPrice !== undefined) patch.retailPrice = input.retailPrice == null ? null : String(input.retailPrice);
       if (input.markupPercent !== undefined) patch.markupPercent = String(input.markupPercent);
       const resultingBase = positiveAuthorizedSurfaceBase({
@@ -1219,8 +1253,10 @@ export const pelicanRouter = router({
    * authority. The products table has no owner column, and this procedure
    * does not assign one.
    *
-   * Sell price is not stored. It is the positive list price marked up with
-   * the category markup (computeSellPrice), the same path the catalog uses.
+   * Sell price is not stored. It is the authorized cost (positive yourCost,
+   * otherwise the list price) marked up with the category markup
+   * (computeSellPrice), the same path the catalog uses. Filling an empty
+   * yourCost from the list price keeps that sell price.
    * Category and subCategory are required because the portal fills them from
    * the area the vendor is browsing.
    */
@@ -1233,6 +1269,7 @@ export const pelicanRouter = router({
       description: z.string().trim().max(10000).nullish(),
       size: z.string().trim().max(128).nullish(),
       listPrice: z.number().finite().nonnegative().max(99_999_999.99).nullish(),
+      yourCost: z.number().finite().nonnegative().max(99_999_999.99).nullish(),
       msrp: z.number().finite().nonnegative().max(99_999_999.99).nullish(),
       coverageSqFt: z.number().finite().positive().max(999_999.99).nullish(),
       isActive: z.boolean().default(true),
@@ -1298,6 +1335,13 @@ export const pelicanRouter = router({
         });
       }
 
+      const listPrice = decimalOrNull(input.listPrice);
+      const yourCost = pelicanYourCostForListSave({
+        listPriceSaved: true,
+        savedListPrice: listPrice,
+        explicitYourCost: input.yourCost === undefined ? undefined : decimalOrNull(input.yourCost),
+        existingYourCost: null,
+      }) ?? null;
       const values = {
         pelicanCode,
         slug,
@@ -1306,7 +1350,8 @@ export const pelicanRouter = router({
         category,
         subCategory: input.subCategory,
         size: input.size?.trim() ? input.size.trim() : null,
-        listPrice: decimalOrNull(input.listPrice),
+        listPrice,
+        yourCost,
         msrp: decimalOrNull(input.msrp),
         coverageSqFt: decimalOrNull(input.coverageSqFt),
         isActive: input.isActive,
@@ -1333,7 +1378,7 @@ export const pelicanRouter = router({
 
       const markupMap = await loadMarkupMap(db);
       const priced = withPricing(
-        { listPrice: values.listPrice, yourCost: null, retailPrice: null, category },
+        { listPrice: values.listPrice, yourCost: values.yourCost, retailPrice: null, category },
         markupMap,
       );
       return {

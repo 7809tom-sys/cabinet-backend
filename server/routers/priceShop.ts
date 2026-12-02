@@ -14,6 +14,7 @@ import {
   kitchenDesigns,
 } from "../../drizzle/schema";
 import { pelicanProducts } from "../../drizzle/pelicanSchema";
+import { positiveAuthorizedSurfaceBase } from "../../shared/surfacePricing";
 import { resolveStorefrontTier, visiblePricesForViewer } from "../../shared/pricingTier";
 import { sellPriceForTier } from "@shared/margins";
 import { TRPCError } from "@trpc/server";
@@ -76,14 +77,20 @@ const DEFAULT_PELICAN_MARKUP_BPS: Record<string, number> = {
   "Quartz Slabs (Countertops)": 1800,
 };
 
-function currentSurfaceHomeownerPrice(
+/** Admin margin cost. A positive landed cost wins; otherwise a positive list price. */
+export function priceShopMarginUnitCost(row: { yourCost: string | number | null; listPrice: string | number | null }): number | null {
+  return positiveAuthorizedSurfaceBase({
+    yourCost: row.yourCost == null ? null : String(row.yourCost),
+    listPrice: row.listPrice == null ? null : String(row.listPrice),
+  });
+}
+
+export function currentSurfaceHomeownerPrice(
   product: { listPrice: string | null; yourCost: string | null; category: string },
   markupByCategory: Map<string, number>,
 ): number | null {
-  const currentCost = product.yourCost ?? product.listPrice;
-  if (currentCost == null) return null;
-  const cost = Number(currentCost);
-  if (!Number.isFinite(cost)) return null;
+  const cost = positiveAuthorizedSurfaceBase(product);
+  if (cost == null) return null;
   const markupBps = markupByCategory.get(product.category) ?? DEFAULT_PELICAN_MARKUP_BPS[product.category] ?? 0;
   return Math.round(cost * (1 + markupBps / 10000) * 100) / 100;
 }
@@ -400,8 +407,8 @@ export const priceShopRouter = router({
           displayPrice = sellPriceForTier(costRow, ps, "homeowner");
         }
 
-        // Your cost (admin only)
-        const unitCost = row.yourCost ? Number(row.yourCost) : null;
+        // Your cost (admin only). Positive landed cost, otherwise supplier list.
+        const unitCost = priceShopMarginUnitCost(row);
 
         if (displayPrice != null) {
           const lineTotal = displayPrice * item.qty;
@@ -569,7 +576,7 @@ export const priceShopRouter = router({
         if (!row) { breakdown.push({ masterCode: item.masterCodes[0], label: item.label, qty: item.qty, unitPrice: null, lineTotal: null, unitCost: null, lineCost: null, available: false }); continue; }
         const costRow = { wholesalePrice: row.wholesalePrice, adjustedListPrice: row.adjustedListPrice, yourCost: row.yourCost, listPrice: row.listPrice, retailPriceBasis: row.retailPriceBasis, category: row.category };
         const displayPrice = sellPriceForTier(costRow, ps, viewerTier === "homeowner" || !viewerTier ? "homeowner" : viewerTier === "contractor" ? "contractor" : "wholesale");
-        const unitCost = row.yourCost ? Number(row.yourCost) : null;
+        const unitCost = priceShopMarginUnitCost(row);
         if (displayPrice != null) {
           const lineTotal = displayPrice * item.qty;
           total += lineTotal;
