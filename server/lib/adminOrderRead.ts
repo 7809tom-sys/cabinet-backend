@@ -10,7 +10,7 @@ import {
   type OrderLineItem,
 } from "../../drizzle/schema";
 import { pelicanProducts } from "../../drizzle/pelicanSchema";
-import { readOrderCostSnapshots, pickCurrentDistributorCost, readStoredStripePayouts, saveStoredStripePayout, type CatalogCostRow } from "./orderCostSnapshot";
+import { readOrderCostSnapshots, pickCurrentDistributorCost, readStoredStripePayouts, saveStoredStripePayout, pelicanCatalogCostCents, type CatalogCostRow } from "./orderCostSnapshot";
 import { readPalletPhotos } from "./orderPalletPhoto";
 import { readReceiptSentAt } from "./orderReceiptEmail";
 import { loadStripePayouts } from "./orderStripePayout";
@@ -219,12 +219,17 @@ async function currentCosts(db: Database, lines: OrderLineItem[]): Promise<{
     ? await db.select({ id: vendorProducts.id, vendorSku: vendorProducts.vendorSku, yourCost: vendorProducts.yourCost }).from(vendorProducts).where(inArray(vendorProducts.id, vendorIds))
     : [];
   const pelicanRows = pelicanIds.length > 0
-    ? await db.select({ id: pelicanProducts.id, pelicanCode: pelicanProducts.pelicanCode, yourCost: pelicanProducts.yourCost }).from(pelicanProducts).where(inArray(pelicanProducts.id, pelicanIds))
+    ? await db.select({
+      id: pelicanProducts.id,
+      pelicanCode: pelicanProducts.pelicanCode,
+      yourCost: pelicanProducts.yourCost,
+      listPrice: pelicanProducts.listPrice,
+    }).from(pelicanProducts).where(inArray(pelicanProducts.id, pelicanIds))
     : [];
   return {
     cabinets,
     vendors: new Map(vendorRows.map((row) => [row.id, { sku: row.vendorSku, cents: dollarsToCents(row.yourCost) }])),
-    pelican: new Map(pelicanRows.map((row) => [row.id, { sku: row.pelicanCode, cents: dollarsToCents(row.yourCost) }])),
+    pelican: new Map(pelicanRows.map((row) => [row.id, { sku: row.pelicanCode, cents: pelicanCatalogCostCents(row) }])),
   };
 }
 
