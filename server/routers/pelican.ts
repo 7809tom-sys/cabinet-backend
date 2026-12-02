@@ -22,6 +22,13 @@ import { loadAffiliateStorefrontPricing } from "../lib/affiliateStorefrontPricin
 import { resolveAffiliateRetail, resolveMarkupBps } from "../../shared/affiliateBranding";
 import { isAttachProductCategory, resolveAffiliateTierCost } from "../../shared/affiliatePricingTier";
 import { dollarsToCents } from "../lib/affiliateTierPricing";
+import {
+  isMissingUsableAsFloorColumn,
+  PELICAN_USABLE_AS_FLOOR_MIGRATION_MESSAGE,
+  pelicanUsableAsFloorColumnState,
+  rememberPelicanUsableAsFloorColumn,
+  usableAsFloorColumnWrite,
+} from "../lib/pelicanUsableAsFloorSchema";
 
 const PELICAN_PRODUCT_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"] as const;
 const PELICAN_PRODUCT_IMAGE_MAX_BYTES = 10 * 1024 * 1024;
@@ -1233,6 +1240,12 @@ export const pelicanRouter = router({
       roomSceneImageUrl: z.string().trim().max(512).nullable().optional(),
       yourCost: z.number().nonnegative().nullable(),
       retailPrice: z.number().nonnegative().nullable(),
+      /**
+       * Mosaic floor use. Omit it to leave the stored value unchanged.
+       * True allows the sheet as a floor. False keeps it wall-only.
+       * The column is nullable; a missing column rejects this write.
+       */
+      usableAsFloor: z.boolean().optional(),
     }))
     .mutation(async ({ input, ctx }) => {
       const db = await getDb();
@@ -1240,12 +1253,17 @@ export const pelicanRouter = router({
       await requirePelicanVendor(db, ctx);
       const [existing] = await db.select({ id: pelicanProducts.id, listPrice: pelicanProducts.listPrice }).from(pelicanProducts).where(eq(pelicanProducts.id, input.id)).limit(1);
       if (!existing) throw new TRPCError({ code: "NOT_FOUND", message: "Pelican product not found." });
+      const floorWrite = usableAsFloorColumnWrite(pelicanUsableAsFloorColumnState(), input.usableAsFloor);
+      if ("error" in floorWrite) {
+        throw new TRPCError({ code: "PRECONDITION_FAILED", message: floorWrite.error });
+      }
       const patch: Record<string, string | boolean | null> = {
         name: input.name,
         description: input.description,
         yourCost: input.yourCost == null ? null : String(input.yourCost),
         retailPrice: input.retailPrice == null ? null : String(input.retailPrice),
       };
+      if (floorWrite.usableAsFloor !== undefined) patch.usableAsFloor = floorWrite.usableAsFloor;
       if (input.imageUrl !== undefined) {
         patch.imageUrl = storedImageReferenceOrThrow(input.imageUrl, "Catalog image");
       }
@@ -1261,7 +1279,45 @@ export const pelicanRouter = router({
         patch.showInDesigner = false;
         patch.isPopular = false;
       }
-      await db.update(pelicanProducts).set(patch).where(eq(pelicanProducts.id, input.id));
+      try {
+        await db.update(pelicanProducts).set(patch).where(eq(pelicanProducts.id, input.id));
+      } catch (error) {
+        if (isMissingUsableAsFloorColumn(error)) {
+          rememberPelicanUsableAsFloorColumn(false);
+          throw new TRPCError({ code: "PRECONDITION_FAILED", message: PELICAN_USABLE_AS_FLOOR_MIGRATION_MESSAGE });
+        }
+        throw error;
+      }
+      return { success: true } as const;
+    }),
+  /**
+   * Floor use for one Tile & Mosaic mosaic. Writes only usableAsFloor.
+   * Prices, category, and subCategory stay as they are.
+   */
+  setUsableAsFloor: supplierProfileProcedure
+    .input(z.object({
+      id: z.number().int().positive(),
+      usableAsFloor: z.boolean(),
+    }))
+    .mutation(async ({ input, ctx }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Pelican catalog is unavailable." });
+      await requirePelicanVendor(db, ctx);
+      const floorWrite = usableAsFloorColumnWrite(pelicanUsableAsFloorColumnState(), input.usableAsFloor);
+      if ("error" in floorWrite) {
+        throw new TRPCError({ code: "PRECONDITION_FAILED", message: floorWrite.error });
+      }
+      const [existing] = await db.select({ id: pelicanProducts.id }).from(pelicanProducts).where(eq(pelicanProducts.id, input.id)).limit(1);
+      if (!existing) throw new TRPCError({ code: "NOT_FOUND", message: "Pelican product not found." });
+      try {
+        await db.update(pelicanProducts).set({ usableAsFloor: input.usableAsFloor }).where(eq(pelicanProducts.id, input.id));
+      } catch (error) {
+        if (isMissingUsableAsFloorColumn(error)) {
+          rememberPelicanUsableAsFloorColumn(false);
+          throw new TRPCError({ code: "PRECONDITION_FAILED", message: PELICAN_USABLE_AS_FLOOR_MIGRATION_MESSAGE });
+        }
+        throw error;
+      }
       return { success: true } as const;
     }),
   /**
