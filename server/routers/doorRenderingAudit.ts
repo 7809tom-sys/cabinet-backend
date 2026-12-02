@@ -55,6 +55,7 @@ import {
 import { storagePut } from "../storage";
 import { databaseErrorDetail, ensureDoorRenderingApprovalColumns } from "../lib/doorRenderingApprovalSchema";
 import { writeAcceptedAppearanceToStyle } from "../lib/acceptedDoorAppearance";
+import { renderConstructionInput, saveVersionRenderConstruction, writeApprovedAuditBuilder } from "../lib/doorAuditBuilderColumns";
 import { doorModelAuditRouter } from "./doorModelAudit";
 
 type Database = NonNullable<Awaited<ReturnType<typeof getDb>>>;
@@ -523,6 +524,9 @@ async function syncAcceptedAppearanceToStyle(
   const { appearance, applied } = await writeAcceptedAppearanceToStyle(db, styleId, accepted, {
     withdrawnVersion: withdrawn,
   });
+  // Score-gated audit builder: the approved version's score and render snapshot go
+  // onto the style (cleared on revoke). Skipped until 0307 has run.
+  await writeApprovedAuditBuilder(db, styleId, accepted ? { id: accepted.id, overallScore: accepted.overallScore } : null);
   if (applied && accepted && appearance.colorSource !== "render-image") {
     // The style still carries an accepted render, but its color could not be read
     // from the image. The operator can re-run the style to get a readable render.
@@ -733,6 +737,8 @@ export const doorRenderingAuditRouter = router({
       imageBase64: z.string().min(32).max(12_000_000),
       contentType: z.enum(["image/png", "image/jpeg", "image/webp"]).default("image/png"),
       renderingCommit: renderingCommitInput,
+      /** What the admin browser's audit capture drew (AuditRenderSnapshot). Saved on the version. */
+      renderConstruction: renderConstructionInput,
     }))
     .mutation(async ({ input }) => {
       const db = requireDb(await getDb());
@@ -812,6 +818,8 @@ export const doorRenderingAuditRouter = router({
           verdict: verdict.verdict,
           notes: scored.notes || null,
         }));
+        // 0307 column, written separately so a missing column never fails the render.
+        await saveVersionRenderConstruction(db, versionId, input.renderConstruction);
         await db.update(doorRenderingAuditResults).set({
           status: "scored",
           renderingCommit,
@@ -956,6 +964,7 @@ export const doorRenderingAuditRouter = router({
       renderHex: z.string().trim().regex(/^#?[0-9a-fA-F]{6}$/).optional(),
       renderingCommit: renderingCommitInput,
       note: noteInput,
+      renderConstruction: renderConstructionInput,
     }))
     .mutation(async ({ ctx, input }) => {
       const db = requireDb(await getDb());
@@ -1036,6 +1045,8 @@ export const doorRenderingAuditRouter = router({
           message: `The door style version was not recorded. ${detail}`,
         });
       }
+      // Saved before the accept so the approval copies it onto the style.
+      if (input.source === "designer") await saveVersionRenderConstruction(db, versionId, input.renderConstruction);
       const decision = await recordDecision(db, ctx.user.id, versionId, "accepted", optionalNote(input.note));
       return { ...decision, versionId, source: input.source, renderImageUrl, scores: scored.scores };
     }),

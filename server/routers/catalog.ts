@@ -9,6 +9,7 @@ import { leadTimeLabelsById } from "../lib/distributorLeadTimeLabel";
 import { doorColorSourceSelectionInput, EMPTY_DOOR_COLOR_SOURCE_COLUMNS, parseDoorColorSourceSelection, selectionToColumns, type DoorColorSourceColumns } from "../lib/doorColorSourceSelection";
 // main renamed the refusal message helper; this branch adds the stored-photo read.
 import { doorColorSourceColumnsAvailable, doorColorSourceNotReadyMessage, doorStyleColorSources, withDoorColorSourceColumns } from "../lib/doorColorSourceColumns";
+import { withDoorAuditBuilderColumns } from "../lib/doorAuditBuilderColumns";
 import { syncSupplierDoorSamples } from "../lib/supplierDoorSamples";
 import { withAiDoorProfileColumns, writeAiDoorProfile } from "../lib/aiDoorProfileColumns";
 import { backfillAiProfileHex } from "../lib/aiProfileHexBackfill";
@@ -368,7 +369,9 @@ export const doorStylesRouter = router({
       // its published, verified AEF rows are available.
       // The 0280 color source columns are read separately so a missing column
       // (SQL not run yet) never breaks the list: those rows read as "nothing chosen".
-      const visible = await withDoorColorSourceColumns(db, filterStylesByAvailability(rows, available));
+      // 0307 (score-gated audit builder) is read the same way: missing columns read as
+      // "not scored", so every door stays on the existing Designer code.
+      const visible = await withDoorAuditBuilderColumns(db, await withDoorColorSourceColumns(db, filterStylesByAvailability(rows, available)));
       return visible.map(({ distributorIsActive, ...style }) => ({
         ...style,
         isPreview: isPreviewSupplier({ isActive: distributorIsActive }),
@@ -704,7 +707,7 @@ export const doorStylesRouter = router({
       updatedAt: doorStyleRoomSceneGenerations.updatedAt,
     }).from(doorStyleRoomSceneGenerations).where(inArray(doorStyleRoomSceneGenerations.styleId, ids));
     const jobsByStyle = new Map(jobs.map((job) => [job.styleId, job]));
-    const withColorSource = await withDoorColorSourceColumns(db, rows);
+    const withColorSource = await withDoorAuditBuilderColumns(db, await withDoorColorSourceColumns(db, rows));
     // The AI door profile chosen in the editor (0281 columns), so every browser and
     // the Designer see the official choice instead of one browser's localStorage.
     const withProfile = await withAiDoorProfileColumns(db, withColorSource);
