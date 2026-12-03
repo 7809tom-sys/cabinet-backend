@@ -57,6 +57,10 @@ import { buildAffiliateOrderPersistence } from "@shared/affiliateOrderAlias";
 import { createCheckoutSession, getStripe } from "../stripe";
 import type Stripe from "stripe";
 import { sendEmail } from "../email";
+import { sendAffiliateCustomerEmail } from "../lib/affiliateSender";
+import { orderPaymentLinkAmounts, resolvePaymentLinkAmount } from "../lib/orderPaymentLinkAmounts";
+import { composeOrderPaymentLinkEmail } from "../lib/orderPaymentLinkEmail";
+import { canSendOrderPaymentLink } from "../lib/orderPaymentLinkPolicy";
 import { canPlaceSampleOrder, lineClaimsSample } from "../../shared/samples";
 import { resolveAffiliateAccess } from "../lib/affiliateAccess";
 import { canConfirmOrder, orderActorError, readOrderAccessToken } from "../lib/orderActorGuard";
@@ -290,6 +294,147 @@ function makeRequestNumber(): string {
   const stamp = `${d.getUTCFullYear()}${String(d.getUTCMonth() + 1).padStart(2, "0")}${String(d.getUTCDate()).padStart(2, "0")}`;
   const rand = Math.random().toString(36).slice(2, 7).toUpperCase();
   return `CD-${stamp}-${rand}`;
+}
+
+type PaymentLinkUser = { id: number; role: string; email: string | null };
+
+/**
+ * Create a hosted Stripe Checkout for an unpaid order and email the customer a
+ * friendly payment nudge. Shared by the admin order page and the affiliate's
+ * order card, so both produce the same link, amount and copy.
+ *
+ * Authorization is checked here, not only by the route: an admin may act on any
+ * order; an affiliate only on an order from the store they own. The email goes
+ * through the store's own mailbox when one is configured, which keeps the
+ * customer's receipt and reply-to with the business they bought from.
+ *
+ * A mail failure never loses the link: the URL is returned either way and the
+ * caller can copy it for texting.
+ */
+async function createOrderPaymentLink(
+  ctx: { user: PaymentLinkUser },
+  orderId: number,
+  requestedCents?: number,
+): Promise<{ url: string; emailedTo: string | null; viaAffiliate: boolean; amountCents: number }> {
+  const db = await getDb();
+  if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database not available." });
+  const [order] = await db
+    .select({
+      id: orderRequests.id,
+      requestNumber: orderRequests.requestNumber,
+      totalAmount: orderRequests.totalAmount,
+      freightQuoteCents: orderRequests.freightQuoteCents,
+      taxAmount: orderRequests.taxAmount,
+      deliveryMethod: orderRequests.deliveryMethod,
+      paidAt: orderRequests.paidAt,
+      userId: orderRequests.userId,
+      originatorEmail: orderRequests.originatorEmail,
+      originatorName: orderRequests.originatorName,
+      affiliateId: orderRequests.affiliateId,
+    })
+    .from(orderRequests)
+    .where(eq(orderRequests.id, orderId))
+    .limit(1);
+  if (!order) throw new TRPCError({ code: "NOT_FOUND", message: "Order not found." });
+
+  const access = ctx.user.role === "admin"
+    ? null
+    : await resolveAffiliateAccess(db, ctx.user);
+  if (!canSendOrderPaymentLink({
+    userRole: ctx.user.role,
+    orderAffiliateId: order.affiliateId ?? null,
+    access,
+  })) {
+    throw new TRPCError({
+      code: "FORBIDDEN",
+      message: "Only this store's owner or a CabinetDealz admin can send a payment link for this order.",
+    });
+  }
+  if (order.paidAt) {
+    throw new TRPCError({ code: "CONFLICT", message: "This order is already paid." });
+  }
+  // totalAmount is the merchandise subtotal. Normal checkout also collects the
+  // quoted freight (zero for pickup) and sales tax, so the payment link must
+  // use the same total or the order is left underpaid. An explicit lower
+  // amount is a partial payment and is capped at the full amount due.
+  const amounts = orderPaymentLinkAmounts(order);
+  const resolved = resolvePaymentLinkAmount(amounts, requestedCents);
+  if (!resolved.ok) {
+    const message = resolved.reason === "no_total"
+      ? "This order has no payable total."
+      : resolved.reason === "exceeds_due"
+        ? "The payment amount cannot be more than the amount due."
+        : "Enter a payment amount greater than $0.00.";
+    throw new TRPCError({ code: "BAD_REQUEST", message });
+  }
+  const { paymentCents, partial } = resolved;
+  const stripeLines = partial
+    ? [{ description: `Partial payment - order ${order.requestNumber}`, quantity: 1, unitPriceCents: paymentCents }]
+    : [
+      { description: `Order ${order.requestNumber} - merchandise`, quantity: 1, unitPriceCents: amounts.merchandiseCents },
+      ...(amounts.freightCents > 0 ? [{ description: "Freight", quantity: 1, unitPriceCents: amounts.freightCents }] : []),
+      ...(amounts.taxCents > 0 ? [{ description: "Sales tax", quantity: 1, unitPriceCents: amounts.taxCents }] : []),
+    ].filter((line) => line.unitPriceCents > 0);
+
+  const [store] = order.affiliateId == null
+    ? []
+    : await db
+      .select({ storeName: affiliates.storeName, slug: affiliates.slug })
+      .from(affiliates)
+      .where(eq(affiliates.id, order.affiliateId))
+      .limit(1);
+  const origin = "https://www.cabinetdealz.com";
+  const accountPath = store?.slug ? `/store/${store.slug}/account` : "/account";
+
+  try {
+    const { url } = await createCheckoutSession({
+      orderId: order.id,
+      orderNumber: order.requestNumber,
+      userId: order.userId ?? 0,
+      customerEmail: order.originatorEmail ?? undefined,
+      customerName: order.originatorName ?? undefined,
+      affiliateId: order.affiliateId ?? null,
+      lineItems: stripeLines,
+      successUrl: `${origin}${accountPath}?payment=success`,
+      cancelUrl: `${origin}${accountPath}?payment=cancelled`,
+    });
+
+    const message = composeOrderPaymentLinkEmail({
+      order,
+      storeName: store?.storeName,
+      amounts,
+      paymentCents,
+      url,
+    });
+    let emailedTo: string | null = null;
+    let viaAffiliate = false;
+    if (message) {
+      try {
+        const sent = order.affiliateId != null
+          ? await sendAffiliateCustomerEmail(db, {
+            affiliateId: order.affiliateId,
+            to: message.to,
+            subject: message.subject,
+            text: message.text,
+            html: message.html,
+          })
+          : await sendEmail(message);
+        if (sent.success) {
+          emailedTo = message.to;
+          // Only the affiliate delivery result carries the transport flag.
+          viaAffiliate = Boolean((sent as { viaAffiliate?: boolean }).viaAffiliate);
+        } else {
+          console.warn(`[Orders] Payment link email to ${message.to} failed: ${sent.error ?? "unknown"}`);
+        }
+      } catch (mailError) {
+        console.warn("[Orders] Payment link email could not be sent:", mailError instanceof Error ? mailError.message : String(mailError));
+      }
+    }
+    return { url, emailedTo, viaAffiliate, amountCents: paymentCents };
+  } catch (error) {
+    console.error("[Orders] Could not create a payment link:", error instanceof Error ? error.message : String(error));
+    throw new TRPCError({ code: "BAD_GATEWAY", message: "Stripe could not create a payment link." });
+  }
 }
 
 export const ordersRouter = router({
@@ -2136,82 +2281,26 @@ export const ordersRouter = router({
     }),
 
   /**
-   * Create a hosted Stripe Checkout link for an unpaid order, so money can be
-   * collected by card (and any wallet Stripe enables) instead of only being
-   * recorded by hand. The customer pays at Stripe; the existing webhook then
-   * stamps paidAt, so Stripe stays the source of truth.
+   * Create a hosted Stripe Checkout for an unpaid order and email the customer
+   * a friendly payment link. Admins may use it on any order; an affiliate owner
+   * only on an order from their own store. This is the action behind the
+   * affiliate order card and the admin order page.
    */
+  paymentLink: protectedProcedure
+    .input(z.object({
+      id: z.number().int().positive(),
+      /** Omit for the full amount due; lower values collect a partial payment. */
+      amountCents: z.number().int().positive().optional(),
+    }))
+    .mutation(({ ctx, input }) => createOrderPaymentLink(ctx, input.id, input.amountCents)),
+
+  /** Admin-only alias kept for the existing admin order page. */
   adminPaymentLink: adminProcedure
-    .input(z.object({ id: z.number().int().positive() }))
-    .mutation(async ({ input }) => {
-      const db = await getDb();
-      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database not available." });
-      const [order] = await db
-        .select({
-          id: orderRequests.id,
-          requestNumber: orderRequests.requestNumber,
-          totalAmount: orderRequests.totalAmount,
-          paidAt: orderRequests.paidAt,
-          userId: orderRequests.userId,
-          originatorEmail: orderRequests.originatorEmail,
-          originatorName: orderRequests.originatorName,
-          affiliateId: orderRequests.affiliateId,
-        })
-        .from(orderRequests)
-        .where(eq(orderRequests.id, input.id))
-        .limit(1);
-      if (!order) throw new TRPCError({ code: "NOT_FOUND", message: "Order not found." });
-      if (order.paidAt) {
-        throw new TRPCError({ code: "CONFLICT", message: "This order is already paid." });
-      }
-      const amountCents = Math.round(Number(order.totalAmount ?? 0) * 100);
-      if (!Number.isFinite(amountCents) || amountCents <= 0) {
-        throw new TRPCError({ code: "BAD_REQUEST", message: "This order has no payable total." });
-      }
-      const origin = "https://www.cabinetdealz.com";
-      try {
-        const { url } = await createCheckoutSession({
-          orderId: order.id,
-          orderNumber: order.requestNumber,
-          userId: order.userId ?? 0,
-          customerEmail: order.originatorEmail ?? undefined,
-          customerName: order.originatorName ?? undefined,
-          affiliateId: order.affiliateId ?? null,
-          lineItems: [
-            {
-              description: `Balance due — order ${order.requestNumber}`,
-              quantity: 1,
-              unitPriceCents: amountCents,
-            },
-          ],
-          successUrl: `${origin}/orders?payment=success`,
-          cancelUrl: `${origin}/orders?payment=cancelled`,
-        });
-        // Email the link when we have an address. Best-effort: a mail failure
-        // must not lose the link, so the URL is returned either way.
-        let emailedTo: string | null = null;
-        const to = (order.originatorEmail ?? "").trim();
-        if (to) {
-          try {
-            const amount = (amountCents / 100).toLocaleString("en-US", { style: "currency", currency: "USD" });
-            const sent = await sendEmail({
-              to,
-              subject: `Payment for order ${order.requestNumber}`,
-              text: `Hello${order.originatorName ? ` ${order.originatorName}` : ""},\n\nYour Cabinet Dealz order ${order.requestNumber} is ready for payment of ${amount}.\n\nPay securely here: ${url}\n\nThis link is hosted by Stripe. You will receive a receipt by email once payment completes.\n\nThank you,\nCabinet Dealz`,
-              html: `<p>Hello${order.originatorName ? ` ${order.originatorName}` : ""},</p><p>Your Cabinet Dealz order <strong>${order.requestNumber}</strong> is ready for payment of <strong>${amount}</strong>.</p><p><a href="${url}">Pay securely here</a></p><p>This link is hosted by Stripe. You will receive a receipt by email once payment completes.</p><p>Thank you,<br/>Cabinet Dealz</p>`,
-            });
-            if (sent.success) emailedTo = to;
-            else console.warn(`[Orders] Payment link email to ${to} failed: ${sent.error ?? "unknown"}`);
-          } catch (mailError) {
-            console.warn("[Orders] Payment link email could not be sent:", mailError instanceof Error ? mailError.message : String(mailError));
-          }
-        }
-        return { url, emailedTo };
-      } catch (error) {
-        console.error("[Orders] Could not create a payment link:", error instanceof Error ? error.message : String(error));
-        throw new TRPCError({ code: "BAD_GATEWAY", message: "Stripe could not create a payment link." });
-      }
-    }),
+    .input(z.object({
+      id: z.number().int().positive(),
+      amountCents: z.number().int().positive().optional(),
+    }))
+    .mutation(({ ctx, input }) => createOrderPaymentLink(ctx, input.id, input.amountCents)),
 
   /**
    * Send an itemised Stripe INVOICE for an unpaid order: numbered, downloadable
