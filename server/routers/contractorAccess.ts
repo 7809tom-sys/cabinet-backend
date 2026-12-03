@@ -13,6 +13,7 @@ import {
 import {
   canManageAffiliateContractorDesk,
   canReviewAffiliateContractorRequest,
+  conflictingApprovedAffiliate,
   contractorRequestSource,
   findAffiliatePendingMatch,
   findPendingDuplicate,
@@ -20,6 +21,8 @@ import {
   normalizeContractorEmail,
   type ContractorRequestIdentity,
 } from "../lib/contractorAccessPolicy";
+import { loadApprovedContractorClaims } from "../lib/contractorApprovalClaims";
+import { approvingAffiliateForContractorUser } from "../lib/contractorApprovingAffiliate";
 import { DIRECT_STORE_NAME } from "@shared/customerDirectory";
 import { affiliateIdFromStoreScope, listAccessibleAffiliateIds, resolveAffiliateSiteScope, resolveContractorSubmitAffiliateId, rowBelongsToSite } from "../lib/affiliateSiteScope";
 import { queryOrLogMissingColumn } from "../lib/signupAffiliateStamp";
@@ -155,22 +158,55 @@ async function markupTarget(
 
 type AccessRequest = typeof contractorAccessRequests.$inferSelect;
 
+/**
+ * One contractor belongs to one store: the store whose approval granted access.
+ * Approving a request for a contractor another store already approved is refused
+ * instead of creating a second claim that would fight over pricing and orders.
+ */
+async function assertNoConflictingContractorApproval(
+  db: Database,
+  request: AccessRequest,
+) {
+  if (request.userId == null && !normalizeContractorEmail(request.contractorEmail)) return;
+  const claims = await loadApprovedContractorClaims(db, {
+    userId: request.userId,
+    contractorEmail: request.contractorEmail,
+  });
+  const conflict = conflictingApprovedAffiliate(claims, request);
+  if (!conflict || conflict.affiliateId == null) return;
+  const [store] = await db
+    .select({ storeName: affiliates.storeName })
+    .from(affiliates)
+    .where(eq(affiliates.id, conflict.affiliateId))
+    .limit(1);
+  throw new TRPCError({
+    code: "BAD_REQUEST",
+    message: `This contractor is already approved by ${store?.storeName ?? "another affiliate"}.`,
+  });
+}
+
 async function applyContractorAccessDecision(
   db: Database,
   request: AccessRequest,
   decision: "approved" | "rejected",
   reviewerUserId: number,
 ) {
+  let account: { id: number; role: string } | undefined;
   if (request.userId != null) {
-    const [account] = await db.select({ id: users.id, role: users.role }).from(users).where(eq(users.id, request.userId)).limit(1);
+    [account] = await db
+      .select({ id: users.id, role: users.role })
+      .from(users)
+      .where(eq(users.id, request.userId))
+      .limit(1);
     if (!account) throw new TRPCError({ code: "NOT_FOUND", message: "Account not found." });
-    if (decision === "approved") {
-      if (account.role !== "user" && account.role !== "contractor") {
-        throw new TRPCError({ code: "BAD_REQUEST", message: "This account already has a staff or affiliate role." });
-      }
-      if (account.role === "user") {
-        await db.update(users).set({ role: "contractor" }).where(eq(users.id, account.id));
-      }
+  }
+  if (decision === "approved") {
+    await assertNoConflictingContractorApproval(db, request);
+    if (account && account.role !== "user" && account.role !== "contractor") {
+      throw new TRPCError({ code: "BAD_REQUEST", message: "This account already has a staff or affiliate role." });
+    }
+    if (account?.role === "user") {
+      await db.update(users).set({ role: "contractor" }).where(eq(users.id, account.id));
     }
   }
   await db.update(contractorAccessRequests).set({
@@ -190,6 +226,30 @@ export const contractorAccessRouter = router({
       .orderBy(desc(contractorAccessRequests.createdAt))
       .limit(1);
     return row ?? null;
+  }),
+  /**
+   * The one store that approved this contractor. A contractor sees their own
+   * store; an admin may pass contractorUserId to see any contractor's store.
+   * Every other role gets null, so the portal stays free of store data.
+   */
+  approvingStore: protectedProcedure.input(z.object({
+    contractorUserId: z.number().int().positive().optional(),
+  }).optional()).query(async ({ ctx, input }) => {
+    const targetUserId = input?.contractorUserId ?? ctx.user.id;
+    if (targetUserId !== ctx.user.id) {
+      if (ctx.user.role !== "admin") {
+        throw new TRPCError({
+          code: "FORBIDDEN",
+          message: "Only an admin can view another contractor's affiliate.",
+        });
+      }
+    } else if (ctx.user.role !== "contractor" && ctx.user.role !== "admin") {
+      return null;
+    }
+    const store = await approvingAffiliateForContractorUser(targetUserId);
+    return store == null
+      ? null
+      : { affiliateId: store.affiliateId, storeName: store.storeName, slug: store.slug };
   }),
   // Named submit, not apply: tRPC reserves apply for the procedure proxy.
   submit: protectedProcedure.input(z.object({
@@ -259,6 +319,25 @@ export const contractorAccessRouter = router({
       slug: input.slug,
       storeScope: input.storeScope,
     });
+    // The approval that granted access is final. Another store cannot file a
+    // fresh request to take this contractor over, and the same store cannot
+    // stack a second approval on top of its own.
+    const approvedClaims = await loadApprovedContractorClaims(db, {
+      userId: matched?.id ?? null,
+      contractorEmail: email,
+    });
+    if (approvedClaims.some((row) => row.affiliateId != null && row.affiliateId !== affiliateId)) {
+      throw new TRPCError({
+        code: "BAD_REQUEST",
+        message: "This contractor is already approved by another affiliate.",
+      });
+    }
+    if (approvedClaims.some((row) => row.affiliateId != null && row.affiliateId === affiliateId)) {
+      throw new TRPCError({
+        code: "BAD_REQUEST",
+        message: "This contractor is already approved.",
+      });
+    }
     const pendingKey = { userId: matched?.id ?? null, contractorEmail: email };
     const pendingRows = await findPendingRequests(db, pendingKey);
     const pending = findAffiliatePendingMatch(pendingRows, { ...pendingKey, affiliateId });

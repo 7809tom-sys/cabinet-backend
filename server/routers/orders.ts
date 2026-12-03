@@ -6,6 +6,8 @@ import { ensureAffiliatePipelineDeal } from "../lib/crmPipelineAttach";
 import { stampCrmDealsFromLinkedDesigns } from "../lib/crmDesignSavedStamps";
 import { resolvePresentation } from "../lib/presentation";
 import { assertNoPreviewSuppliers } from "../lib/distributorPreview";
+import { approvingAffiliateForContractor } from "../lib/contractorApprovingAffiliate";
+import { contractorOrderStoreDecision } from "../lib/contractorOrderStore";
 import { getDb, hasPositivePublishedCabinetPrice, notInConflict } from "../db";
 import {
   cabinets,
@@ -1351,7 +1353,7 @@ export const ordersRouter = router({
 	    referralCode = scopeAffiliate.referralCode;
 	  }
       const code = normalizeReferralCode(input.referralCode ?? "");
-      if (code) {
+      if (code && ctx.user?.role !== "contractor") {
         const affRows = await db
           .select({ id: affiliates.id, status: affiliates.status, referralCode: affiliates.referralCode })
           .from(affiliates)
@@ -1371,6 +1373,20 @@ export const ordersRouter = router({
 	    throw new TRPCError({ code: "PRECONDITION_FAILED", message: "This saved plan and referral belong to different stores." });
 	  }
 	  const kitchenDesignId = await resolveAuthorizedKitchenDesignId(db, ctx.user, input.kitchenDesignId, expectedDesignAffiliateId);
+
+      // A contractor belongs to the store that approved them. A house checkout
+      // is attributed to that store; a different store's checkout is refused.
+      if (ctx.user?.role === "contractor") {
+        const approving = await approvingAffiliateForContractor(db, ctx.user.id);
+        const decision = contractorOrderStoreDecision({ scopeSlug, affiliateId, approving });
+        if (decision && "blocked" in decision) {
+          throw new TRPCError({ code: "FORBIDDEN", message: decision.blocked });
+        }
+        if (decision && "store" in decision) {
+          affiliateId = decision.store.affiliateId;
+          referralCode = decision.store.referralCode;
+        }
+      }
 
       // Resolve each stored display name from the affiliate's own branding
       // records. This protects white-label order records from stale or direct

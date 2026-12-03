@@ -122,3 +122,89 @@ export function contractorRequestSource(
 ): "self" | "affiliate" {
   return submittedByUserId != null ? "affiliate" : "self";
 }
+
+/**
+ * One approved row for a contractor. affiliateId is the store that approved or
+ * received the request; reviewedAt is when that approval happened.
+ */
+export type ContractorApprovalClaim = {
+  id: number;
+  userId: number | null;
+  contractorEmail: string | null;
+  status: string;
+  affiliateId: number | null;
+  reviewedAt: Date | string | null;
+};
+
+export type ContractorClaimIdentity = {
+  userId?: number | null;
+  contractorEmail?: string | null;
+};
+
+function claimReviewedAtMs(row: ContractorApprovalClaim): number {
+  if (!row.reviewedAt) return 0;
+  const time = new Date(row.reviewedAt).getTime();
+  return Number.isNaN(time) ? 0 : time;
+}
+
+/** The approval that granted access first. Older rows win; an id breaks an exact tie. */
+function earliestApprovalFirst(a: ContractorApprovalClaim, b: ContractorApprovalClaim): number {
+  const byTime = claimReviewedAtMs(a) - claimReviewedAtMs(b);
+  return byTime !== 0 ? byTime : a.id - b.id;
+}
+
+/**
+ * Approved rows that belong to this contractor, by linked account or by the
+ * email the affiliate filed. Pending and rejected rows never claim an account.
+ */
+export function approvedContractorClaims<T extends ContractorApprovalClaim>(
+  rows: T[],
+  identity: ContractorClaimIdentity,
+): T[] {
+  const email = normalizeContractorEmail(identity.contractorEmail);
+  return rows.filter((row) => {
+    if (row.status !== "approved") return false;
+    if (identity.userId != null && row.userId === identity.userId) return true;
+    return email != null && normalizeContractorEmail(row.contractorEmail) === email;
+  });
+}
+
+/**
+ * The affiliate that approved this contractor. The earliest approved row that
+ * names a store is the one that granted access, so a later store can never
+ * take the contractor over by approving them again.
+ */
+export function approvingAffiliateClaim<T extends ContractorApprovalClaim>(
+  rows: T[],
+  identity: ContractorClaimIdentity,
+): T | null {
+  const claims = approvedContractorClaims(rows, identity)
+    .filter((row) => row.affiliateId != null)
+    .sort(earliestApprovalFirst);
+  return claims[0] ?? null;
+}
+
+/** Earliest approval of any kind. House approvals grant the role but no store. */
+export function firstApprovedContractorClaim<T extends ContractorApprovalClaim>(
+  rows: T[],
+  identity: ContractorClaimIdentity,
+): T | null {
+  const claims = approvedContractorClaims(rows, identity).sort(earliestApprovalFirst);
+  return claims[0] ?? null;
+}
+
+/**
+ * An approval from another store blocks this one. A request with no store
+ * (CabinetDealz direct) is blocked by any store that already approved the
+ * contractor, so a house row cannot sit beside an affiliate's claim.
+ */
+export function conflictingApprovedAffiliate<T extends ContractorApprovalClaim>(
+  rows: T[],
+  request: Pick<ContractorApprovalClaim, "id" | "affiliateId">,
+): T | null {
+  return rows.find((row) => (
+    row.id !== request.id
+    && row.affiliateId != null
+    && row.affiliateId !== request.affiliateId
+  )) ?? null;
+}

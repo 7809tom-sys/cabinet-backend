@@ -1,8 +1,9 @@
-import { and, eq, isNotNull } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { affiliateContractorMarkups, affiliatePricingTiers, affiliates, contractorAccessRequests } from "../../drizzle/schema";
 import { DEFAULT_PRICING_SETTINGS } from "../../shared/pricing";
 import { sellPriceForTier, type AffiliateContractorCostContext, type CostBaseRow, type TierMarkupBps } from "../../shared/margins";
 import { affiliateTierRule, type StoredAffiliateTier } from "./affiliateTierPricing";
+import { approvingAffiliateClaim } from "./contractorAccessPolicy";
 import { getDb, getPlatformPricingSettings, getPricingSettings, type PricingSettingsView } from "../db";
 
 type Viewer = { id: number; role: string } | null | undefined;
@@ -84,8 +85,14 @@ async function storeAffiliateTier(db: PriceDb, affiliateId: number): Promise<Aff
 }
 
 /**
- * Affiliate-cost context for a contractor whose latest approved request was
- * filed by a store that has saved a markup row. Loaded once per call.
+ * Affiliate-cost context for a contractor whose approving store has saved a
+ * markup row. Loaded once per call.
+ *
+ * The approving store is the earliest approved request that names a store,
+ * the same row sign-in links. A second store that approved later never moves
+ * the contractor, so pricing cannot be taken over by another affiliate.
+ * Requests filed before affiliateId existed fall back to the latest
+ * affiliate-submitted approval, keyed by its submitter.
  *
  * Null when the contractor has no affiliate store, or that store has no markup
  * row. Null keeps today's site contractor tier: Cabinet Dealz cost times
@@ -102,6 +109,7 @@ export async function affiliateContractorCostContextForContractorUser(
     const requests = await db.select({
       id: contractorAccessRequests.id,
       userId: contractorAccessRequests.userId,
+      contractorEmail: contractorAccessRequests.contractorEmail,
       status: contractorAccessRequests.status,
       submittedByUserId: contractorAccessRequests.submittedByUserId,
       affiliateId: contractorAccessRequests.affiliateId,
@@ -109,8 +117,31 @@ export async function affiliateContractorCostContextForContractorUser(
     }).from(contractorAccessRequests).where(and(
       eq(contractorAccessRequests.userId, userId),
       eq(contractorAccessRequests.status, "approved"),
-      isNotNull(contractorAccessRequests.submittedByUserId),
     ));
+    const approving = approvingAffiliateClaim(requests, { userId });
+    if (approving?.affiliateId != null) {
+      const [markup] = await db.select({ markupBps: affiliateContractorMarkups.markupBps })
+        .from(affiliateContractorMarkups)
+        .where(eq(affiliateContractorMarkups.affiliateId, approving.affiliateId))
+        .limit(1);
+      // No markup row: keep the site contractor default. Do not switch the base.
+      if (markup?.markupBps == null) return null;
+      const tier = await storeAffiliateTier(db, approving.affiliateId);
+      let platformAffiliateMarkupBps = DEFAULT_PRICING_SETTINGS.affiliateMarkupBps;
+      try {
+        platformAffiliateMarkupBps = (await getPlatformPricingSettings()).affiliateMarkupBps;
+      } catch (error) {
+        console.warn(
+          "[Pricing] Platform affiliate markup lookup skipped",
+          error instanceof Error ? error.message : "unknown error",
+        );
+      }
+      return {
+        markupBps: markup.markupBps,
+        tier,
+        platformAffiliateMarkupBps,
+      };
+    }
     const submission = latestAffiliateSubmission(requests, userId);
     if (submission?.submittedByUserId == null) return null;
     // Prefer the store that filed the request. A user-keyed row is only the
@@ -155,9 +186,10 @@ export async function affiliateContractorCostContextForContractorUser(
 }
 
 /**
- * Markup basis points for the affiliate who submitted this contractor's latest
- * approved request. Null when the contractor was not submitted by an affiliate
- * or that affiliate has not saved a markup (site contractor default applies).
+ * Markup basis points for the store that approved this contractor. For rows
+ * filed before affiliateId existed, the affiliate who submitted the latest
+ * approved request. Null when no store applies or that store has not saved a
+ * markup (the site contractor default applies).
  */
 export async function affiliateMarkupBpsForContractorUser(userId: number): Promise<number | null> {
   const context = await affiliateContractorCostContextForContractorUser(userId);
