@@ -154,14 +154,14 @@ function matchesCondition(condition: unknown, row: Record<string, unknown>): boo
 describe("contractorAccess", () => {
   let userRows: StoredUser[];
   let requestRows: StoredRequest[];
-  let affiliateRows: Array<{ id: number; userId: number | null; email: string | null; status: string; slug: string }>;
+  let affiliateRows: Array<{ id: number; userId: number | null; email: string | null; status: string; slug: string; storeName: string }>;
   let updates: { table: string; set: Record<string, unknown> }[];
   let nextId: number;
 
   beforeEach(() => {
     userRows = [];
     requestRows = [];
-    affiliateRows = [{ id: 70, userId: 9, email: "ada@shop.test", status: "active", slug: "ada-store" }];
+    affiliateRows = [{ id: 70, userId: 9, email: "ada@shop.test", status: "active", slug: "ada-store", storeName: "Ada Cabinets" }];
     updates = [];
     nextId = 1;
     getDbMock.mockReset();
@@ -404,7 +404,7 @@ describe("contractorAccess", () => {
   });
 
   it("files its own pending row when the pending row belongs to a different store", async () => {
-    affiliateRows.push({ id: 80, userId: 10, email: "bea@shop.test", status: "active", slug: "bea-store" });
+    affiliateRows.push({ id: 80, userId: 10, email: "bea@shop.test", status: "active", slug: "bea-store", storeName: "Bea Kitchens" });
     userRows.push({ id: 8, role: "user", email: "pat@shop.test", emailLower: "pat@shop.test" });
     requestRows.push({
       id: 71,
@@ -440,7 +440,7 @@ describe("contractorAccess", () => {
   });
 
   it("does not let a client-supplied affiliateId reach another store", async () => {
-    affiliateRows.push({ id: 80, userId: 10, email: "bea@shop.test", status: "active", slug: "bea-store" });
+    affiliateRows.push({ id: 80, userId: 10, email: "bea@shop.test", status: "active", slug: "bea-store", storeName: "Bea Kitchens" });
     await expect(caller({ id: 9, role: "partner", email: "ada@shop.test" }).submitForContractor({
       contractorName: "Pat Contractor",
       contractorEmail: "pat@shop.test",
@@ -827,5 +827,128 @@ describe("contractorAccess", () => {
     });
     expect(spy).toHaveBeenCalledWith("contractorAccess.list", "Unknown column 'affiliateId' in 'field list'");
     spy.mockRestore();
+  });
+
+  it("refuses a second store's approval once an affiliate approved the contractor", async () => {
+    affiliateRows.push({ id: 80, userId: 10, email: "bea@shop.test", status: "active", slug: "bea-store", storeName: "Bea Kitchens" });
+    userRows.push({ id: 8, role: "user", email: "pat@shop.test", emailLower: "pat@shop.test" });
+    requestRows.push(
+      {
+        id: 1,
+        userId: 8,
+        submittedByUserId: 9,
+        contractorName: "Pat",
+        contractorEmail: "pat@shop.test",
+        businessName: "Pat Kitchens",
+        phone: "555-0100",
+        licenseNumber: null,
+        status: "approved",
+        affiliateId: 70,
+        reviewedByUserId: 9,
+        reviewedAt: new Date("2026-01-01"),
+        createdAt: new Date("2026-01-01"),
+      },
+      {
+        id: 2,
+        userId: 8,
+        submittedByUserId: 10,
+        contractorName: "Pat",
+        contractorEmail: "pat@shop.test",
+        businessName: "Pat Kitchens",
+        phone: "555-0100",
+        licenseNumber: null,
+        status: "pending",
+        affiliateId: 80,
+        reviewedByUserId: null,
+        reviewedAt: null,
+        createdAt: new Date("2026-02-01"),
+      },
+    );
+    const admin = caller({ id: 1, role: "admin", email: "admin@shop.test" });
+    await expect(admin.review({ id: 2, decision: "approved" })).rejects.toMatchObject({
+      code: "BAD_REQUEST",
+      message: "This contractor is already approved by Ada Cabinets.",
+    });
+    expect(updates).toEqual([]);
+    expect(requestRows[1].status).toBe("pending");
+  });
+
+  it("does not let another store file a request for a contractor already approved elsewhere", async () => {
+    affiliateRows.push({ id: 80, userId: 10, email: "bea@shop.test", status: "active", slug: "bea-store", storeName: "Bea Kitchens" });
+    userRows.push({ id: 8, role: "user", email: "pat@shop.test", emailLower: "pat@shop.test" });
+    requestRows.push({
+      id: 1,
+      userId: 8,
+      submittedByUserId: 9,
+      contractorName: "Pat",
+      contractorEmail: "pat@shop.test",
+      businessName: "Pat Kitchens",
+      phone: "555-0100",
+      licenseNumber: null,
+      status: "approved",
+      affiliateId: 70,
+      reviewedByUserId: 9,
+      reviewedAt: new Date("2026-01-01"),
+      createdAt: new Date("2026-01-01"),
+    });
+    const otherStore = caller({ id: 10, role: "partner", email: "bea@shop.test" });
+    await expect(otherStore.submitForContractor({
+      contractorName: "Pat Contractor",
+      contractorEmail: "pat@shop.test",
+      ...application,
+    })).rejects.toMatchObject({
+      code: "BAD_REQUEST",
+      message: "This contractor is already approved by another affiliate.",
+    });
+    expect(requestRows).toHaveLength(1);
+    expect(updates).toEqual([]);
+  });
+
+  it("reports the approving store to the contractor and to an admin, and to nobody else", async () => {
+    userRows.push({ id: 8, role: "contractor", email: "pat@shop.test", emailLower: "pat@shop.test" });
+    requestRows.push({
+      id: 1,
+      userId: 8,
+      submittedByUserId: 9,
+      contractorName: "Pat",
+      contractorEmail: "pat@shop.test",
+      businessName: "Pat Kitchens",
+      phone: "555-0100",
+      licenseNumber: null,
+      status: "approved",
+      affiliateId: 70,
+      reviewedByUserId: 9,
+      reviewedAt: new Date("2026-01-01"),
+      createdAt: new Date("2026-01-01"),
+    });
+    const mine = await caller({ id: 8, role: "contractor", email: "pat@shop.test" }).approvingStore();
+    expect(mine).toEqual({ affiliateId: 70, storeName: "Ada Cabinets", slug: "ada-store" });
+
+    const asAdmin = await caller({ id: 1, role: "admin", email: "admin@shop.test" }).approvingStore({ contractorUserId: 8 });
+    expect(asAdmin).toEqual({ affiliateId: 70, storeName: "Ada Cabinets", slug: "ada-store" });
+
+    await expect(caller({ id: 9, role: "partner", email: "ada@shop.test" }).approvingStore({ contractorUserId: 8 }))
+      .rejects.toMatchObject({ code: "FORBIDDEN" });
+    expect(await caller({ id: 9, role: "partner", email: "ada@shop.test" }).approvingStore()).toBeNull();
+  });
+
+  it("reports no store for a contractor approved directly by CabinetDealz", async () => {
+    userRows.push({ id: 8, role: "contractor", email: "pat@shop.test", emailLower: "pat@shop.test" });
+    requestRows.push({
+      id: 1,
+      userId: 8,
+      submittedByUserId: null,
+      contractorName: null,
+      contractorEmail: null,
+      businessName: "Pat Kitchens",
+      phone: "555-0100",
+      licenseNumber: null,
+      status: "approved",
+      affiliateId: null,
+      reviewedByUserId: 1,
+      reviewedAt: new Date("2026-01-01"),
+      createdAt: new Date("2026-01-01"),
+    });
+    expect(await caller({ id: 8, role: "contractor", email: "pat@shop.test" }).approvingStore()).toBeNull();
   });
 });

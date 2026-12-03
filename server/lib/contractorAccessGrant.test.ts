@@ -8,6 +8,8 @@ type StoredRequest = {
   userId: number | null;
   contractorEmail: string | null;
   status: string;
+  affiliateId?: number | null;
+  reviewedAt?: Date | null;
 };
 
 function grantDb(rows: StoredRequest[]) {
@@ -85,6 +87,48 @@ describe("linkApprovedContractorAccess", () => {
       email: "pat@shop.test",
     });
     expect(linked.role).toBe("user");
+    expect(updates).toEqual([]);
+  });
+
+  it("leaves an account that already claimed an approved row alone", async () => {
+    const { db, updates } = grantDb([
+      { id: 3, userId: 21, contractorEmail: "pat@shop.test", status: "approved" },
+      { id: 15, userId: null, contractorEmail: "pat@shop.test", status: "approved" },
+    ]);
+    const linked = await linkApprovedContractorAccess(db, {
+      id: 21,
+      role: "contractor",
+      email: "pat@shop.test",
+    });
+    expect(linked.role).toBe("contractor");
+    expect(updates).toEqual([]);
+  });
+
+  it("claims the store's row even when a house approval was linked first", async () => {
+    const { db, updates } = grantDb([
+      { id: 3, userId: 21, contractorEmail: "pat@shop.test", status: "approved", affiliateId: null, reviewedAt: new Date("2026-01-01") },
+      { id: 15, userId: null, contractorEmail: "pat@shop.test", status: "approved", affiliateId: 70, reviewedAt: new Date("2026-02-01") },
+    ]);
+    const linked = await linkApprovedContractorAccess(db, {
+      id: 21,
+      role: "contractor",
+      email: "pat@shop.test",
+    });
+    expect(linked.role).toBe("contractor");
+    expect(updates).toEqual([{ table: "requests", set: { userId: 21 } }]);
+  });
+
+  it("does not attach a house row on a later sign-in once the store's row is linked", async () => {
+    const { db, updates } = grantDb([
+      { id: 3, userId: null, contractorEmail: "pat@shop.test", status: "approved", affiliateId: null, reviewedAt: new Date("2026-01-01") },
+      { id: 15, userId: 21, contractorEmail: "pat@shop.test", status: "approved", affiliateId: 70, reviewedAt: new Date("2026-02-01") },
+    ]);
+    const linked = await linkApprovedContractorAccess(db, {
+      id: 21,
+      role: "contractor",
+      email: "pat@shop.test",
+    });
+    expect(linked.role).toBe("contractor");
     expect(updates).toEqual([]);
   });
 

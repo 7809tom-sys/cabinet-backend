@@ -1,13 +1,18 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
+  approvedContractorClaims,
+  approvingAffiliateClaim,
   canManageAffiliateContractorDesk,
+  conflictingApprovedAffiliate,
   contractorRequestSource,
   findAffiliatePendingMatch,
   findPendingDuplicate,
+  firstApprovedContractorClaim,
   isApprovedUnlinkedContractorRequest,
   normalizeContractorEmail,
   type AffiliateScopedRequestIdentity,
+  type ContractorApprovalClaim,
   type ContractorRequestIdentity,
 } from "./contractorAccessPolicy";
 
@@ -81,6 +86,61 @@ describe("contractor access affiliate desk policy", () => {
     expect(contractorRequestSource(null)).toBe("self");
     expect(contractorRequestSource(undefined)).toBe("self");
     expect(contractorRequestSource(9)).toBe("affiliate");
+  });
+});
+
+describe("one approving affiliate per contractor", () => {
+  function claim(
+    over: Partial<ContractorApprovalClaim> & Pick<ContractorApprovalClaim, "id">,
+  ): ContractorApprovalClaim {
+    return {
+      userId: null,
+      contractorEmail: null,
+      status: "approved",
+      affiliateId: null,
+      reviewedAt: null,
+      ...over,
+    };
+  }
+
+  it("matches approved claims by account id or by the filing email", () => {
+    const rows = [
+      claim({ id: 1, userId: 8, affiliateId: 70 }),
+      claim({ id: 2, contractorEmail: "PAT@shop.test", affiliateId: 70 }),
+      claim({ id: 3, userId: 8, status: "pending", affiliateId: 70 }),
+      claim({ id: 4, contractorEmail: "other@shop.test", affiliateId: 70 }),
+    ];
+    expect(approvedContractorClaims(rows, { userId: 8 }).map((row) => row.id)).toEqual([1]);
+    expect(approvedContractorClaims(rows, { contractorEmail: " pat@shop.test " }).map((row) => row.id)).toEqual([2]);
+  });
+
+  it("keeps the earliest store approval even when a later store approves too", () => {
+    const rows = [
+      claim({ id: 5, userId: 8, affiliateId: 80, reviewedAt: new Date("2026-06-01") }),
+      claim({ id: 2, userId: 8, affiliateId: 70, reviewedAt: new Date("2026-01-01") }),
+      claim({ id: 9, userId: 8, affiliateId: 90, reviewedAt: new Date("2026-03-01") }),
+    ];
+    expect(approvingAffiliateClaim(rows, { userId: 8 })?.affiliateId).toBe(70);
+  });
+
+  it("looks past a house approval to the store that also approved", () => {
+    const rows = [
+      claim({ id: 1, userId: 8, affiliateId: null, reviewedAt: new Date("2026-01-01") }),
+      claim({ id: 2, userId: 8, affiliateId: 70, reviewedAt: new Date("2026-02-01") }),
+    ];
+    expect(approvingAffiliateClaim(rows, { userId: 8 })?.id).toBe(2);
+    expect(firstApprovedContractorClaim(rows, { userId: 8 })?.id).toBe(1);
+  });
+
+  it("refuses to approve a second store over the one that already approved", () => {
+    const rows = [
+      claim({ id: 1, userId: 8, affiliateId: 70 }),
+      claim({ id: 2, userId: 8, affiliateId: 80 }),
+    ];
+    expect(conflictingApprovedAffiliate(rows, { id: 3, affiliateId: 80 })).toMatchObject({ id: 1, affiliateId: 70 });
+    expect(conflictingApprovedAffiliate(rows, { id: 3, affiliateId: 70 })).toMatchObject({ id: 2, affiliateId: 80 });
+    expect(conflictingApprovedAffiliate(rows, { id: 3, affiliateId: null })).toMatchObject({ id: 1 });
+    expect(conflictingApprovedAffiliate(rows.slice(0, 1), { id: 1, affiliateId: 70 })).toBeNull();
   });
 });
 
