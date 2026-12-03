@@ -4,6 +4,7 @@ import { orderRequests, orderShipments } from "../../drizzle/schema";
 import { getDb } from "../db";
 import { resolveAffiliateSiteScope, rowBelongsToSite } from "../lib/affiliateSiteScope";
 import { columnPresent, readOrderSchemaSupport } from "../lib/orderSchemaSupport";
+import { orderPaymentLinkAmounts, paymentLinkTotalCents } from "../lib/orderPaymentLinkAmounts";
 import { protectedProcedure, router } from "../_core/trpc";
 import {
   buildCustomerOrderTimeline,
@@ -110,6 +111,7 @@ export const orderTrackingRouter = router({
       totalAmount: orderRequests.totalAmount,
       taxAmount: orderRequests.taxAmount,
       freightQuoteCents: orderRequests.freightQuoteCents,
+      deliveryMethod: orderRequests.deliveryMethod,
       lineItems: orderRequests.lineItems,
       qboInvoiceId: orderRequests.qboInvoiceId,
       styleName: orderRequests.styleName,
@@ -183,10 +185,20 @@ export const orderTrackingRouter = router({
       const lines = lineItemsOf(order.lineItems);
       const merchandise = lines.reduce((sum, line) => sum + (line.linePrice ?? 0), 0);
       const freight = (order.freightQuoteCents ?? 0) / 100;
+      // Same calculation as the payment-link route, so the amount on the card
+      // is the amount Stripe will charge.
+      const amountDue = paymentLinkTotalCents(orderPaymentLinkAmounts({
+        totalAmount: invoiceMoney(order.totalAmount) ?? merchandise,
+        freightQuoteCents: order.freightQuoteCents,
+        taxAmount: invoiceMoney(order.taxAmount),
+        deliveryMethod: order.deliveryMethod,
+      })) / 100;
       return {
         id: order.id,
         requestNumber: order.requestNumber,
         status: order.status,
+        paidAt: order.paidAt,
+        amountDue,
         customerName: order.originatorName,
         customerEmail: order.originatorEmail,
         styleName: order.styleName,

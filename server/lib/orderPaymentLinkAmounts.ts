@@ -1,0 +1,44 @@
+/**
+ * What a payment link collects for one order.
+ *
+ * order_requests.totalAmount is the merchandise subtotal, not the grand total.
+ * Normal checkout also charges the quoted freight (zero when the customer picks
+ * up) and sales tax, so a payment link that used totalAmount alone would leave
+ * the order underpaid. Both the link and the affiliate order card use this one
+ * calculation so the amount quoted on screen is the amount Stripe charges.
+ */
+export type PaymentLinkAmounts = {
+  merchandiseCents: number;
+  freightCents: number;
+  taxCents: number;
+};
+
+type AmountSource = {
+  totalAmount?: unknown;
+  freightQuoteCents?: unknown;
+  taxAmount?: unknown;
+  deliveryMethod?: string | null;
+};
+
+function dollarsToCents(value: unknown): number {
+  const cents = Math.round(Number(value ?? 0) * 100);
+  return Number.isFinite(cents) && cents > 0 ? cents : 0;
+}
+
+function wholeCents(value: unknown): number {
+  const cents = Math.round(Number(value ?? 0));
+  return Number.isFinite(cents) && cents > 0 ? cents : 0;
+}
+
+export function orderPaymentLinkAmounts(order: AmountSource): PaymentLinkAmounts {
+  return {
+    merchandiseCents: dollarsToCents(order.totalAmount),
+    // freightQuoteCents is already cents. Pickup never charges freight.
+    freightCents: order.deliveryMethod === "pickup" ? 0 : wholeCents(order.freightQuoteCents),
+    taxCents: dollarsToCents(order.taxAmount),
+  };
+}
+
+export function paymentLinkTotalCents(amounts: PaymentLinkAmounts): number {
+  return amounts.merchandiseCents + amounts.freightCents + amounts.taxCents;
+}
