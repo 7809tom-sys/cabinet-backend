@@ -34,7 +34,8 @@ describe("who can send an order payment link", () => {
     const source = readFileSync("server/routers/orders.ts", "utf8");
     expect(source).toContain("paymentLink: protectedProcedure");
     expect(source).toContain("adminPaymentLink: adminProcedure");
-    expect((source.match(/createOrderPaymentLink\(ctx, input\.id\)/g) ?? [])).toHaveLength(2);
+    expect((source.match(/createOrderPaymentLink\(ctx, input\.id, input\.amountCents\)/g) ?? [])).toHaveLength(2);
+    expect(source).toContain("resolvePaymentLinkAmount(amounts, requestedCents)");
     expect(source).toContain("canSendOrderPaymentLink({");
     expect(source).toContain("composeOrderPaymentLinkEmail({");
     expect(source).toContain("sendAffiliateCustomerEmail(db,");

@@ -42,3 +42,33 @@ export function orderPaymentLinkAmounts(order: AmountSource): PaymentLinkAmounts
 export function paymentLinkTotalCents(amounts: PaymentLinkAmounts): number {
   return amounts.merchandiseCents + amounts.freightCents + amounts.taxCents;
 }
+
+export type ResolvedPaymentLinkAmount =
+  | { ok: true; fullCents: number; paymentCents: number; partial: boolean }
+  | { ok: false; reason: "no_total" | "invalid_amount" | "exceeds_due" };
+
+/**
+ * The amount the link will actually collect. Omitted means the full amount
+ * due; an explicit amount may be lower for a partial payment but never higher.
+ * Amounts are integer cents throughout so the email, the card and Stripe agree.
+ */
+export function resolvePaymentLinkAmount(
+  amounts: PaymentLinkAmounts,
+  requestedCents?: number | null,
+): ResolvedPaymentLinkAmount {
+  const fullCents = paymentLinkTotalCents(amounts);
+  if (!Number.isFinite(fullCents) || fullCents <= 0) return { ok: false, reason: "no_total" };
+  if (requestedCents == null) {
+    return { ok: true, fullCents, paymentCents: fullCents, partial: false };
+  }
+  if (!Number.isInteger(requestedCents) || requestedCents <= 0) {
+    return { ok: false, reason: "invalid_amount" };
+  }
+  if (requestedCents > fullCents) return { ok: false, reason: "exceeds_due" };
+  return {
+    ok: true,
+    fullCents,
+    paymentCents: requestedCents,
+    partial: requestedCents < fullCents,
+  };
+}

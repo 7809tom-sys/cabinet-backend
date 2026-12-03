@@ -33,6 +33,34 @@ describe("affiliate payment link email", () => {
     expect(message?.html).toContain("Pay $1,490.62 securely");
   });
 
+  it("shows the order total and remaining balance for a partial payment", () => {
+    const message = composeOrderPaymentLinkEmail({
+      order,
+      storeName: "First Class Flooring",
+      amounts: { merchandiseCents: 64424, freightCents: 80122, taxCents: 4516 },
+      paymentCents: 50000,
+      url,
+    });
+    expect(message).not.toBeNull();
+    expect(message?.text).toContain("Order total: $1,490.62");
+    expect(message?.text).toContain("Payment amount: $500.00");
+    expect(message?.text).toContain("Remaining balance: $990.62");
+    expect(message?.text).toContain("This link collects a partial payment. The remaining balance can be paid later.");
+    expect(message?.text).not.toContain("Merchandise:");
+    expect(message?.html).toContain("Pay $500.00 securely");
+  });
+
+  it("refuses a partial amount that is zero or above the total", () => {
+    const base = {
+      order,
+      storeName: "Store",
+      amounts: { merchandiseCents: 10000, freightCents: 0, taxCents: 0 },
+      url,
+    };
+    expect(composeOrderPaymentLinkEmail({ ...base, paymentCents: 0 })).toBeNull();
+    expect(composeOrderPaymentLinkEmail({ ...base, paymentCents: 10001 })).toBeNull();
+  });
+
   it("omits freight and tax lines when they are zero", () => {
     const message = composeOrderPaymentLinkEmail({
       order: { id: 9, requestNumber: "CD-9", originatorName: null, originatorEmail: "buyer@example.com" },

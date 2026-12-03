@@ -58,7 +58,7 @@ import { createCheckoutSession, getStripe } from "../stripe";
 import type Stripe from "stripe";
 import { sendEmail } from "../email";
 import { sendAffiliateCustomerEmail } from "../lib/affiliateSender";
-import { orderPaymentLinkAmounts, paymentLinkTotalCents } from "../lib/orderPaymentLinkAmounts";
+import { orderPaymentLinkAmounts, resolvePaymentLinkAmount } from "../lib/orderPaymentLinkAmounts";
 import { composeOrderPaymentLinkEmail } from "../lib/orderPaymentLinkEmail";
 import { canSendOrderPaymentLink } from "../lib/orderPaymentLinkPolicy";
 import { canPlaceSampleOrder, lineClaimsSample } from "../../shared/samples";
@@ -314,7 +314,8 @@ type PaymentLinkUser = { id: number; role: string; email: string | null };
 async function createOrderPaymentLink(
   ctx: { user: PaymentLinkUser },
   orderId: number,
-): Promise<{ url: string; emailedTo: string | null; viaAffiliate: boolean }> {
+  requestedCents?: number,
+): Promise<{ url: string; emailedTo: string | null; viaAffiliate: boolean; amountCents: number }> {
   const db = await getDb();
   if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database not available." });
   const [order] = await db
@@ -354,17 +355,26 @@ async function createOrderPaymentLink(
   }
   // totalAmount is the merchandise subtotal. Normal checkout also collects the
   // quoted freight (zero for pickup) and sales tax, so the payment link must
-  // use the same total or the order is left underpaid.
+  // use the same total or the order is left underpaid. An explicit lower
+  // amount is a partial payment and is capped at the full amount due.
   const amounts = orderPaymentLinkAmounts(order);
-  const amountCents = paymentLinkTotalCents(amounts);
-  if (!Number.isFinite(amountCents) || amountCents <= 0) {
-    throw new TRPCError({ code: "BAD_REQUEST", message: "This order has no payable total." });
+  const resolved = resolvePaymentLinkAmount(amounts, requestedCents);
+  if (!resolved.ok) {
+    const message = resolved.reason === "no_total"
+      ? "This order has no payable total."
+      : resolved.reason === "exceeds_due"
+        ? "The payment amount cannot be more than the amount due."
+        : "Enter a payment amount greater than $0.00.";
+    throw new TRPCError({ code: "BAD_REQUEST", message });
   }
-  const stripeLines = [
-    { description: `Order ${order.requestNumber} - merchandise`, quantity: 1, unitPriceCents: amounts.merchandiseCents },
-    ...(amounts.freightCents > 0 ? [{ description: "Freight", quantity: 1, unitPriceCents: amounts.freightCents }] : []),
-    ...(amounts.taxCents > 0 ? [{ description: "Sales tax", quantity: 1, unitPriceCents: amounts.taxCents }] : []),
-  ].filter((line) => line.unitPriceCents > 0);
+  const { paymentCents, partial } = resolved;
+  const stripeLines = partial
+    ? [{ description: `Partial payment - order ${order.requestNumber}`, quantity: 1, unitPriceCents: paymentCents }]
+    : [
+      { description: `Order ${order.requestNumber} - merchandise`, quantity: 1, unitPriceCents: amounts.merchandiseCents },
+      ...(amounts.freightCents > 0 ? [{ description: "Freight", quantity: 1, unitPriceCents: amounts.freightCents }] : []),
+      ...(amounts.taxCents > 0 ? [{ description: "Sales tax", quantity: 1, unitPriceCents: amounts.taxCents }] : []),
+    ].filter((line) => line.unitPriceCents > 0);
 
   const [store] = order.affiliateId == null
     ? []
@@ -393,6 +403,7 @@ async function createOrderPaymentLink(
       order,
       storeName: store?.storeName,
       amounts,
+      paymentCents,
       url,
     });
     let emailedTo: string | null = null;
@@ -419,7 +430,7 @@ async function createOrderPaymentLink(
         console.warn("[Orders] Payment link email could not be sent:", mailError instanceof Error ? mailError.message : String(mailError));
       }
     }
-    return { url, emailedTo, viaAffiliate };
+    return { url, emailedTo, viaAffiliate, amountCents: paymentCents };
   } catch (error) {
     console.error("[Orders] Could not create a payment link:", error instanceof Error ? error.message : String(error));
     throw new TRPCError({ code: "BAD_GATEWAY", message: "Stripe could not create a payment link." });
@@ -2276,13 +2287,20 @@ export const ordersRouter = router({
    * affiliate order card and the admin order page.
    */
   paymentLink: protectedProcedure
-    .input(z.object({ id: z.number().int().positive() }))
-    .mutation(({ ctx, input }) => createOrderPaymentLink(ctx, input.id)),
+    .input(z.object({
+      id: z.number().int().positive(),
+      /** Omit for the full amount due; lower values collect a partial payment. */
+      amountCents: z.number().int().positive().optional(),
+    }))
+    .mutation(({ ctx, input }) => createOrderPaymentLink(ctx, input.id, input.amountCents)),
 
   /** Admin-only alias kept for the existing admin order page. */
   adminPaymentLink: adminProcedure
-    .input(z.object({ id: z.number().int().positive() }))
-    .mutation(({ ctx, input }) => createOrderPaymentLink(ctx, input.id)),
+    .input(z.object({
+      id: z.number().int().positive(),
+      amountCents: z.number().int().positive().optional(),
+    }))
+    .mutation(({ ctx, input }) => createOrderPaymentLink(ctx, input.id, input.amountCents)),
 
   /**
    * Send an itemised Stripe INVOICE for an unpaid order: numbered, downloadable
