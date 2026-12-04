@@ -84,6 +84,7 @@ import { catalogImportRouter } from "./routers/catalogImport";
 import { installationEstimatesRouter } from "./routers/installationEstimates";
 import { roomLayoutsRouter } from "./routers/roomLayouts";
 import { favoritesRouter } from "./routers/favorites";
+import { countertopPoolRouter } from "./routers/countertopPool";
 import { preferredProductsRouter } from "./routers/preferredProducts";
 import { designPhotoRendersRouter } from "./routers/designPhotoRenders";
 import { generatedDesignImagesRouter } from "./routers/generatedDesignImages";
@@ -256,6 +257,7 @@ export const appRouter = router({
   installationEstimates: installationEstimatesRouter,
   roomLayouts: roomLayoutsRouter,
   favorites: favoritesRouter,
+  countertopPool: countertopPoolRouter,
   preferredProducts: preferredProductsRouter,
   designPhotoRenders: designPhotoRendersRouter,
   generatedDesignImages: generatedDesignImagesRouter,

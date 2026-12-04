@@ -5351,3 +5351,47 @@ export const orderClosures = mysqlTable("order_closures", {
   orderUq: uniqueIndex("order_closures_order_uq").on(t.orderRequestId),
 }));
 export type OrderClosure = typeof orderClosures.$inferSelect;
+
+// ─── Countertop pool ──────────────────────────────────────────────────────────
+// A market-area pool of signed countertop jobs that fill one slab truck. No
+// deposit: a job counts only after the customer who bought cabinets signs off.
+// Other stores see counts, never another store's customer, contact or price.
+export const countertopPools = mysqlTable("countertop_pools", {
+  id: int("id").autoincrement().primaryKey(),
+  slug: varchar("slug", { length: 80 }).notNull().unique(),
+  name: varchar("name", { length: 120 }).notNull(),
+  state: varchar("state", { length: 8 }).notNull(),
+  isActive: boolean("isActive").default(true).notNull(),
+  halfTruckSlabs: int("halfTruckSlabs").default(20).notNull(),
+  fullTruckSlabs: int("fullTruckSlabs").default(40).notNull(),
+  bufferSlabs: int("bufferSlabs").default(42).notNull(),
+  status: mysqlEnum("status", ["filling", "payment", "ordered", "delivered"]).default("filling").notNull(),
+  targetWeek: varchar("targetWeek", { length: 40 }),
+  confirmedDate: varchar("confirmedDate", { length: 20 }),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+});
+export type CountertopPool = typeof countertopPools.$inferSelect;
+export type InsertCountertopPool = typeof countertopPools.$inferInsert;
+
+export const countertopPoolJobs = mysqlTable("countertop_pool_jobs", {
+  id: int("id").autoincrement().primaryKey(),
+  poolId: int("poolId").notNull(),
+  affiliateId: int("affiliateId").notNull(),
+  customerName: varchar("customerName", { length: 160 }).notNull(),
+  address: varchar("address", { length: 255 }),
+  zip: varchar("zip", { length: 12 }),
+  signedOffAt: timestamp("signedOffAt").defaultNow().notNull(),
+  status: mysqlEnum("status", ["signed", "paid", "cancelled"]).default("signed").notNull(),
+  paidAt: timestamp("paidAt"),
+  paymentDeadline: timestamp("paymentDeadline"),
+  cancelledAt: timestamp("cancelledAt"),
+  cancelledByUserId: int("cancelledByUserId"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => ({
+  poolIdx: index("countertop_pool_jobs_pool_idx").on(t.poolId, t.status),
+  affiliateIdx: index("countertop_pool_jobs_affiliate_idx").on(t.affiliateId),
+}));
+export type CountertopPoolJob = typeof countertopPoolJobs.$inferSelect;
+export type InsertCountertopPoolJob = typeof countertopPoolJobs.$inferInsert;
