@@ -315,6 +315,7 @@ async function createOrderPaymentLink(
   ctx: { user: PaymentLinkUser },
   orderId: number,
   requestedCents?: number,
+  requestedEmail?: string,
 ): Promise<{ url: string; emailedTo: string | null; viaAffiliate: boolean; amountCents: number }> {
   const db = await getDb();
   if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database not available." });
@@ -352,6 +353,22 @@ async function createOrderPaymentLink(
   }
   if (order.paidAt) {
     throw new TRPCError({ code: "CONFLICT", message: "This order is already paid." });
+  }
+  // Resolve the customer email: explicit input, then the order's stored
+  // address, then the signed-in account. Orders created without an
+  // originatorEmail ("No order email set" in the admin page) still have a user
+  // row, and the payment link has to reach it.
+  let email = (requestedEmail ?? order.originatorEmail ?? "").trim();
+  if (!email && order.userId) {
+    const [account] = await db
+      .select({ email: users.email })
+      .from(users)
+      .where(eq(users.id, order.userId))
+      .limit(1);
+    email = (account?.email ?? "").trim();
+  }
+  if (email && !order.originatorEmail) {
+    await db.update(orderRequests).set({ originatorEmail: email }).where(eq(orderRequests.id, order.id));
   }
   // totalAmount is the merchandise subtotal. Normal checkout also collects the
   // quoted freight (zero for pickup) and sales tax, so the payment link must
@@ -391,7 +408,7 @@ async function createOrderPaymentLink(
       orderId: order.id,
       orderNumber: order.requestNumber,
       userId: order.userId ?? 0,
-      customerEmail: order.originatorEmail ?? undefined,
+      customerEmail: email || undefined,
       customerName: order.originatorName ?? undefined,
       affiliateId: order.affiliateId ?? null,
       lineItems: stripeLines,
@@ -400,7 +417,7 @@ async function createOrderPaymentLink(
     });
 
     const message = composeOrderPaymentLinkEmail({
-      order,
+      order: { ...order, originatorEmail: email || null },
       storeName: store?.storeName,
       amounts,
       paymentCents,
@@ -2299,8 +2316,10 @@ export const ordersRouter = router({
     .input(z.object({
       id: z.number().int().positive(),
       amountCents: z.number().int().positive().optional(),
+      /** Optional address for a link that would otherwise have nowhere to go. */
+      email: z.string().trim().email().max(320).optional(),
     }))
-    .mutation(({ ctx, input }) => createOrderPaymentLink(ctx, input.id, input.amountCents)),
+    .mutation(({ ctx, input }) => createOrderPaymentLink(ctx, input.id, input.amountCents, input.email)),
 
   /**
    * Send an itemised Stripe INVOICE for an unpaid order: numbered, downloadable
