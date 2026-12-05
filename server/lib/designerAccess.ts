@@ -201,16 +201,32 @@ export async function createDesignerAccessCheckout(input: {
 export function isDesignerAccessSchemaError(error: unknown): boolean {
   const seen = new Set<unknown>();
   let cur: unknown = error;
+  let mentionsDesignerAccess = false;
+  let mentionsSchemaProblem = false;
+
   while (cur && typeof cur === "object" && !seen.has(cur)) {
     seen.add(cur);
     const e = cur as { message?: unknown; cause?: unknown; code?: unknown; errno?: unknown };
     const message = typeof e.message === "string" ? e.message : "";
-    if (/designer_access/i.test(message)) {
-      if (/doesn't exist|does not exist|unknown table|no such table/i.test(message)) return true;
-      if (/unknown column/i.test(message)) return true;
+
+    if (/designer_access/i.test(message)) mentionsDesignerAccess = true;
+    if (
+      /unknown column|doesn't exist|does not exist|unknown table|no such table|ER_NO_SUCH_TABLE|ER_BAD_FIELD_ERROR/i.test(message)
+    ) {
+      mentionsSchemaProblem = true;
     }
-    if ((e.code === "ER_NO_SUCH_TABLE" || e.errno === 1146) && /designer_access/i.test(message)) return true;
-    if ((e.code === "ER_BAD_FIELD_ERROR" || e.errno === 1054) && /designer_access/i.test(message)) return true;
+    if (
+      e.code === "ER_NO_SUCH_TABLE" ||
+      e.code === "ER_BAD_FIELD_ERROR" ||
+      e.errno === 1146 ||
+      e.errno === 1054
+    ) {
+      mentionsSchemaProblem = true;
+    }
+
+    // Drizzle puts the SQL in the outer error and MySQL's "unknown column"
+    // detail on the cause, so both facts can live on different chain entries.
+    if (mentionsDesignerAccess && mentionsSchemaProblem) return true;
     cur = e.cause;
   }
   return false;
@@ -234,14 +250,71 @@ async function safeWrite(label: string, write: () => Promise<unknown>): Promise<
   }
 }
 
+let warnedAboutDesignerPhoneColumns = false;
+let designerPhoneColumnsAvailable: boolean | null = null;
+
+/**
+ * Read only the 0297 columns. This keeps the designer gate working when the
+ * later 0298 phone columns have not been applied yet: usage and verification
+ * still work, and only the readable phone number / fixed allowance start are
+ * unavailable until the migration lands.
+ */
+async function loadDesignerAccessWithoutPhoneColumns(db: Db, userId: number): Promise<DesignerAccess | null> {
+  const [row] = await db
+    .select({
+      id: designerAccess.id,
+      userId: designerAccess.userId,
+      phoneHash: designerAccess.phoneHash,
+      phoneLast4: designerAccess.phoneLast4,
+      phoneVerifiedAt: designerAccess.phoneVerifiedAt,
+      freeDesignsUsed: designerAccess.freeDesignsUsed,
+      designCredits: designerAccess.designCredits,
+      unlimitedUntil: designerAccess.unlimitedUntil,
+      planId: designerAccess.planId,
+      stripeCustomerId: designerAccess.stripeCustomerId,
+      stripeSubscriptionId: designerAccess.stripeSubscriptionId,
+      createdAt: designerAccess.createdAt,
+      updatedAt: designerAccess.updatedAt,
+    })
+    .from(designerAccess)
+    .where(eq(designerAccess.userId, userId))
+    .limit(1);
+
+  return row
+    ? ({ ...row, phoneE164: null, freeAllowanceStartedAt: null } as DesignerAccess)
+    : null;
+}
+
 /** The user's row, or null. Also null before the SQL has been run. */
 export async function loadDesignerAccess(db: Db, userId: number): Promise<DesignerAccess | null> {
+  if (designerPhoneColumnsAvailable === false) {
+    return loadDesignerAccessWithoutPhoneColumns(db, userId);
+  }
+
   try {
     const [row] = await db.select().from(designerAccess).where(eq(designerAccess.userId, userId)).limit(1);
+    designerPhoneColumnsAvailable = true;
     return row ?? null;
   } catch (error) {
-    if (isMissingDesignerAccessTable(error)) return null;
-    throw error;
+    if (!isMissingDesignerAccessTable(error)) throw error;
+
+    // If the whole table is missing, the fallback below will fail too and we
+    // preserve the established "no access yet" behaviour. If only 0298's
+    // columns are missing, the narrower select gives the gate a usable row.
+    try {
+      const fallback = await loadDesignerAccessWithoutPhoneColumns(db, userId);
+      designerPhoneColumnsAvailable = false;
+      if (!warnedAboutDesignerPhoneColumns) {
+        warnedAboutDesignerPhoneColumns = true;
+        console.warn(
+          "[Designer access] Reading without phoneE164/freeAllowanceStartedAt. Run docs/sql/0298_designer_verified_phone.tidb.sql to store the verified number for the CRM.",
+        );
+      }
+      return fallback;
+    } catch (fallbackError) {
+      if (isMissingDesignerAccessTable(fallbackError)) return null;
+      throw fallbackError;
+    }
   }
 }
 

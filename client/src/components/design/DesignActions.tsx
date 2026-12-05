@@ -422,6 +422,21 @@ export function AssistEditingBanner({ storeName }: { storeName: string }) {
   );
 }
 
+/**
+ * Never mirror a raw database error into a customer-facing toast. Query text
+ * can include table names, SQL and internal identifiers; keep it in the console
+ * and give the customer a clear way forward.
+ */
+function friendlyDesignerSaveError(message: string | undefined): string {
+  const text = message?.trim() ?? "";
+  if (
+    /Failed query:|select .* from|insert into|update .* set|designer_access|ER_[A-Z_]+|SQLSTATE/i.test(text)
+  ) {
+    return "We couldn’t save your design just now. Your work is still on screen — please try again.";
+  }
+  return text || "Please try again.";
+}
+
 export function DesignActions({
   room, placed, openings, sinks, potFillers, island, furniture, ponyWalls, selectedSurfaces, threeDPresentation, styleId, lockedDistributorId, styleName, contactName, contactPhone, tier, total, extraLines, buildRows, roomType, trimSettings, contactEmail, affiliateSlug, currentDesignId, currentDesignName, currentPlanFingerprint, isCurrentPlanSaved = false, brandName, openSaveSignal, openLoadSignal, preSavePlanReview, onReviewPlanFinding, onSaveSuccess, onAutomaticSaveSuccess, onDeleteSuccess, onLoad, assistMode = false,
 }: Props) {
@@ -548,7 +563,8 @@ export function DesignActions({
         setVerifyOpen(true);
         return;
       }
-      toast.error(t("dt_act_save_err"), { description: e.message });
+      console.error("[design-save] Save failed:", e);
+      toast.error(t("dt_act_save_err"), { description: friendlyDesignerSaveError(e.message) });
     },
   });
 
