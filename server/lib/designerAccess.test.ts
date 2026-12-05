@@ -6,6 +6,8 @@ import {
   designerAccessView,
   designerAccessMetadata,
   isDesignerAccessMetadata,
+  isDesignerAccessSchemaError,
+  loadDesignerAccess,
   paidThroughFor,
   DesignerAccessError,
 } from "./designerAccess";
@@ -79,6 +81,77 @@ describe("designer access state", () => {
     const view = designerAccessView(row({ phoneVerifiedAt: NOW, phoneLast4: "0199" }), NOW);
     expect(view.phoneLast4).toBe("0199");
     expect(view).not.toHaveProperty("phoneHash");
+  });
+});
+
+describe("designer access schema detection", () => {
+  it("recognises a missing 0298 column when Drizzle splits the SQL and MySQL detail", () => {
+    const mysqlError = Object.assign(
+      new Error("Unknown column 'phoneE164' in 'field list'"),
+      { code: "ER_BAD_FIELD_ERROR", errno: 1054 },
+    );
+    const wrapped = new Error(
+      "Failed query: select `phoneE164`, `freeAllowanceStartedAt` from `designer_access` where `designer_access`.`userId` = ?",
+      { cause: mysqlError },
+    );
+    expect(isDesignerAccessSchemaError(wrapped)).toBe(true);
+  });
+
+  it("recognises a missing designer_access table", () => {
+    expect(
+      isDesignerAccessSchemaError(
+        new Error("Table 'cabinet_dealz.designer_access' doesn't exist"),
+      ),
+    ).toBe(true);
+  });
+
+  it("does not classify an unrelated query failure as a designer schema problem", () => {
+    expect(
+      isDesignerAccessSchemaError(new Error("Failed query: select * from orders where userId = ?")),
+    ).toBe(false);
+  });
+
+  it("falls back to the 0297 row when the 0298 columns are missing", async () => {
+    const mysqlError = Object.assign(
+      new Error("Unknown column 'phoneE164' in 'field list'"),
+      { code: "ER_BAD_FIELD_ERROR", errno: 1054 },
+    );
+    const fullRowError = new Error(
+      "Failed query: select `phoneE164`, `freeAllowanceStartedAt` from `designer_access` where `designer_access`.`userId` = ?",
+      { cause: mysqlError },
+    );
+    const baseRow = {
+      id: 1,
+      userId: 42,
+      phoneHash: null,
+      phoneLast4: null,
+      phoneVerifiedAt: NOW,
+      freeDesignsUsed: 1,
+      designCredits: 0,
+      unlimitedUntil: null,
+      planId: null,
+      stripeCustomerId: null,
+      stripeSubscriptionId: null,
+      createdAt: NOW,
+      updatedAt: NOW,
+    };
+    let call = 0;
+    const builder = {
+      from: () => builder,
+      where: () => builder,
+      limit: async () => {
+        call += 1;
+        if (call === 1) throw fullRowError;
+        return [baseRow];
+      },
+    };
+    const db = { select: () => builder } as unknown as Parameters<typeof loadDesignerAccess>[0];
+
+    const row = await loadDesignerAccess(db, 42);
+    expect(row?.freeDesignsUsed).toBe(1);
+    expect(row?.phoneVerifiedAt).toEqual(NOW);
+    expect(row?.phoneE164).toBeNull();
+    expect(row?.freeAllowanceStartedAt).toBeNull();
   });
 });
 

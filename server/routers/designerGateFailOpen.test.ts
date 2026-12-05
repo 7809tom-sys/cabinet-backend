@@ -24,6 +24,12 @@ describe("designer gate fails open on our own faults", () => {
     expect(consume).toContain("return { unlimited: false, designsRemaining: null, usedFreeDesign: false }");
   });
 
+  it("falls back to the 0297 columns when 0298 has not been applied", () => {
+    expect(lib).toContain("loadDesignerAccessWithoutPhoneColumns");
+    expect(lib).toContain("phoneE164: null");
+    expect(lib).toContain("freeAllowanceStartedAt: null");
+  });
+
   it("lets the save through when verification is not configured", () => {
     expect(design).toContain("!isTwilioVerifyConfigured()");
     expect(design).toContain("allowing this save without counting it");
