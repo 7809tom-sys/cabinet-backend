@@ -79,6 +79,15 @@ describe("Pelican Designer readiness policy", () => {
     expect(pelicanDesignerReadinessReason(unmeasuredSink)).toBe("Measured technical fixture profile required");
   });
 
+  it("selects the supplied PL-8480 four-hole bridge preview once its profile exists", () => {
+    const bridge = { category: "Sinks & Faucets", subCategory: "Faucets", pelicanCode: "PL-8480 MB" };
+    expect(pelicanDesignerRole(bridge)).toBe("faucet");
+    expect(hasVerifiedPelicanFixtureProfile(bridge)).toBe(true);
+    expect(isPelicanDesignerReady(bridge)).toBe(true);
+    expect(isPelicanDesignerSelectable(bridge)).toBe(true);
+    expect(pelicanDesignerReadinessReason(bridge)).toBeNull();
+  });
+
   it("clears the measured-profile and catalog-image blockers from a saved override and uploaded photo", () => {
     const saved = {
       id: 77,
