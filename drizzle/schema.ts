@@ -5395,3 +5395,82 @@ export const countertopPoolJobs = mysqlTable("countertop_pool_jobs", {
 }));
 export type CountertopPoolJob = typeof countertopPoolJobs.$inferSelect;
 export type InsertCountertopPoolJob = typeof countertopPoolJobs.$inferInsert;
+
+// ─── Abandoned-cart reminders ─────────────────────────────────────────────────
+// Tables come from docs/sql/0309_cart_reminders.tidb.sql. Only signed-in
+// shoppers' carts are saved here; a cart in a guest's browser is never seen.
+
+// Single settings row (id = 1). Off and in test mode until the owner changes it.
+export const cartReminderSettings = mysqlTable("cart_reminder_settings", {
+  id: int("id").primaryKey(),
+  enabled: boolean("enabled").default(false).notNull(),
+  // Test mode sends every reminder to the owner's address instead of the shopper.
+  testMode: boolean("testMode").default(true).notNull(),
+  dailyCap: int("dailyCap").default(25).notNull(),
+  updatedByUserId: int("updatedByUserId"),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+});
+export type CartReminderSettingsRow = typeof cartReminderSettings.$inferSelect;
+
+// One row per affiliate store that has made a choice. No row = off.
+export const cartReminderStoreSettings = mysqlTable("cart_reminder_store_settings", {
+  affiliateId: int("affiliateId").primaryKey(),
+  enabled: boolean("enabled").default(false).notNull(),
+  updatedByUserId: int("updatedByUserId"),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+});
+
+// The latest cart of one signed-in shopper in one store ("house" or "affiliate:<id>").
+export const cartReminderCarts = mysqlTable("cart_reminder_carts", {
+  id: int("id").autoincrement().primaryKey(),
+  userId: int("userId").notNull(),
+  scopeKey: varchar("scopeKey", { length: 40 }).notNull(),
+  affiliateId: int("affiliateId"),
+  email: varchar("email", { length: 320 }).notNull(),
+  items: json("items").notNull(),
+  itemsHash: varchar("itemsHash", { length: 64 }).notNull(),
+  itemCount: int("itemCount").default(0).notNull(),
+  lastActivityAt: timestamp("lastActivityAt").defaultNow().notNull(),
+  status: mysqlEnum("status", ["open", "reminded", "skipped", "cleared"]).default("open").notNull(),
+  statusReason: varchar("statusReason", { length: 160 }),
+  remindedAt: timestamp("remindedAt"),
+  unsubscribeToken: varchar("unsubscribeToken", { length: 64 }).notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => ({
+  userScopeUq: uniqueIndex("cart_reminder_carts_user_scope_uq").on(t.userId, t.scopeKey),
+  tokenUq: uniqueIndex("cart_reminder_carts_token_uq").on(t.unsubscribeToken),
+  dueIdx: index("cart_reminder_carts_due_idx").on(t.status, t.lastActivityAt),
+}));
+export type CartReminderCart = typeof cartReminderCarts.$inferSelect;
+
+// Every reminder attempt, test or real. The daily cap counts the sent rows.
+export const cartReminderSends = mysqlTable("cart_reminder_sends", {
+  id: int("id").autoincrement().primaryKey(),
+  cartId: int("cartId").notNull(),
+  userId: int("userId").notNull(),
+  affiliateId: int("affiliateId"),
+  shopperEmail: varchar("shopperEmail", { length: 320 }).notNull(),
+  toEmail: varchar("toEmail", { length: 320 }).notNull(),
+  testMode: boolean("testMode").notNull(),
+  status: mysqlEnum("status", ["sent", "failed"]).notNull(),
+  error: varchar("error", { length: 1000 }),
+  transport: varchar("transport", { length: 32 }),
+  fromAddress: varchar("fromAddress", { length: 320 }),
+  providerMessageId: varchar("providerMessageId", { length: 256 }),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, (t) => ({
+  createdIdx: index("cart_reminder_sends_created_idx").on(t.createdAt, t.status),
+}));
+export type CartReminderSend = typeof cartReminderSends.$inferSelect;
+
+// Addresses that must never get a cart reminder. Checked before every send.
+export const cartReminderSuppressions = mysqlTable("cart_reminder_suppressions", {
+  id: int("id").autoincrement().primaryKey(),
+  email: varchar("email", { length: 320 }).notNull(),
+  reason: mysqlEnum("reason", ["unsubscribe", "bounce", "manual"]).notNull(),
+  source: varchar("source", { length: 128 }),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, (t) => ({
+  emailUq: uniqueIndex("cart_reminder_suppressions_email_uq").on(t.email),
+}));
