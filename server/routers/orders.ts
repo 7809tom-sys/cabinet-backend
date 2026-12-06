@@ -92,6 +92,7 @@ import { canAccessOrderPalletPhoto, readPalletPhotoForOrder, storeOrderPalletPho
 import { verifiedEmailResponseFields } from "../lib/orderVerifiedEmailResponse";
 import { queuePelicanSlabQuoteEmails } from "../lib/pelicanSlabQuoteEmail";
 import { ensureCountertopQuoteForOrder } from "../lib/countertopQuoteIntake";
+import { recordCartReminderOrder } from "../lib/cartReminders/store";
 import { adminMarkOrderPaid, attachOrderFulfillmentOverlay, backfillOrderCrm, markOrderShipped, markOrderSigned, markOrderVerified, notifyOrderDistributors, onOrderPlaced } from "../lib/orderSideEffects";
 import { readStripeChargeFacts } from "../lib/stripeChargeFacts";
 import { choosePromotedPrice, type PricedCandidate } from "@shared/vendorPromotions";
@@ -1696,6 +1697,10 @@ export const ordersRouter = router({
         carrier: shippingCarrier,
         service: shippingService,
       });
+
+      // Cart reminders: a signed-in shopper who submits an order is never
+      // reminded about that store's saved cart. Fire-and-forget; never throws.
+      if (input.submit && ctx.user) void recordCartReminderOrder(db, ctx.user.id, affiliateId);
 
       // Countertop orders land in Countertop Quotes with both plans attached:
       // the ordered surface lines (countertop plan) and the saved 3D layout

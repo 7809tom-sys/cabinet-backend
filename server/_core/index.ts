@@ -30,6 +30,8 @@ import { recoverDueGeminiImageTestJobs } from "../routers/designPhotoRenders";
 import { ensureUsCabinetDepotProductLines } from "../lib/uscdProductLines";
 import { registerOutreachPublicRoutes, registerOutreachWebhooks } from "../outreachHttp";
 import { runScheduledOutreach } from "../lib/outreach/runtime";
+import { registerCartReminderPublicRoutes } from "../cartRemindersHttp";
+import { runScheduledCartReminders } from "../lib/cartReminders/runtime";
 
 function isPortAvailable(port: number): Promise<boolean> {
   return new Promise(resolve => {
@@ -120,6 +122,8 @@ async function startServer() {
   registerBackupReport(app);
   // Outreach unsubscribe (link + one-click) and tracked links. Work even while outreach is off.
   registerOutreachPublicRoutes(app);
+  // Cart reminder unsubscribe (link + one-click). Works even while reminders are off.
+  registerCartReminderPublicRoutes(app);
 // Public invoice lookup (no login): invoice number + email or ZIP on the order.
 registerInvoiceLookup(app);
   registerSharedRoomPreviewRoutes(app);
@@ -239,6 +243,21 @@ registerInvoiceLookup(app);
         await runScheduledOutreach();
       } catch (error) {
         console.error("[Outreach] Scheduled tick failed", error instanceof Error ? error.name : "unknown error");
+      }
+    },
+    { timezone: "America/New_York", noOverlap: true },
+  );
+
+  // Abandoned-cart reminders. Every 15 minutes; returns immediately unless the
+  // admin switch is on. Test mode, the daily cap and every skip rule are
+  // enforced inside the tick, so a missed tick only delays a reminder.
+  cron.schedule(
+    "*/15 * * * *",
+    async () => {
+      try {
+        await runScheduledCartReminders();
+      } catch (error) {
+        console.error("[CartReminders] Scheduled tick failed", error instanceof Error ? error.name : "unknown error");
       }
     },
     { timezone: "America/New_York", noOverlap: true },

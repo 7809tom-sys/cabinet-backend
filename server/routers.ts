@@ -108,6 +108,7 @@ import { vendorSamplesRouter } from "./routers/vendorSamples";
 import { vendorReferralsRouter } from "./routers/vendorReferrals";
 import { crmCleanupRouter } from "./routers/crmCleanup";
 import { crmOutreachRouter } from "./routers/crmOutreach";
+import { cartRemindersRouter } from "./routers/cartReminders";
 import { fabShopsRouter } from "./routers/fabShops";
 import { doorRenderingAuditRouter } from "./routers/doorRenderingAudit";
 import { contractorPortalRouter } from "./routers/contractorPortal";
@@ -281,6 +282,7 @@ export const appRouter = router({
   vendorReferrals: vendorReferralsRouter,
   crmCleanup: crmCleanupRouter,
   crmOutreach: crmOutreachRouter,
+  cartReminders: cartRemindersRouter,
   fabShops: fabShopsRouter,
   doorRenderingAudit: doorRenderingAuditRouter,
   contractorPortal: contractorPortalRouter,
