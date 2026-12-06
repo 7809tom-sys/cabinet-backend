@@ -43,14 +43,20 @@ export type VerifiedPelicanFaucetProfile = {
   id: string;
   pelicanCode: string;
   name: string;
-  installation: "single-hole" | "wall-mounted-8-inch-center";
+  installation: "single-hole" | "wall-mounted-8-inch-center" | "deck-bridge";
   overallHeightIn: number;
   spoutLengthIn: number;
   spoutHeightIn: number;
-  profile: "pull-down" | "standard-arc" | "pull-out" | "articulated-swing" | "wall-mounted-bridge";
+  profile: "pull-down" | "standard-arc" | "pull-out" | "articulated-swing" | "wall-mounted-bridge" | "bridge";
   finish: "brushed-nickel" | "matte-black" | "brushed-gold" | "chrome" | "oil-rubbed-bronze";
   /** Required only by a source-documented 8-inch-center wall-mounted faucet. */
   centerSpreadIn?: number;
+  /**
+   * True only on a profile whose proportions came from a supplied preview mesh,
+   * not a published dimension sheet. It remains selectable, but is not a
+   * fabricated source measurement and must not be reported as one.
+   */
+  meshDerivedDimensions?: true;
   /** Pelican publishes fixture dimensions, not the project's finished-countertop mounting elevation. */
   requiresProjectSpecificMountHeight?: true;
   specificationUrl: string;
@@ -541,6 +547,30 @@ const VERIFIED_PELICAN_FAUCETS: Record<string, VerifiedPelicanFaucetProfile> = {
     id: "pelican-pl-8257-fountain-pull-down-matte-black", pelicanCode: "PL-8257 MB", name: "PL-8257 Fountain Series Pull-Down Kitchen Faucet — Matte Black",
     installation: "single-hole", overallHeightIn: 17.75, spoutLengthIn: 8.25, spoutHeightIn: 9.5, profile: "pull-down", finish: "matte-black",
     specificationUrl: "https://cdn.accentuate.io/8105530785932/1744290070437/PL-8257.pdf?v=1744290070437",
+  },
+  // Supplied preview mesh, authored at 1 unit = 1 ft. Four-hole bridge with two
+  // handle supplies, centre spout and side spray; 17 1/2 in tall, 7 7/8 in
+  // reach, 12 5/8 in outlet height. Flagged so the API does not call it a
+  // published measurement while still letting the designer place and quote it.
+  "PL-8480 BG": {
+    id: "pelican-pl-8480-fountain-bridge-brushed-gold", pelicanCode: "PL-8480 BG", name: "PL-8480 Fountain Series Bridge Kitchen Faucet — Brushed Gold",
+    installation: "deck-bridge", overallHeightIn: 17.5, spoutLengthIn: 7.875, spoutHeightIn: 12.625, profile: "bridge", finish: "brushed-gold", meshDerivedDimensions: true,
+    specificationUrl: "https://buildpelican.com/products/pl-8480",
+  },
+  "PL-8480 BN": {
+    id: "pelican-pl-8480-fountain-bridge-brushed-nickel", pelicanCode: "PL-8480 BN", name: "PL-8480 Fountain Series Bridge Kitchen Faucet — Brushed Nickel",
+    installation: "deck-bridge", overallHeightIn: 17.5, spoutLengthIn: 7.875, spoutHeightIn: 12.625, profile: "bridge", finish: "brushed-nickel", meshDerivedDimensions: true,
+    specificationUrl: "https://buildpelican.com/products/pl-8480",
+  },
+  "PL-8480 CHR": {
+    id: "pelican-pl-8480-fountain-bridge-chrome", pelicanCode: "PL-8480 CHR", name: "PL-8480 Fountain Series Bridge Kitchen Faucet — Chrome",
+    installation: "deck-bridge", overallHeightIn: 17.5, spoutLengthIn: 7.875, spoutHeightIn: 12.625, profile: "bridge", finish: "chrome", meshDerivedDimensions: true,
+    specificationUrl: "https://buildpelican.com/products/pl-8480",
+  },
+  "PL-8480 MB": {
+    id: "pelican-pl-8480-fountain-bridge-matte-black", pelicanCode: "PL-8480 MB", name: "PL-8480 Fountain Series Bridge Kitchen Faucet — Matte Black",
+    installation: "deck-bridge", overallHeightIn: 17.5, spoutLengthIn: 7.875, spoutHeightIn: 12.625, profile: "bridge", finish: "matte-black", meshDerivedDimensions: true,
+    specificationUrl: "https://buildpelican.com/products/pl-8480",
   },
   "PL-8410 BN": {
     id: "pelican-pl-8410-fountain-wall-mounted-brushed-nickel", pelicanCode: "PL-8410 BN", name: "PL-8410 Fountain Series Wall-Mounted Kitchen Faucet — Brushed Nickel",
