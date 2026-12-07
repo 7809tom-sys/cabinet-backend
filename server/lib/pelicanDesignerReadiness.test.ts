@@ -79,6 +79,18 @@ describe("Pelican Designer readiness policy", () => {
     expect(pelicanDesignerReadinessReason(unmeasuredSink)).toBe("Measured technical fixture profile required");
   });
 
+  it("admits the real PL-HA136 R15 16g catalog code to the measured sink profile", () => {
+    const sink = {
+      category: "Sinks & Faucets",
+      subCategory: "Sinks",
+      pelicanCode: "PL-HA136 R15 16g",
+      name: "PL-HA136 R15 16g",
+    };
+    expect(hasVerifiedPelicanFixtureProfile(sink)).toBe(true);
+    expect(isPelicanDesignerReady(sink)).toBe(true);
+    expect(pelicanDesignerReadinessReason(sink)).toBeNull();
+  });
+
   it("selects the supplied PL-8480 four-hole bridge preview once its profile exists", () => {
     const bridge = { category: "Sinks & Faucets", subCategory: "Faucets", pelicanCode: "PL-8480 MB" };
     expect(pelicanDesignerRole(bridge)).toBe("faucet");
