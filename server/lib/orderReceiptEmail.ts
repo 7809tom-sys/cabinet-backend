@@ -56,10 +56,16 @@ function addressBlock(order: ReceiptOrder): string[] {
   return location.length > 0 ? location : ["No shipping address was stored on this order."];
 }
 
-export function composeOrderReceipt(order: ReceiptOrder, notifyEmail: string, shipping?: { carrier?: string | null; method?: string | null }): ReceiptMessage {
+export function composeOrderReceipt(
+  order: ReceiptOrder,
+  notifyEmail: string,
+  shipping?: { carrier?: string | null; method?: string | null },
+  orderLevelDiscountCents = 0,
+): ReceiptMessage {
   const summary = summarizeAdminOrder(order, {
     carrier: shipping?.carrier,
     shippingMethod: shipping?.method,
+    orderLevelDiscountCents,
   });
   const customerEmail = isUsableEmail(order.originatorEmail) ? order.originatorEmail.trim() : null;
   const salesEmail = notifyEmail.trim();
@@ -118,6 +124,7 @@ export function composeOrderReceipt(order: ReceiptOrder, notifyEmail: string, sh
     <p>Subtotal: ${formatUsdFromCents(summary.subtotalCents)}<br>
     ${summary.shippingAmountCents == null ? "Shipping: not stored on this order" : `Shipping: ${formatUsdFromCents(summary.shippingAmountCents)}`}<br>
     Sales tax: ${formatUsdFromCents(summary.taxAmountCents)}<br>
+    ${summary.discountCents != null && summary.discountCents > 0 ? `Discounts: -${formatUsdFromCents(summary.discountCents)}<br>` : ""}
     ${summary.totalCents == null ? "Total: could not be confirmed because shipping was not stored" : `<strong>Total: ${formatUsdFromCents(summary.totalCents)}</strong>`}</p>
     <p><a href="https://cabinetdealz.com/invoice">Track your shipment or report any damage</a></p>
     </body></html>`;
@@ -218,6 +225,7 @@ export async function deliverOrderReceipt(input: {
   release: () => Promise<void>;
   send: (message: SendEmailOptions) => Promise<SendEmailResult>;
   shipping?: { carrier?: string | null; method?: string | null };
+  orderLevelDiscountCents?: number;
 }): Promise<ReceiptDeliveryResult> {
   if (!isUsableEmail(input.notifyEmail)) {
     const error = "ORDER_NOTIFY_EMAIL is not a usable address, so the paid-order receipt was not sent.";
@@ -233,7 +241,7 @@ export async function deliverOrderReceipt(input: {
     console.error(`[Order Receipt] ${error} Order ${input.order.requestNumber ?? input.order.id}.`);
     return { sent: false, skipped: false, customerEmailed: false, salesCopied: false, customerEmailMissing: !isUsableEmail(input.order.originatorEmail), error };
   }
-  const message = composeOrderReceipt(input.order, input.notifyEmail, input.shipping);
+  const message = composeOrderReceipt(input.order, input.notifyEmail, input.shipping, input.orderLevelDiscountCents ?? 0);
   if (message.customerEmailMissing) {
     console.warn(`[Order Receipt] Customer email missing or invalid for order ${input.order.requestNumber ?? input.order.id}. Sending the sales copy only to ${message.to}.`);
   }
@@ -308,6 +316,7 @@ export async function sendPaidOrderReceipt(orderId: number, env: NodeJS.ProcessE
     order: { ...order, lineItems },
     notifyEmail: orderNotifyEmail(env),
     shipping: { carrier: commerce?.shippingCarrier ?? null, method: commerce?.shippingService ?? null },
+    orderLevelDiscountCents: dollarsToCents(commerce?.discountAmount) ?? 0,
     claim: () => claimOrderReceipt(db, orderId),
     release: () => releaseOrderReceipt(db, orderId),
     send: (message) => sendWithConfiguredMail(db, order, message),

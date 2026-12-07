@@ -37,6 +37,9 @@ export interface CreateCheckoutInput {
   customerName?: string;
   userId: number;
   affiliateId?: number | null;
+  /** Order-level coupon discount, in cents. Zero or omitted charges full price. */
+  discountCents?: number;
+  couponCode?: string | null;
   successUrl: string;
   cancelUrl: string;
 }
@@ -77,6 +80,32 @@ export async function createCheckoutSession(
     orderNumber: input.orderNumber,
     metadata,
   });
+  // Stripe has no negative line items. An order-level coupon becomes a
+  // one-time Stripe coupon on the session, so the hosted page and the receipt
+  // both show the same discount the order already recorded.
+  const lineSubtotalCents = input.lineItems.reduce(
+    (sum, item) => sum + item.unitPriceCents * item.quantity,
+    0,
+  );
+  const discountCents = Math.min(
+    Math.max(0, Math.round(input.discountCents ?? 0)),
+    lineSubtotalCents,
+  );
+  const discounts: Stripe.Checkout.SessionCreateParams.Discount[] = [];
+  if (discountCents > 0) {
+    const coupon = await stripe.coupons.create({
+      amount_off: discountCents,
+      currency: "usd",
+      duration: "once",
+      name: input.couponCode ? `Coupon ${input.couponCode}` : `Order ${input.orderNumber} discount`,
+      metadata: {
+        orderId: String(input.orderId),
+        orderNumber: input.orderNumber,
+        ...(input.couponCode ? { couponCode: input.couponCode } : {}),
+      },
+    });
+    discounts.push({ coupon: coupon.id });
+  }
   const session = await stripe.checkout.sessions.create({
     ui_mode: "hosted_page",
     mode: "payment",
@@ -90,6 +119,7 @@ export async function createCheckoutSession(
     integration_identifier: "hosted_web_0001",
     origin_context: "web",
     line_items: stripeLineItems,
+    ...(discounts.length > 0 ? { discounts } : {}),
     success_url: input.successUrl,
     cancel_url: input.cancelUrl,
     metadata,

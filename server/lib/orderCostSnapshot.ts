@@ -137,7 +137,12 @@ export async function persistOrderCostSnapshot(
   db: Database,
   orderId: number,
   lines: OrderLineItem[],
-  shipping: { carrier?: string | null; service?: string | null; discountAmount?: string | null },
+  shipping: {
+    carrier?: string | null;
+    service?: string | null;
+    discountAmount?: string | null;
+    couponCode?: string | null;
+  },
 ): Promise<void> {
   const costRows = lines.flatMap((line, lineIndex) => {
     if (line.unitDistributorCost == null || !Number.isFinite(Number(line.unitDistributorCost))) return [];
@@ -151,12 +156,15 @@ export async function persistOrderCostSnapshot(
   });
   try {
     if (costRows.length > 0) await db.insert(orderRequestLineCosts).values(costRows);
-    if (shipping.carrier || shipping.service || shipping.discountAmount) {
+    if (shipping.carrier || shipping.service || shipping.discountAmount || shipping.couponCode) {
       await db.insert(orderRequestCommerceSnapshots).values({
         orderRequestId: orderId,
         shippingCarrier: shipping.carrier ?? null,
         shippingService: shipping.service ?? null,
         discountAmount: shipping.discountAmount ?? null,
+        // Only send the new column when a coupon actually used it, so orders
+        // placed before the hand-run SQL still write their shipping snapshot.
+        ...(shipping.couponCode ? { couponCode: shipping.couponCode } : {}),
       });
     }
   } catch (error) {
@@ -176,10 +184,34 @@ export async function readOrderCostSnapshots(db: Database, orderIds: number[]): 
 }> {
   if (orderIds.length === 0) return { lines: [], commerce: [] };
   try {
-    const [lines, commerce] = await Promise.all([
+    const [lines, commerceRows] = await Promise.all([
       db.select().from(orderRequestLineCosts).where(inArray(orderRequestLineCosts.orderRequestId, orderIds)),
-      db.select().from(orderRequestCommerceSnapshots).where(inArray(orderRequestCommerceSnapshots.orderRequestId, orderIds)),
+      // Select the long-standing columns explicitly. couponCode is newer and
+      // lives behind the hand-run SQL; reading it separately keeps unrelated
+      // admin, receipt, and payment reads working until that file is applied.
+      db.select({
+        id: orderRequestCommerceSnapshots.id,
+        orderRequestId: orderRequestCommerceSnapshots.orderRequestId,
+        shippingCarrier: orderRequestCommerceSnapshots.shippingCarrier,
+        shippingService: orderRequestCommerceSnapshots.shippingService,
+        discountAmount: orderRequestCommerceSnapshots.discountAmount,
+        createdAt: orderRequestCommerceSnapshots.createdAt,
+      }).from(orderRequestCommerceSnapshots).where(inArray(orderRequestCommerceSnapshots.orderRequestId, orderIds)),
     ]);
+    let commerce: Array<typeof orderRequestCommerceSnapshots.$inferSelect> = commerceRows.map((row) => ({
+      ...row,
+      couponCode: null,
+    }));
+    try {
+      const codeRows = await db.select({
+        orderRequestId: orderRequestCommerceSnapshots.orderRequestId,
+        couponCode: orderRequestCommerceSnapshots.couponCode,
+      }).from(orderRequestCommerceSnapshots).where(inArray(orderRequestCommerceSnapshots.orderRequestId, orderIds));
+      const byOrder = new Map(codeRows.map((row) => [row.orderRequestId, row.couponCode]));
+      commerce = commerce.map((row) => ({ ...row, couponCode: byOrder.get(row.orderRequestId) ?? null }));
+    } catch (error) {
+      if (!isMissingSchemaError(error)) throw error;
+    }
     return { lines, commerce };
   } catch (error) {
     if (isMissingSchemaError(error)) return { lines: [], commerce: [] };

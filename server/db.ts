@@ -12,6 +12,7 @@ import { installMysqlPoolFreeShippingGuard, primeCabinetFreeShippingColumn } fro
 import { linkApprovedContractorAccess } from "./lib/contractorAccessGrant";
 import { isOwnerEmail, shouldPromoteOwnerToAdmin } from "./lib/ownerAdmin";
 import { runSignupAffiliateStamp } from "./lib/signupAffiliateStamp";
+import { ensureAffiliateStoreForSignup } from "./lib/affiliateSignupProvisioning";
 
 /**
  * A retired duplicate keeps its historical database record, supplier price rows,
@@ -322,6 +323,8 @@ export async function createEmailUser(params: {
   loginMethod?: string | null;
   /** Storefront slug from signup. "owner" and a missing store leave the column null. */
   signupStoreScope?: string | null;
+  /** True for the self-serve affiliate create-account form. */
+  signupAffiliate?: boolean;
 }): Promise<{ id: number; openId: string } | null> {
   const db = await getDb();
   if (!db) return null;
@@ -333,7 +336,7 @@ export async function createEmailUser(params: {
   // credential. This enables every properly configured approved supplier to
   // create a password without revealing a line ID or requiring a separate
   // invitation. Owner credentials always remain administrator credentials.
-  let role: "admin" | "user" | "distributor" = isOwner ? "admin" : "user";
+  let role: "admin" | "user" | "distributor" | "partner" = isOwner ? "admin" : "user";
   let distributorId: number | null = null;
   let approvedVendorLineId: number | null = null;
 
@@ -379,6 +382,11 @@ export async function createEmailUser(params: {
       }
     }
   }
+
+  // A self-serve affiliate signup owns a store from the first sign-in. The
+  // affiliate role is only assigned when no stronger role (owner admin or
+  // approved vendor distributor) already applies.
+  if (params.signupAffiliate && role === "user") role = "partner";
 
   let signupAffiliateId: number | null = null;
   const signupSlug = params.signupStoreScope?.trim().toLowerCase() ?? "";
@@ -426,6 +434,28 @@ export async function createEmailUser(params: {
 
   const created = await getUserByEmailLower(params.emailLower);
   if (!created) return null;
+  // First sign-up. A self-serve affiliate gets a real store before the first
+  // dashboard request. A provisioning failure must not make the account
+  // unusable: authenticateSupabaseBearer retries the same idempotent helper on
+  // the next sign-in, and the error is logged with the account id.
+  if (params.signupAffiliate) {
+    try {
+      await ensureAffiliateStoreForSignup(db, {
+        userId: created.id,
+        email: created.email ?? params.email,
+        name: created.name ?? params.name,
+        companyName: created.companyName ?? params.companyName,
+        role: created.role,
+        currentSignupAffiliateId: created.signupAffiliateId,
+        currentCompanyName: created.companyName,
+      });
+    } catch (error) {
+      console.error(
+        `[Auth] affiliate store provisioning failed for user ${created.id}:`,
+        error instanceof Error ? error.message : "unknown error",
+      );
+    }
+  }
   // First sign-up. If an affiliate already had this email approved, link the
   // request and grant contractor when the new role is still user. Later
   // sign-ins run the same linker from authenticateSupabaseBearer, after owner
