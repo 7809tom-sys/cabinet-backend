@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { pelicanFixtureRole } from "./pelicanFixtureRole";
+import { isPelicanVanityFaucetCode, pelicanFixtureRole } from "./pelicanFixtureRole";
 
 describe("pelicanFixtureRole", () => {
   it("corrects a cast-iron sink historically imported in the Faucets subcategory", () => {
@@ -30,6 +30,20 @@ describe("pelicanFixtureRole", () => {
   it("excludes accessories and prefabricated counters even when their descriptions mention sinks or faucets", () => {
     expect(pelicanFixtureRole({ name: "Stainless Sink Clip", description: "Mounting clip for undermount sink", subCategory: "Sinks" })).toBeNull();
     expect(pelicanFixtureRole({ name: "Special Order PF-4225FM", description: "Prefabricated countertop with faucet cut-out for sinks", subCategory: "Faucets" })).toBeNull();
+  });
+
+  it("routes every PL-8330 finish through the vanity-faucet workflow, never the kitchen faucet role", () => {
+    for (const code of ["PL-8330 BG", "PL-8330 BN", "PL-8330 CHR", "PL-8330 MB"]) {
+      expect(isPelicanVanityFaucetCode(code), code).toBe(true);
+      expect(pelicanFixtureRole({
+        pelicanCode: code,
+        name: "StoneCreek Vista Three Hole Bathroom Faucet",
+        description: "Three-hole 4-inch centerset bathroom vanity faucet",
+        subCategory: "Bathroom Faucets",
+      }), code).toBeNull();
+    }
+    expect(isPelicanVanityFaucetCode("PL-8330")).toBe(false);
+    expect(isPelicanVanityFaucetCode("PL-8480 MB")).toBe(false);
   });
 
   it("excludes the source-verified PL-3099 vanity sink even when a legacy imported name calls it farmhouse", () => {

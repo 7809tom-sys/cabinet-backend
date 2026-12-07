@@ -11,7 +11,7 @@ const ACCESSORY = /\b(clip|strainer|\bgrid\b|template|mounting|drain assembly|fl
 const NON_FIXTURE = /\b(countertop|prefab|slab|backsplash|tile|molding|trim)\b/i;
 const SINK = /\b(sink|basin|farmhouse|undermount|drop[ -]?in|workstation|apron[ -]?front|lavatory)\b/i;
 const FAUCET = /\b(faucet|pot filler|kitchen tap|bar tap|shower faucet)\b/i;
-const KITCHEN_DESIGNER_EXCLUDED_CODES = /^(?:PL-3099|PL-3608|PL-8112)(?:\s|$)/i;
+const KITCHEN_DESIGNER_EXCLUDED_CODES = /^(?:PL-3099|PL-3608|PL-8112|PL-8330)(?:\s|$)/i;
 // Pelican's current public catalog identifies these four variants as 8-inch
 // center wall-mounted kitchen faucets. Historical local import text/categories
 // call PL-8461 a shower accessory, so exact source identity must take priority.
@@ -24,7 +24,9 @@ export function isPelicanVanitySinkCode(code: string | null | undefined): boolea
 
 /** Exact source-backed bathroom vanity faucet records, independent of imported product text. */
 export function isPelicanVanityFaucetCode(code: string | null | undefined): boolean {
-  return /^PL-8112\s+(?:BN|CHR)$/i.test(code?.trim() ?? "");
+  const normalized = code?.trim() ?? "";
+  return /^PL-8112\s+(?:BN|CHR)$/i.test(normalized)
+    || /^PL-8330\s+(?:BG|BN|CHR|MB)$/i.test(normalized);
 }
 
 /**
