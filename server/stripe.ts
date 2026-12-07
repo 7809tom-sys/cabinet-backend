@@ -39,6 +39,8 @@ export interface CreateCheckoutInput {
   affiliateId?: number | null;
   successUrl: string;
   cancelUrl: string;
+  /** A Stripe coupon id the admin picked. Omit to leave promotion codes off. */
+  couponId?: string | null;
 }
 
 // ─── Create Checkout Session ──────────────────────────────────────────────────
@@ -85,7 +87,11 @@ export async function createCheckoutSession(
     billing_address_collection: "auto",
     phone_number_collection: { enabled: false },
     automatic_tax: { enabled: false },
-    allow_promotion_codes: false,
+    // A chosen coupon is applied by Stripe. Otherwise promotion codes stay off.
+    // Stripe rejects a session that sends both discounts and allow_promotion_codes.
+    ...(input.couponId?.trim()
+      ? { discounts: [{ coupon: input.couponId.trim() }] }
+      : { allow_promotion_codes: false as const }),
     submit_type: "auto",
     integration_identifier: "hosted_web_0001",
     origin_context: "web",

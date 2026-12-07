@@ -1,0 +1,25 @@
+-- Payment-link send history. File number 0310. 0309 is the highest sibling
+-- at the time of writing; bump at merge if a sibling takes 0310.
+--
+-- Paste ONE LINE at a time in the TiDB Cloud SQL editor: the statement is on
+-- a single line by design, and the table is cabinet_dealz.order_payment_link_sends.
+-- No IF NOT EXISTS, because TiDB Cloud rejects it on CREATE TABLE in some
+-- regions.
+--
+-- Not applied by the application, and never run by CI. Tom runs it by hand.
+-- Until it is run, sending a payment link still emails the customer. The admin
+-- Stripe card simply has no "Payment link sent" line, and the server logs that
+-- the history row could not be saved.
+--
+-- Safe to re-run, but not silent: on a second run CREATE TABLE answers
+-- "Table ... already exists". THAT ERROR IS SAFE: the object already exists.
+-- Skip that line.
+--
+-- Why a new table and not a column on order_requests: order reads use
+-- select(), which expands to every schema column. A new column there breaks
+-- every order query until this file is run. A new table cannot do that.
+-- sentAt is UTC (TIMESTAMP). The admin page shows it in the browser's local time.
+-- One row per send, so a resend keeps the earlier rows.
+
+-- 1. Send history.
+CREATE TABLE cabinet_dealz.order_payment_link_sends (id INT NOT NULL AUTO_INCREMENT, orderRequestId INT NOT NULL, sentAt TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP, sentByUserId INT NULL, sentByName VARCHAR(256) NULL, emailedTo VARCHAR(320) NULL, amountCents INT NOT NULL, paymentUrl TEXT NOT NULL, offerText VARCHAR(500) NULL, stripeCouponId VARCHAR(64) NULL, stripeCouponName VARCHAR(256) NULL, designPdfAttached TINYINT(1) NOT NULL DEFAULT 0, invoiceAttached TINYINT(1) NOT NULL DEFAULT 1, createdAt TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY (id), KEY order_payment_link_sends_order_idx (orderRequestId, sentAt)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

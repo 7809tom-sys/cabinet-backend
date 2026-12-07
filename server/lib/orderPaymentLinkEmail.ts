@@ -12,6 +12,7 @@ import {
   paymentLinkTotalCents,
   type PaymentLinkAmounts,
 } from "./orderPaymentLinkAmounts";
+import { INVOICE_RESTOCKING_FEE_TERMS } from "./orderInvoicePdf";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -30,6 +31,26 @@ export type PaymentLinkEmailMessage = {
   subject: string;
   text: string;
   html: string;
+};
+
+export type PaymentLinkEmailItem = {
+  description: string;
+  qty: number;
+  amountCents: number;
+};
+
+/**
+ * Extra blocks for the admin payment-link email. All of them are optional.
+ * The offer is the admin's own words. A coupon label is Stripe's coupon, not
+ * a discount this file calculates. Neither one changes Amount due.
+ */
+export type PaymentLinkEmailExtras = {
+  items?: PaymentLinkEmailItem[];
+  offerText?: string | null;
+  couponLabel?: string | null;
+  invoiceAttached?: boolean;
+  designAttached?: boolean;
+  designName?: string | null;
 };
 
 function escapeHtml(value: string): string {
@@ -102,6 +123,10 @@ export function paymentLinkAmountLines(amounts: PaymentLinkAmounts): Array<{ lab
  * the order total, the amount this link collects, and the remaining balance,
  * and the message says it is a partial payment.
  *
+ * When extras.invoiceAttached is set, the message also lists the invoice lines,
+ * says the PDF is attached, and includes the restocking-fee terms. A design
+ * PDF is mentioned only when extras.designAttached is set.
+ *
  * Returns null when there is no usable customer address, no payable amount, an
  * amount outside 1 cent..total, or no URL, so the caller never sends a broken
  * payment message.
@@ -113,6 +138,7 @@ export function composeOrderPaymentLinkEmail(input: {
   /** Defaults to the full amount due. A lower amount is a partial payment. */
   paymentCents?: number;
   url: string;
+  extras?: PaymentLinkEmailExtras;
 }): PaymentLinkEmailMessage | null {
   const to = paymentLinkCustomerEmail(input.order);
   if (!to) return null;
@@ -151,10 +177,30 @@ export function composeOrderPaymentLinkEmail(input: {
   const partialNote = partial
     ? "This link collects a partial payment. The remaining balance can be paid later."
     : null;
+  const extras = input.extras;
+  const offer = extras?.offerText?.trim() || "";
+  const coupon = extras?.couponLabel?.trim() || "";
+  const itemLines = (extras?.items ?? [])
+    .filter((item) => item.description.trim() && item.qty > 0)
+    .map((item) => `${item.qty} × ${item.description.trim()} — ${formatUsd(item.amountCents)}`);
+  const invoiceNote = extras?.invoiceAttached
+    ? ["Your invoice is attached as a PDF.", ...(itemLines.length ? ["Items:", ...itemLines] : []), INVOICE_RESTOCKING_FEE_TERMS].join("\n")
+    : null;
+  const designNote = extras?.designAttached
+    ? `Your design${extras.designName?.trim() ? ` (${extras.designName.trim()})` : ""} is attached as a PDF.`
+    : null;
+  const offerNote = offer ? `Offer: ${offer}` : null;
+  const couponNote = coupon
+    ? `A Stripe coupon will be applied when you pay: ${coupon}. The amount due above is the order total before that coupon.`
+    : null;
   const closing = "The link is hosted by Stripe. As soon as payment goes through, we email a receipt and get your order moving. To pay another way, or if you have any questions, just reply to this email.";
 
   const textParts = [greeting, reason, detailLines.join("\n")];
   if (partialNote) textParts.push(partialNote);
+  if (invoiceNote) textParts.push(invoiceNote);
+  if (designNote) textParts.push(designNote);
+  if (offerNote) textParts.push(offerNote);
+  if (couponNote) textParts.push(couponNote);
   textParts.push(`Pay securely by card:\n${url}`, closing, `Thank you,\n${brand}`);
   const text = textParts.join("\n\n");
 
@@ -167,6 +213,10 @@ export function composeOrderPaymentLinkEmail(input: {
     <p>Order: <strong>${escapeHtml(orderNumber)}</strong></p>
     <p>${detailHtml}</p>
     ${partialNote ? `<p>${escapeHtml(partialNote)}</p>` : ""}
+    ${invoiceNote ? `<p>${escapeHtml(invoiceNote).replaceAll("\n", "<br>")}</p>` : ""}
+    ${designNote ? `<p>${escapeHtml(designNote)}</p>` : ""}
+    ${offerNote ? `<p>${escapeHtml(offerNote)}</p>` : ""}
+    ${couponNote ? `<p>${escapeHtml(couponNote)}</p>` : ""}
     <p><a href="${escapeHtml(url)}" style="display:inline-block;background:#1a2b4a;color:#ffffff;padding:12px 20px;border-radius:6px;text-decoration:none;font-weight:600">Pay ${escapeHtml(payment)} securely</a></p>
     <p style="font-size:13px;color:#4b5563">If the button does not work, paste this link into your browser:<br><a href="${escapeHtml(url)}">${escapeHtml(url)}</a></p>
     <p>${escapeHtml(closing)}</p>
