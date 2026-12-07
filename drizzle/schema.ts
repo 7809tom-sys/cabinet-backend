@@ -2129,6 +2129,9 @@ export const orderRequestCommerceSnapshots = mysqlTable("order_request_commerce_
   shippingCarrier: varchar("shippingCarrier", { length: 120 }),
   shippingService: varchar("shippingService", { length: 160 }),
   discountAmount: decimal("discountAmount", { precision: 12, scale: 2 }),
+  // The admin-issued coupon that produced discountAmount. Null for an ordinary
+  // order, a line-level promotion, or a manually entered order discount.
+  couponCode: varchar("couponCode", { length: 64 }),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
 }, (t) => ({
   orderUnique: uniqueIndex("order_request_commerce_snapshots_order_uq").on(t.orderRequestId),
@@ -4100,6 +4103,38 @@ export const affiliatePromoDiscounts = mysqlTable("affiliate_promo_discounts", {
 });
 export type AffiliatePromoDiscount = typeof affiliatePromoDiscounts.$inferSelect;
 export type InsertAffiliatePromoDiscount = typeof affiliatePromoDiscounts.$inferInsert;
+
+// ─── Admin-issued checkout coupons ───────────────────────────────────────────
+// A coupon is an order-level discount on merchandise only. It never rewrites a
+// line price, so a freight quote calculated from the line subtotal still
+// matches. `affiliateId` scopes a code to one storefront; null works everywhere.
+export const coupons = mysqlTable("coupons", {
+  id: int("id").autoincrement().primaryKey(),
+  // Canonical uppercase code. The public lookup normalizes input to this shape.
+  code: varchar("code", { length: 64 }).notNull(),
+  label: varchar("label", { length: 128 }),
+  discountType: mysqlEnum("discountType", ["percent", "fixed_amount"]).notNull(),
+  // Percent coupons store basis points (1000 = 10%). Fixed coupons use cents.
+  discountBps: int("discountBps").default(0).notNull(),
+  discountCents: int("discountCents").default(0).notNull(),
+  minSubtotalCents: int("minSubtotalCents").default(0).notNull(),
+  maxUses: int("maxUses"),
+  timesUsed: int("timesUsed").default(0).notNull(),
+  startsAt: timestamp("startsAt"),
+  endsAt: timestamp("endsAt"),
+  active: boolean("active").default(true).notNull(),
+  affiliateId: int("affiliateId"),
+  createdBy: int("createdBy"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => ({
+  codeIdx: uniqueIndex("coupons_code_uq").on(t.code),
+  affiliateIdx: index("coupons_affiliate_idx").on(t.affiliateId),
+  activeIdx: index("coupons_active_idx").on(t.active),
+}));
+export type Coupon = typeof coupons.$inferSelect;
+export type InsertCoupon = typeof coupons.$inferInsert;
+
 
 // ─── Master SKU Alias Program ─────────────────────────────────────────────────
 // Maps secondary/alias SKU codes to a canonical master code so that different

@@ -68,6 +68,7 @@ export function paymentLinkAmountLines(amounts: PaymentLinkAmounts): Array<{ lab
   const lines: Array<{ label: string; amount: string }> = [
     { label: "Merchandise", amount: formatUsd(amounts.merchandiseCents) },
   ];
+  if (amounts.discountCents > 0) lines.push({ label: "Discount", amount: formatUsd(-amounts.discountCents) });
   if (amounts.freightCents > 0) lines.push({ label: "Freight", amount: formatUsd(amounts.freightCents) });
   if (amounts.taxCents > 0) lines.push({ label: "Tax", amount: formatUsd(amounts.taxCents) });
   return lines;
@@ -116,8 +117,8 @@ export function composeOrderPaymentLinkEmail(input: {
 }): PaymentLinkEmailMessage | null {
   const to = paymentLinkCustomerEmail(input.order);
   if (!to) return null;
-  const { merchandiseCents, freightCents, taxCents } = input.amounts;
-  if (![merchandiseCents, freightCents, taxCents].every((value) => Number.isFinite(value) && value >= 0)) return null;
+  const { merchandiseCents, discountCents, freightCents, taxCents } = input.amounts;
+  if (![merchandiseCents, discountCents, freightCents, taxCents].every((value) => Number.isFinite(value) && value >= 0)) return null;
   const totalCents = paymentLinkTotalCents(input.amounts);
   if (!Number.isFinite(totalCents) || totalCents <= 0) return null;
   const paymentCents = input.paymentCents ?? totalCents;

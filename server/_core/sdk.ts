@@ -9,6 +9,7 @@ import * as db from "../db";
 import { linkApprovedContractorAccess } from "../lib/contractorAccessGrant";
 import { describedDatabaseError } from "../lib/orderSchemaGuard";
 import { affiliateSlugFromHostCandidates } from "../lib/affiliateSubdomain";
+import { ensureAffiliateStoreForSignup } from "../lib/affiliateSignupProvisioning";
 import { ENV } from "./env";
 import { readTestAccountUserId, TEST_ACCOUNT_HEADER, testAccountsEnabled } from "../lib/testAccounts";
 // Utility function
@@ -101,6 +102,7 @@ class SDKServer {
     companyName: string | null;
     inviteToken: string | null;
     storeScope: string | null;
+    signupAffiliate: boolean;
   } | null> {
     if (!isNonEmptyString(token)) return null;
 
@@ -127,6 +129,13 @@ class SDKServer {
         companyName: pick(user_metadata?.companyName),
         inviteToken: pick(user_metadata?.inviteToken),
         storeScope: pick(user_metadata?.storeScope) ?? pick(user_metadata?.affiliateSlug),
+        // Supabase carries the signup intent in user metadata. The affiliate
+        // page sends signupAffiliate: true; accountType/signupPortal are
+        // accepted too so old clients and direct API callers keep working.
+        signupAffiliate:
+          user_metadata?.signupAffiliate === true
+          || user_metadata?.accountType === "affiliate"
+          || user_metadata?.signupPortal === "affiliate",
       };
     } catch (error) {
       console.warn("[Auth] Supabase token verification failed", authFailureDetail(error, token));
@@ -199,12 +208,34 @@ class SDKServer {
     // Owner email stays an administrator even when an older row was saved as a
     // normal user. Vendor sync never changes an admin role.
     const owner = await db.promoteOwnerAdmin(user, claims.email);
-    const signedIn = await db.synchronizeApprovedVendorLogin(owner, claims.email);
+    const database = await db.getDb();
+    // Affiliate self-serve signup: the store is created here (or the account is
+    // linked to an existing one) before the dashboard calls myAffiliate. This is
+    // idempotent and also retries on every sign-in if the first attempt failed.
+    let account = owner;
+    if (database && claims.signupAffiliate) {
+      try {
+        const provisioned = await ensureAffiliateStoreForSignup(database, {
+          userId: account.id,
+          email: account.email ?? claims.email,
+          name: claims.name,
+          companyName: claims.companyName,
+          role: account.role,
+          currentSignupAffiliateId: account.signupAffiliateId,
+          currentCompanyName: account.companyName,
+        });
+        if (provisioned?.rolePromoted) {
+          account = (await db.getUserByAuthId(claims.sub)) ?? { ...account, role: "partner" };
+        }
+      } catch (error) {
+        console.error("[Auth] affiliate store provisioning failed", describedDatabaseError(error));
+      }
+    }
+    const signedIn = await db.synchronizeApprovedVendorLogin(account, claims.email);
     // Runs on every sign-in, including the first one after createEmailUser.
     // Owner and vendor sync have already run, so this cannot replace admin
     // or distributor. It links an approved affiliate contractor request for
     // this email and grants contractor only when the role is still user.
-    const database = await db.getDb();
     if (!database) return signedIn;
     try {
       const signupSlug = storeSlugFromSignIn(req, claims.storeScope);
@@ -243,13 +274,22 @@ class SDKServer {
       loginMethod: claims.provider,
     };
     try {
-      await db.createEmailUser({ ...params, inviteToken: claims.inviteToken, signupStoreScope: claims.storeScope });
+      await db.createEmailUser({
+        ...params,
+        inviteToken: claims.inviteToken,
+        signupStoreScope: claims.storeScope,
+        signupAffiliate: claims.signupAffiliate,
+      });
     } catch (error) {
       if (!claims.inviteToken) throw error;
       // A used or invalid setup link must not lock the person out of their
       // account; they get an ordinary account and can request a new link.
       console.warn("[Auth] Supplier setup link rejected at first sign-in", String(error));
-      await db.createEmailUser({ ...params, signupStoreScope: claims.storeScope });
+      await db.createEmailUser({
+        ...params,
+        signupStoreScope: claims.storeScope,
+        signupAffiliate: claims.signupAffiliate,
+      });
     }
     return db.getUserByAuthId(claims.sub);
   }

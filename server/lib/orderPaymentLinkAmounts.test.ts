@@ -13,8 +13,32 @@ describe("payment link amount", () => {
       taxAmount: "45.16",
       deliveryMethod: "ship",
     });
-    expect(amounts).toEqual({ merchandiseCents: 64424, freightCents: 80122, taxCents: 4516 });
+    expect(amounts).toEqual({ merchandiseCents: 64424, discountCents: 0, freightCents: 80122, taxCents: 4516 });
     expect(paymentLinkTotalCents(amounts)).toBe(149062);
+  });
+
+  it("subtracts an order-level coupon discount before freight and tax", () => {
+    const amounts = orderPaymentLinkAmounts({
+      totalAmount: "644.24",
+      discountCents: 6442,
+      freightQuoteCents: 80122,
+      taxAmount: "45.16",
+      deliveryMethod: "ship",
+    });
+    expect(amounts).toEqual({ merchandiseCents: 64424, discountCents: 6442, freightCents: 80122, taxCents: 4516 });
+    expect(paymentLinkTotalCents(amounts)).toBe(142620);
+  });
+
+  it("never discounts more than the merchandise subtotal", () => {
+    const amounts = orderPaymentLinkAmounts({
+      totalAmount: 100,
+      discountCents: 99999,
+      freightQuoteCents: 0,
+      taxAmount: 0,
+      deliveryMethod: "pickup",
+    });
+    expect(amounts.discountCents).toBe(10000);
+    expect(paymentLinkTotalCents(amounts)).toBe(0);
   });
 
   it("never charges freight on a pickup order", () => {
@@ -29,18 +53,18 @@ describe("payment link amount", () => {
   });
 
   it("treats missing or invalid values as zero", () => {
-    expect(orderPaymentLinkAmounts({})).toEqual({ merchandiseCents: 0, freightCents: 0, taxCents: 0 });
+    expect(orderPaymentLinkAmounts({})).toEqual({ merchandiseCents: 0, discountCents: 0, freightCents: 0, taxCents: 0 });
     expect(orderPaymentLinkAmounts({
       totalAmount: "not a number",
       freightQuoteCents: Number.NaN,
       taxAmount: null,
       deliveryMethod: null,
-    })).toEqual({ merchandiseCents: 0, freightCents: 0, taxCents: 0 });
+    })).toEqual({ merchandiseCents: 0, discountCents: 0, freightCents: 0, taxCents: 0 });
   });
 });
 
 describe("payment link amount override", () => {
-  const amounts = { merchandiseCents: 64424, freightCents: 80122, taxCents: 4516 };
+  const amounts = { merchandiseCents: 64424, discountCents: 0, freightCents: 80122, taxCents: 4516 };
 
   it("defaults to the full amount due", () => {
     expect(resolvePaymentLinkAmount(amounts)).toEqual({
@@ -68,7 +92,7 @@ describe("payment link amount override", () => {
   });
 
   it("refuses an order with no payable total", () => {
-    expect(resolvePaymentLinkAmount({ merchandiseCents: 0, freightCents: 0, taxCents: 0 }))
+    expect(resolvePaymentLinkAmount({ merchandiseCents: 0, discountCents: 0, freightCents: 0, taxCents: 0 }))
       .toEqual({ ok: false, reason: "no_total" });
   });
 });

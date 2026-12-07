@@ -115,6 +115,18 @@ describe("paid order receipt", () => {
     expect(orderNotifyEmail({})).toBe("sales@cabinetdealz.com");
   });
 
+  it("prints a coupon discount and totals the discounted order", () => {
+    const message = composeOrderReceipt(
+      paidOrder,
+      "sales@cabinetdealz.com",
+      { carrier: "UPS", method: "Ground" },
+      1000,
+    );
+    expect(message.text).toContain("Discounts: -$10.00");
+    expect(message.html).toContain("Discounts: -$10.00");
+    expect(message.text).toContain("Total: $510.00");
+  });
+
   it("includes the invoice lines in the composed body", () => {
     const message = composeOrderReceipt(paidOrder, "sales@cabinetdealz.com", { carrier: "UPS", method: "Ground" });
     expect(message.html).toContain("3 drawer base");

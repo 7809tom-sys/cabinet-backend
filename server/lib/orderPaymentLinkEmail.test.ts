@@ -15,7 +15,7 @@ describe("affiliate payment link email", () => {
     const message = composeOrderPaymentLinkEmail({
       order,
       storeName: "First Class Flooring",
-      amounts: { merchandiseCents: 64424, freightCents: 80122, taxCents: 4516 },
+      amounts: { merchandiseCents: 64424, discountCents: 0, freightCents: 80122, taxCents: 4516 },
       url,
     });
     expect(message).not.toBeNull();
@@ -37,7 +37,7 @@ describe("affiliate payment link email", () => {
     const message = composeOrderPaymentLinkEmail({
       order,
       storeName: "First Class Flooring",
-      amounts: { merchandiseCents: 64424, freightCents: 80122, taxCents: 4516 },
+      amounts: { merchandiseCents: 64424, discountCents: 0, freightCents: 80122, taxCents: 4516 },
       paymentCents: 50000,
       url,
     });
@@ -54,7 +54,7 @@ describe("affiliate payment link email", () => {
     const base = {
       order,
       storeName: "Store",
-      amounts: { merchandiseCents: 10000, freightCents: 0, taxCents: 0 },
+      amounts: { merchandiseCents: 10000, discountCents: 0, freightCents: 0, taxCents: 0 },
       url,
     };
     expect(composeOrderPaymentLinkEmail({ ...base, paymentCents: 0 })).toBeNull();
@@ -65,7 +65,7 @@ describe("affiliate payment link email", () => {
     const message = composeOrderPaymentLinkEmail({
       order: { id: 9, requestNumber: "CD-9", originatorName: null, originatorEmail: "buyer@example.com" },
       storeName: null,
-      amounts: { merchandiseCents: 149062, freightCents: 0, taxCents: 0 },
+      amounts: { merchandiseCents: 149062, discountCents: 0, freightCents: 0, taxCents: 0 },
       url,
     });
     expect(message?.subject).toContain(HOUSE_PAYMENT_BRAND);
@@ -76,11 +76,25 @@ describe("affiliate payment link email", () => {
     expect(message?.text).toContain(`Thank you,\n${HOUSE_PAYMENT_BRAND}`);
   });
 
+  it("shows a coupon discount and charges the discounted amount", () => {
+    const message = composeOrderPaymentLinkEmail({
+      order,
+      storeName: "First Class Flooring",
+      amounts: { merchandiseCents: 64424, discountCents: 6442, freightCents: 0, taxCents: 0 },
+      url,
+    });
+    expect(message).not.toBeNull();
+    expect(message?.text).toContain("Merchandise: $644.24");
+    expect(message?.text).toContain("Discount: -$64.42");
+    expect(message?.text).toContain("Amount due: $579.82");
+    expect(message?.html).toContain("Pay $579.82 securely");
+  });
+
   it("escapes customer and store text in the HTML", () => {
     const message = composeOrderPaymentLinkEmail({
       order: { ...order, originatorName: "<b>Rich</b>", originatorEmail: "rich@example.com" },
       storeName: 'Bob & Sons <b>',
-      amounts: { merchandiseCents: 64424, freightCents: 0, taxCents: 0 },
+      amounts: { merchandiseCents: 64424, discountCents: 0, freightCents: 0, taxCents: 0 },
       url: `${url}?a=1&b=2`,
     });
     expect(message?.html).toContain("Hi &lt;b&gt;Rich&lt;/b&gt;,");
@@ -93,18 +107,18 @@ describe("affiliate payment link email", () => {
     const base = {
       order,
       storeName: "Store",
-      amounts: { merchandiseCents: 100, freightCents: 0, taxCents: 0 },
+      amounts: { merchandiseCents: 100, discountCents: 0, freightCents: 0, taxCents: 0 },
       url,
     };
     expect(composeOrderPaymentLinkEmail({ ...base, order: { ...order, originatorEmail: null } })).toBeNull();
     expect(composeOrderPaymentLinkEmail({ ...base, order: { ...order, originatorEmail: "not-an-email" } })).toBeNull();
     expect(composeOrderPaymentLinkEmail({
       ...base,
-      amounts: { merchandiseCents: 0, freightCents: 0, taxCents: 0 },
+      amounts: { merchandiseCents: 0, discountCents: 0, freightCents: 0, taxCents: 0 },
     })).toBeNull();
     expect(composeOrderPaymentLinkEmail({
       ...base,
-      amounts: { merchandiseCents: Number.NaN, freightCents: 0, taxCents: 0 },
+      amounts: { merchandiseCents: Number.NaN, discountCents: 0, freightCents: 0, taxCents: 0 },
     })).toBeNull();
     expect(composeOrderPaymentLinkEmail({ ...base, url: "  " })).toBeNull();
   });

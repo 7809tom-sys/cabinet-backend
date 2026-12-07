@@ -10,12 +10,16 @@ const mocks = vi.hoisted(() => ({
   synchronizeApprovedVendorLogin: vi.fn(async (user: { id: number }) => user),
   assignSignupAffiliateOnce: vi.fn(),
   createEmailUser: vi.fn(),
+  ensureAffiliateStoreForSignup: vi.fn(),
   linkApprovedContractorAccess: vi.fn(
     async (_db: unknown, user: { id: number }) => user
   ),
 }));
 
 vi.mock("../db", () => mocks);
+vi.mock("../lib/affiliateSignupProvisioning", () => ({
+  ensureAffiliateStoreForSignup: mocks.ensureAffiliateStoreForSignup,
+}));
 vi.mock("../lib/contractorAccessGrant", () => ({
   linkApprovedContractorAccess: mocks.linkApprovedContractorAccess,
 }));
@@ -48,10 +52,10 @@ function storeLookup(mode: "ok" | "throw") {
   };
 }
 
-async function token() {
+async function token(metadata: Record<string, unknown> = { storeScope: "ada-store" }) {
   return new SignJWT({
     email: "ada@example.com",
-    user_metadata: { storeScope: "ada-store" },
+    user_metadata: metadata,
   })
     .setProtectedHeader({ alg: "HS256" })
     .setSubject("auth-ada")
@@ -122,5 +126,31 @@ describe("authenticateRequest signup stamp", () => {
       "Unknown column 'slug' in 'field list'"
     );
     spy.mockRestore();
+  });
+
+  it("provisions an affiliate store from signup metadata before choosing the role home", async () => {
+    mocks.getUserByAuthId
+      .mockResolvedValueOnce(user)
+      .mockResolvedValue({ ...user, role: "partner" });
+    mocks.linkUserAuthId.mockResolvedValue(undefined);
+    mocks.getDb.mockResolvedValue(storeLookup("ok"));
+    mocks.assignSignupAffiliateOnce.mockResolvedValue(undefined);
+    mocks.ensureAffiliateStoreForSignup.mockResolvedValue({
+      affiliateId: 44,
+      slug: "ada-cabinets",
+      referralCode: "ADACABINETS",
+      created: true,
+      rolePromoted: true,
+    });
+    const sdk = await loadSdk();
+    const bearer = await token({ signupAffiliate: true });
+    const signedIn = await sdk.authenticateRequest({
+      headers: { authorization: `Bearer ${bearer}` },
+    } as never);
+    expect(mocks.ensureAffiliateStoreForSignup).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ userId: 15, email: "ada@example.com", role: "user" }),
+    );
+    expect(signedIn).toMatchObject({ id: 15, role: "partner" });
   });
 });

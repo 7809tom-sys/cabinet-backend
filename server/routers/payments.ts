@@ -9,6 +9,7 @@ import { ENV } from "../_core/env";
 import { resolveStripeCredentials } from "../stripeConfig";
 import { createHardwareCommissionSnapshot } from "../lib/hardwareCommissionSnapshot";
 import { canActAsOrderOwner, orderActorError, readOrderAccessToken } from "../lib/orderActorGuard";
+import { readOrderCostSnapshots } from "../lib/orderCostSnapshot";
 
 // Load the single payment_settings row (seeding an empty default row once).
 async function loadSettingsRow() {
@@ -224,10 +225,20 @@ export const paymentsRouter = router({
         throw orderActorError("FORBIDDEN", "You cannot pay this order.");
       }
 
-      const merchandiseCents = Math.round(Number(order.totalAmount ?? 0) * 100);
-      if (merchandiseCents <= 0) {
+      const grossMerchandiseCents = Math.round(Number(order.totalAmount ?? 0) * 100);
+      if (grossMerchandiseCents <= 0) {
         throw new TRPCError({ code: "BAD_REQUEST", message: "This order has no priced line items to charge." });
       }
+      // An admin-issued coupon is stored on the order's commerce snapshot.
+      // Charge the merchandise net of it; otherwise the card sees a higher
+      // total than the checkout page and the payment-link email quoted.
+      const paymentSnapshots = await readOrderCostSnapshots(db, [order.id]);
+      const paymentCommerce = paymentSnapshots.commerce.find((row) => row.orderRequestId === order.id);
+      const discountCents = Math.min(
+        grossMerchandiseCents,
+        Math.max(0, Math.round(Number(paymentCommerce?.discountAmount ?? 0) * 100)),
+      );
+      const merchandiseCents = grossMerchandiseCents - discountCents;
       const verifiedFreightCents = order.deliveryMethod === "pickup" ? 0 : order.freightQuoteCents;
       if (order.deliveryMethod === "ship" && !order.freightQuoteVerified) {
         throw new TRPCError({
@@ -313,6 +324,7 @@ export const paymentsRouter = router({
         amountCents,
         breakdown: {
           merchandiseCents,
+          discountCents,
           damageFeeCents: 0,
           techFeeCents: 0,
           freightCents: verifiedFreightCents,

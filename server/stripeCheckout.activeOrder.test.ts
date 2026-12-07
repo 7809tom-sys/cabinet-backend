@@ -21,7 +21,8 @@ describe("active order Stripe Checkout", () => {
     expect(stripeProcedure).toContain('order.status !== "submitted"');
     expect(stripeProcedure).toContain('order.deliveryMethod === "ship" && !order.freightQuoteVerified');
     expect(stripeProcedure).toContain('description: "Sales tax"');
-    expect(stripeProcedure).toContain("amountCents: merchandiseCents + verifiedFreightCents + salesTaxCents");
+    expect(stripeProcedure).toContain("amountCents: merchandiseCents - couponDiscountCents + verifiedFreightCents + salesTaxCents");
+    expect(stripeProcedure).toContain("discountCents: couponDiscountCents");
     expect(stripeProcedure).not.toContain('description: "Damage coverage"');
     expect(stripeProcedure).not.toContain('description: "Technology fee"');
     expect(stripeProcedure).not.toContain('description: "Card processing fee"');
@@ -50,7 +51,8 @@ describe("active order Stripe Checkout", () => {
 
   it("confirms an order only after a paid Stripe checkout webhook", () => {
     const webhook = source("server/stripeWebhook.ts");
-    expect(webhook).toContain('if (session.payment_status === "paid")');
+    expect(webhook).toContain('session.payment_status === "paid"');
+    expect(webhook).toContain('event.type === "checkout.session.async_payment_succeeded"');
     expect(webhook).toContain("await fulfillOrder(session.id, paymentIntentId)");
     expect(webhook).toContain("await recordStripeWebhookEvent(event,");
     expect(webhook).toContain('event.id.startsWith("evt_test_")');

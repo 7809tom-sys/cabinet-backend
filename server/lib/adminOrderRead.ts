@@ -38,6 +38,7 @@ type ListFacts = {
   carrier: string | null;
   shippingMethod: string | null;
   orderLevelDiscountCents: number;
+  couponCode: string | null;
   stripeAmountChargedCents: number | null;
   chargeId: string | null;
   paymentIntentId: string | null;
@@ -102,6 +103,7 @@ async function listFacts(db: Database, orders: OrderMoneyInput[]): Promise<{
       carrier,
       shippingMethod: text(commerce?.shippingService),
       orderLevelDiscountCents: Math.max(0, dollarsToCents(commerce?.discountAmount) ?? 0),
+      couponCode: text(commerce?.couponCode),
       stripeAmountChargedCents: charge?.amountCents ?? null,
       chargeId: charge?.chargeId ?? null,
       paymentIntentId: charge?.paymentIntentId ?? order.stripePaymentIntentId ?? null,
@@ -185,6 +187,7 @@ export async function enrichAdminOrderRows<T extends OrderMoneyInput>(db: Databa
     return {
       ...row,
       ...summary,
+      couponCode: extra?.couponCode ?? null,
       ...frontendAdminOrderFields(summary, {
         receiptSentAt: receipts.get(row.id) ?? null,
         stripeFeeCents: payout?.feeCents ?? null,
@@ -296,6 +299,7 @@ export async function loadAdminOrderDetail(
   return {
     ...moneyOrder,
     ...detail,
+    couponCode: extra?.couponCode ?? null,
     ...frontendAdminOrderFields(detail, {
       receiptSentAt: receipts.get(order.id) ?? null,
       stripeFeeCents: detail.stripe.feeCents,
