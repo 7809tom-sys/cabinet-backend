@@ -72,8 +72,6 @@ async function availableStorefrontDistributors(db: NonNullable<Awaited<ReturnTyp
       id: distributors.id,
       name: distributors.name,
       initials: distributors.initials,
-      brandName: distributors.brandName,
-      brandInitials: distributors.brandInitials,
       displayMode: distributors.displayMode,
       seriesName: distributors.seriesName,
       styleId: doorStyles.id,
@@ -92,8 +90,6 @@ async function availableStorefrontDistributors(db: NonNullable<Awaited<ReturnTyp
     id: number;
     name: string;
     initials: string;
-    brandName: string | null;
-    brandInitials: string | null;
     displayMode: "neutral" | "branded" | "series";
     seriesName: string | null;
     styleIds: Set<number>;
@@ -103,8 +99,6 @@ async function availableStorefrontDistributors(db: NonNullable<Awaited<ReturnTyp
       id: row.id,
       name: row.name,
       initials: row.initials,
-      brandName: row.brandName,
-      brandInitials: row.brandInitials,
       displayMode: row.displayMode,
       seriesName: row.seriesName,
       styleIds: new Set<number>(),
@@ -114,17 +108,14 @@ async function availableStorefrontDistributors(db: NonNullable<Awaited<ReturnTyp
   }
   return Array.from(lines.values()).map(({ styleIds, ...line }) => {
     const styleCount = styleIds.size;
+    // Affiliates curate lines by the neutral or series name. The supplier brand stays off this payload.
     const publicName = line.displayMode === "series" && line.seriesName?.trim()
       ? line.seriesName.trim()
-      : line.displayMode === "branded" && line.brandName?.trim()
-        ? line.brandName.trim()
-        : line.name;
+      : line.name;
     return {
       ...line,
       publicName,
-      lineMark: line.displayMode === "branded" && line.brandInitials?.trim()
-        ? line.brandInitials.trim()
-        : line.initials,
+      lineMark: line.initials,
       styleCount,
       description: `${styleCount} active cabinet ${styleCount === 1 ? "style" : "styles"} available for this line.`,
     };
@@ -1227,7 +1218,7 @@ export const affiliatesRouter = router({
     const db = await getDb();
     if (!db) return [];
     const featured = await db
-      .select({ id: distributors.id, name: distributors.name, initials: distributors.initials, displayMode: distributors.displayMode, seriesName: distributors.seriesName, brandName: distributors.brandName })
+      .select({ id: distributors.id, name: distributors.name, initials: distributors.initials, displayMode: distributors.displayMode, seriesName: distributors.seriesName })
       .from(affiliateDistributorSelections)
       .innerJoin(distributors, eq(distributors.id, affiliateDistributorSelections.distributorId))
       .where(and(eq(affiliateDistributorSelections.affiliateId, mine.id), eq(affiliateDistributorSelections.featured, true)))
@@ -1248,11 +1239,10 @@ export const affiliatesRouter = router({
     const leads = new Map(leadRows.map((row) => [row.distributorId, Number(row.count) || 0]));
     return featured.map((line) => ({
       distributorId: line.id,
+      // Never the supplier brandName. A series label is optional; otherwise the neutral line name.
       name: line.displayMode === "series" && line.seriesName?.trim()
         ? line.seriesName.trim()
-        : line.displayMode === "branded" && line.brandName?.trim()
-          ? line.brandName.trim()
-          : line.name,
+        : line.name,
       lineMark: line.initials,
       views: views.get(line.id) ?? 0,
       leads: leads.get(line.id) ?? 0,

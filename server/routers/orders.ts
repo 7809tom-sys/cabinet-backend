@@ -455,6 +455,14 @@ async function createOrderPaymentLink(
     couponLabel = couponChoiceLabel(coupon);
   }
 
+  const [store] = order.affiliateId == null
+    ? []
+    : await db
+      .select({ storeName: affiliates.storeName, slug: affiliates.slug })
+      .from(affiliates)
+      .where(eq(affiliates.id, order.affiliateId))
+      .limit(1);
+  const brand = store?.storeName?.trim() || "CabinetDealz";
   const items = paymentLinkInvoiceItems(order.lineItems as OrderLineItem[] | null);
   let designPdf: Buffer | null = null;
   let designName: string | null = null;
@@ -474,6 +482,7 @@ async function createOrderPaymentLink(
       .limit(1);
     const designInput = savedDesignPdfInput(design, order.styleName);
     if (designInput) {
+      designInput.brand = brand;
       designInput.preview = await loadPublicDesignImage(design?.thumbnailUrl);
       designPdf = await createOrderDesignPdf(designInput);
       designName = designInput.designName;
@@ -485,6 +494,7 @@ async function createOrderPaymentLink(
     issuedOn: new Date().toISOString().slice(0, 10),
     customerName: order.originatorName?.trim() || "Customer",
     customerEmail: email || null,
+    brand,
     lines: items,
     merchandiseCents: amounts.merchandiseCents,
     freightCents: amounts.freightCents,
@@ -505,13 +515,6 @@ async function createOrderPaymentLink(
       : []),
   ];
 
-  const [store] = order.affiliateId == null
-    ? []
-    : await db
-      .select({ storeName: affiliates.storeName, slug: affiliates.slug })
-      .from(affiliates)
-      .where(eq(affiliates.id, order.affiliateId))
-      .limit(1);
   const origin = "https://www.cabinetdealz.com";
   const accountPath = store?.slug ? `/store/${store.slug}/account` : "/account";
 
@@ -2482,8 +2485,15 @@ export const ordersRouter = router({
       id: z.number().int().positive(),
       /** Omit for the full amount due; lower values collect a partial payment. */
       amountCents: z.number().int().positive().optional(),
+      /** Free-text offer. Blank is allowed. It is never turned into a price. */
+      offerText: z.string().trim().max(500).optional(),
+      /** Stripe coupon id chosen from paymentLinkCoupons. Omit for no coupon. */
+      couponId: z.string().trim().max(64).optional(),
     }))
-    .mutation(({ ctx, input }) => createOrderPaymentLink(ctx, input.id, input.amountCents)),
+    .mutation(({ ctx, input }) => createOrderPaymentLink(ctx, input.id, input.amountCents, undefined, {
+      offerText: input.offerText,
+      couponId: input.couponId,
+    })),
 
   /** Admin-only alias kept for the existing admin order page. */
   adminPaymentLink: adminProcedure
@@ -2511,9 +2521,22 @@ export const ordersRouter = router({
       return listPaymentLinkSends(db, input.id);
     }),
 
-  /** Live Stripe coupons. An empty list means the offer stays free text. */
-  paymentLinkCoupons: adminProcedure
-    .query(async () => listPaymentLinkCoupons(stripeCoupons)),
+  /**
+   * Live Stripe coupons for a payment link. Store owners and admins may list
+   * them. An empty list means the offer stays free text.
+   */
+  paymentLinkCoupons: protectedProcedure
+    .query(async ({ ctx }) => {
+      if (ctx.user.role !== "admin") {
+        const db = await getDb();
+        if (!db) return [];
+        const access = await resolveAffiliateAccess(db, ctx.user);
+        if (!access?.isOwner) {
+          throw new TRPCError({ code: "FORBIDDEN", message: "Only a store owner or a CabinetDealz admin can choose a Stripe coupon." });
+        }
+      }
+      return listPaymentLinkCoupons(stripeCoupons);
+    }),
 
   /**
    * Send an itemised Stripe INVOICE for an unpaid order: numbered, downloadable

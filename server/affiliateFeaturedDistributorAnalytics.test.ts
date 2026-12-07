@@ -15,6 +15,7 @@ describe("featured distributor analytics", () => {
     expect(affiliateRouter).toContain("myFeaturedStyleAnalytics");
     expect(affiliateRouter).toContain("designLeads.featuredStyleId");
     expect(affiliateRouter).toContain("reorderFeaturedStyles");
+    expect(affiliateRouter).not.toContain("line.brandName");
   });
 
   it("records only anonymous per-session views for actually featured storefront lines", () => {
