@@ -28,7 +28,7 @@ import { toAdminAffiliate, toPublicStorefront, toViewerAffiliate } from "../lib/
 import { encryptW9TaxId, maskW9TaxId, w9TaxIdLast4 } from "../lib/w9TaxIdCrypto";
 import { resolveConsultationViewer } from "../lib/consultationAffiliate";
 import { listAffiliateVendorProducts, setAffiliateProductVisibility, setAffiliateVendorVisibility } from "../lib/affiliateVendorCatalog";
-import { guardAffiliateFeature } from "../lib/affiliateFeaturePublish";
+import { affiliateFeatureAvailability, guardAffiliateFeature } from "../lib/affiliateFeaturePublish";
 import { catalogFeatureKey } from "@shared/affiliateFeaturePublish";
 import { cleanSectionLabels, parseCatalogVendorKey, storefrontEditDecision, validateWhiteLabelPatch } from "@shared/affiliateStorefrontControls";
 import { computeEarning, dollarsToCents, groupByWeek, isoWeekKey, isoWeekStart } from "@shared/earnings";
@@ -1065,9 +1065,14 @@ export const affiliatesRouter = router({
     if (!access) return null;
     const [row] = await db.select().from(affiliates).where(eq(affiliates.id, access.affiliateId)).limit(1);
     if (!row) return null;
+    const availability = await affiliateFeatureAvailability(db, row.id, ctx.user.role);
     // Membership never rewrites affiliates.userId. Team members and admins are
     // not linked onto the owner account by opening this profile.
-    return toViewerAffiliate(row, access);
+    return {
+      ...toViewerAffiliate(row, access),
+      features: availability.features,
+      platformCatalogs: availability.platformCatalogs,
+    };
   }),
 
   myAccess: partnerProcedure.query(async ({ ctx }) => {
@@ -1402,12 +1407,15 @@ export const affiliatesRouter = router({
       if (mine.categoryMarkupJson) categoryMarkup = JSON.parse(mine.categoryMarkupJson);
     } catch { categoryMarkup = {}; }
     const curation = await storefrontCurationForAffiliate(db, mine.id);
+    const availability = await affiliateFeatureAvailability(db, mine.id, ctx.user.role);
     return {
       affiliateId: mine.id,
       defaultMarkupBps: mine.defaultMarkupBps,
       hardwareMarkupBps: mine.hardwareMarkupBps,
       categoryMarkup,
       ...curation,
+      features: availability.features,
+      platformCatalogs: availability.platformCatalogs,
       styles: styles
         .map((s) => ({
           ...s,
@@ -1587,6 +1595,8 @@ export const affiliatesRouter = router({
         hardwareMarkupBps: a.hardwareMarkupBps,
         categoryMarkup,
         ...curation,
+        // Admin View As keeps every catalog visible so the admin can inspect it.
+        platformCatalogs: { hardware: true, pelican: true, closet: true },
         styles: styles.map((s) => ({ ...s, override: byStyle.get(s.id) ?? null })).sort((a, b) => (a.ourName || "").localeCompare(b.ourName || "")),
       };
     }),

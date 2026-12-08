@@ -221,6 +221,95 @@ export async function publishedCabinetDistributorIds(db: Database, affiliateId: 
   return subjects.carriedDistributorIds.filter((id) => publishFlagOn(rows, { kind: "distributor", id }, ["cabinet_catalog"]));
 }
 
+/** The only closet vendor in the affiliate closet catalog. */
+export const CLOSET_VENDOR_SOURCE_KEY = "saunders-closets";
+
+export type AffiliatePlatformCatalogs = {
+  hardware: boolean;
+  pelican: boolean;
+  closet: boolean;
+};
+
+export type AffiliateFeatureAvailability = {
+  features: Record<AffiliateFeatureKey, boolean>;
+  platformCatalogs: AffiliatePlatformCatalogs;
+};
+
+async function closetVendorRow(db: Database): Promise<{ id: number; isApproved: boolean | null } | null> {
+  const [row] = await db
+    .select({ id: vendorLines.id, isApproved: vendorLines.isApproved })
+    .from(vendorLines)
+    .where(eq(vendorLines.sourceKey, CLOSET_VENDOR_SOURCE_KEY))
+    .limit(1);
+  return row ?? null;
+}
+
+/**
+ * What this affiliate can actually see. The admin publish list is admin-only, so
+ * an affiliate page cannot read it directly. This is the server's answer for the
+ * affiliate itself.
+ *
+ * Closet is the exception: its catalog is the MasterTrac reference catalog, not
+ * a distributor line, so it follows the Saunders vendor row and approval state.
+ */
+export async function affiliateFeatureAvailability(
+  db: Database,
+  affiliateId: number,
+  role?: string | null,
+): Promise<AffiliateFeatureAvailability> {
+  if (role === "admin") {
+    const all = Object.fromEntries(AFFILIATE_FEATURE_KEYS.map((key) => [key, true])) as Record<AffiliateFeatureKey, boolean>;
+    return { features: all, platformCatalogs: { hardware: true, pelican: true, closet: true } };
+  }
+
+  const [subjects, rows, closetVendor] = await Promise.all([
+    loadAffiliatePublishSubjects(db, affiliateId),
+    loadPublishFlags(db, AFFILIATE_FEATURE_KEYS),
+    closetVendorRow(db),
+  ]);
+
+  const closetFeature = (feature: "closet_studio" | "closet_catalog") =>
+    Boolean(closetVendor && closetVendor.isApproved !== false && publishFlagOn(
+      rows,
+      { kind: "vendor", id: closetVendor.id },
+      [feature],
+    ));
+
+  const features = {} as Record<AffiliateFeatureKey, boolean>;
+  for (const key of AFFILIATE_FEATURE_KEYS) {
+    if (key === "closet_studio") {
+      features[key] = closetFeature("closet_studio");
+      continue;
+    }
+    if (key === "closet_catalog") {
+      features[key] = closetFeature("closet_catalog");
+      continue;
+    }
+    if (key === "quote") {
+      features[key] = true;
+      continue;
+    }
+    features[key] = decideAffiliateFeatureRead({
+      role,
+      affiliateId,
+      featureKeys: [key],
+      carriedDistributorIds: subjects.carriedDistributorIds,
+      vendorIdsWithoutLine: subjects.vendorIdsWithoutLine,
+      includeVendorsWithoutLine: key !== "cabinet_catalog",
+      rows,
+    }).allowed;
+  }
+
+  return {
+    features,
+    platformCatalogs: {
+      hardware: features.hardware_catalog,
+      pelican: features.pelican_catalog,
+      closet: features.closet_catalog,
+    },
+  };
+}
+
 export async function guardAffiliateFeature(
   db: Database,
   args: {
@@ -237,6 +326,13 @@ export async function guardAffiliateFeature(
     : await affiliateIdForSlug(db, args.slug);
   if (affiliateId == null) return;
   const featureKeys = (Array.isArray(args.feature) ? args.feature : [args.feature]) as readonly AffiliateFeatureKey[];
+  if (featureKeys.length === 1 && (featureKeys[0] === "closet_studio" || featureKeys[0] === "closet_catalog")) {
+    const availability = await affiliateFeatureAvailability(db, affiliateId, args.role);
+    if (!availability.features[featureKeys[0]]) {
+      throw new TRPCError({ code: "FORBIDDEN", message: AFFILIATE_FEATURE_UNPUBLISHED });
+    }
+    return;
+  }
   const [subjects, rows] = await Promise.all([
     loadAffiliatePublishSubjects(db, affiliateId),
     loadPublishFlags(db, featureKeys),
