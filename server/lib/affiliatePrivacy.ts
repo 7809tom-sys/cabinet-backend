@@ -1,11 +1,18 @@
 import type { Affiliate } from "../../drizzle/schema";
 import { parseSectionLabels, publicContactForStorefront } from "@shared/affiliateStorefrontControls";
 import { publicSocialLinks } from "@shared/affiliateSocialLinks";
+import { readStoredGooglePlaceId } from "@shared/googleReviews";
 import type { AffiliateAccess } from "./affiliateAccess";
 import { maskW9TaxId, w9TaxIdLast4 } from "./w9TaxIdCrypto";
 
 /** Account secrets that must never appear on a public storefront response. */
-export const PUBLIC_STOREFRONT_OMITTED_FIELDS = ["w9TaxId", "notes", "setupToken"] as const;
+export const PUBLIC_STOREFRONT_OMITTED_FIELDS = [
+  "w9TaxId",
+  "notes",
+  "setupToken",
+  "googlePlacesApiKeyEnc",
+  "googleMapsEmbedApiKeyEnc",
+] as const;
 
 export function toPublicStorefront(a: Affiliate) {
   const contact = publicContactForStorefront(a);
@@ -46,6 +53,9 @@ export function toPublicStorefront(a: Affiliate) {
     facebookUrl: a.facebookUrl,
     instagramUrl: a.instagramUrl,
     socialLinks: publicSocialLinks(a.socialLinks, { facebookUrl: a.facebookUrl, instagramUrl: a.instagramUrl }),
+    // Public: the place ID is enough for the storefront to show its Google
+    // reviews section. Review content and API keys never ride in this payload.
+    googlePlaceId: readStoredGooglePlaceId(a.googlePlaceId),
     hidePlatformBranding: a.hidePlatformBranding,
     sectionLabels: parseSectionLabels(a.sectionLabelsJson),
     storefrontEnabled: a.storefrontEnabled,
@@ -110,6 +120,10 @@ export function toViewerAffiliate(row: Affiliate, access: Pick<AffiliateAccess, 
     yearsInBusiness: row.yearsInBusiness,
     facebookUrl: row.facebookUrl,
     instagramUrl: row.instagramUrl,
+    // Owner sees the Place ID and whether keys exist, never a key value.
+    googlePlaceId: owner ? readStoredGooglePlaceId(row.googlePlaceId) : null,
+    hasGooglePlacesApiKey: owner ? Boolean(row.googlePlacesApiKeyEnc) : false,
+    hasGoogleMapsEmbedApiKey: owner ? Boolean(row.googleMapsEmbedApiKeyEnc) : false,
     storefrontEnabled: row.storefrontEnabled,
     template: row.template,
     defaultMarkupBps: row.defaultMarkupBps,
@@ -147,9 +161,19 @@ export function toViewerAffiliate(row: Affiliate, access: Pick<AffiliateAccess, 
 /** Admin list/detail. Operational fields stay; the full tax ID and raw ID URL do not. */
 export function toAdminAffiliate(row: Affiliate) {
   const last4 = w9TaxIdLast4(row.w9TaxId, row.w9TaxIdLast4);
-  const { w9TaxId: _tax, setupToken, w9IdDocumentUrl, ...rest } = row;
+  const {
+    w9TaxId: _tax,
+    setupToken,
+    w9IdDocumentUrl,
+    googlePlacesApiKeyEnc,
+    googleMapsEmbedApiKeyEnc,
+    ...rest
+  } = row;
   return {
     ...rest,
+    googlePlaceId: readStoredGooglePlaceId(row.googlePlaceId),
+    hasGooglePlacesApiKey: Boolean(googlePlacesApiKeyEnc),
+    hasGoogleMapsEmbedApiKey: Boolean(googleMapsEmbedApiKeyEnc),
     setupToken: null,
     hasSetupToken: Boolean(setupToken),
     w9TaxId: null,
