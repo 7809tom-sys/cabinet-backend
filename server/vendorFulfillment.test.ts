@@ -1,9 +1,12 @@
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { eq, like } from "drizzle-orm";
 import { appRouter } from "./routers";
 import { getDb } from "./db";
 import type { TrpcContext } from "./_core/context";
 import { orderRequests, orderShipments } from "../drizzle/schema";
+import { armTestDatabase, openGuardedTestDatabase, shouldRunDatabaseTest } from "./testDatabaseGuard";
+
+armTestDatabase();
 
 function ctxFor(user: Record<string, unknown> | null): TrpcContext {
   return {
@@ -27,6 +30,7 @@ const unlinkedVendor = ctxFor({ id: 990206, openId: "vf-none", name: "N", email:
 const PREFIX = "VF-TEST-";
 
 afterAll(async () => {
+  if (!shouldRunDatabaseTest()) return;
   const db = await getDb();
   if (!db) return;
   const leftovers = await db.select({ id: orderRequests.id }).from(orderRequests).where(like(orderRequests.requestNumber, `${PREFIX}%`));
@@ -36,7 +40,11 @@ afterAll(async () => {
   }
 });
 
-describe("vendorFulfillment access control", () => {
+describe.skipIf(!shouldRunDatabaseTest())("vendorFulfillment access control", () => {
+  beforeAll(async () => {
+    await openGuardedTestDatabase();
+  });
+
   it("rejects signed-out users, plain users and vendor accounts with no link", async () => {
     await expect(appRouter.createCaller(ctxFor(null)).vendorFulfillment.queue({ scope: "pelican" })).rejects.toThrow();
     await expect(appRouter.createCaller(plainUser).vendorFulfillment.queue({ scope: "pelican" })).rejects.toThrow();
@@ -61,7 +69,11 @@ describe("vendorFulfillment access control", () => {
   });
 });
 
-describe("vendorFulfillment queue and shipping on a mixed order", () => {
+describe.skipIf(!shouldRunDatabaseTest())("vendorFulfillment queue and shipping on a mixed order", () => {
+  beforeAll(async () => {
+    await openGuardedTestDatabase();
+  });
+
   it("splits items by vendor, holds shipping until the order rail releases, and ships each vendor independently", async () => {
     const db = await getDb();
     if (!db) return;
@@ -156,7 +168,11 @@ describe("vendorFulfillment queue and shipping on a mixed order", () => {
   }, 60_000);
 });
 
-describe("Pelican catalog access follows the approved vendor record", () => {
+describe.skipIf(!shouldRunDatabaseTest())("Pelican catalog access follows the approved vendor record", () => {
+  beforeAll(async () => {
+    await openGuardedTestDatabase();
+  });
+
   it("lets the Pelican vendor account in and keeps every other vendor out", async () => {
     const db = await getDb();
     if (!db) return;

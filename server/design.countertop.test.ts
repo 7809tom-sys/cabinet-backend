@@ -1,6 +1,12 @@
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
+import { eq } from "drizzle-orm";
+import { countertopQuoteFabShops, countertopQuotes } from "../drizzle/schema";
 import { appRouter } from "./routers";
+import { getDb } from "./db";
 import type { TrpcContext } from "./_core/context";
+import { armTestDatabase, openGuardedTestDatabase, shouldRunDatabaseTest } from "./testDatabaseGuard";
+
+armTestDatabase();
 
 function publicCtx(): TrpcContext {
   return {
@@ -18,19 +24,33 @@ function userCtx(role: "user" | "admin"): TrpcContext {
   };
 }
 
-describe("countertop quote requests", () => {
+describe.skipIf(!shouldRunDatabaseTest())("countertop quote requests", () => {
+  beforeAll(async () => {
+    await openGuardedTestDatabase();
+  });
+
   it("accepts a public quote request and stores it", async () => {
     const caller = appRouter.createCaller(publicCtx());
-    const res = await caller.design.requestCountertopQuote({
-      contactEmail: "buyer@example.com",
-      squareFeet: 32.5,
-      linearFeet: 18,
-      hasIsland: true,
-      zip: "75201",
-      deliveryAddress: { line1: "1200 Main St", city: "Dallas", state: "TX", zip: "75201" },
-      notes: "vitest countertop request",
-    });
-    expect(res.id).toBeGreaterThan(0);
+    let quoteId = 0;
+    try {
+      const res = await caller.design.requestCountertopQuote({
+        contactEmail: "buyer@example.com",
+        squareFeet: 32.5,
+        linearFeet: 18,
+        hasIsland: true,
+        zip: "75201",
+        jobSiteAddress: { line1: "1200 Main St", city: "Dallas", state: "TX", zip: "75201" },
+        notes: "vitest countertop request",
+      });
+      quoteId = res.id;
+      expect(quoteId).toBeGreaterThan(0);
+    } finally {
+      const db = await getDb();
+      if (db && quoteId) {
+        await db.delete(countertopQuoteFabShops).where(eq(countertopQuoteFabShops.quoteId, quoteId)).catch(() => undefined);
+        await db.delete(countertopQuotes).where(eq(countertopQuotes.id, quoteId));
+      }
+    }
   });
 
   it("refuses a request without a delivery address", async () => {

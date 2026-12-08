@@ -1,9 +1,12 @@
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import { appRouter } from "./routers";
 import type { TrpcContext } from "./_core/context";
 import { getDb } from "./db";
 import { affiliates, designPhotoRenders, kitchenDesigns, orderRequests, threeDRoomShares } from "../drizzle/schema";
 import { and, eq } from "drizzle-orm";
+import { armTestDatabase, openGuardedTestDatabase, shouldRunDatabaseTest } from "./testDatabaseGuard";
+
+armTestDatabase();
 
 function userContext(id: number, role: "user" | "contractor" = "user"): TrpcContext {
   return {
@@ -21,7 +24,11 @@ function adminContext(): TrpcContext {
   } as unknown as TrpcContext;
 }
 
-describe("saved design owner scope", () => {
+describe.skipIf(!shouldRunDatabaseTest())("saved design owner scope", () => {
+  beforeAll(async () => {
+    await openGuardedTestDatabase();
+  });
+
 	  it("permanently deletes only the authenticated creator's design in the active store", async () => {
 	    const db = await getDb();
 	    if (!db) return;

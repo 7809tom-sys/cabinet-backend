@@ -88,6 +88,16 @@ export function notInConflict() {
 }
 
 let _db: ReturnType<typeof drizzle> | null = null;
+let _connectedUrl: string | null = null;
+
+/**
+ * The connection string `getDb` actually opened, or null when this process
+ * has not connected. Tests that must not touch the live database compare this
+ * with `TEST_DATABASE_URL` before they write.
+ */
+export function connectedDatabaseUrl(): string | null {
+  return _connectedUrl;
+}
 
 /**
  * The host and database the process actually connected to, safe to log.
@@ -130,11 +140,13 @@ export async function getDb() {
       });
       installMysqlPoolFreeShippingGuard(pool);
       _db = drizzle(pool);
+      _connectedUrl = process.env.DATABASE_URL ?? null;
       console.log(`[Database] Connected to ${describeDatabaseTarget(process.env.DATABASE_URL)}`);
       await primeCabinetFreeShippingColumn(pool.promise());
     } catch (error) {
       console.warn("[Database] Failed to connect:", error);
       _db = null;
+      _connectedUrl = null;
     }
   }
   return _db;
