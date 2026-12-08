@@ -5509,3 +5509,30 @@ export const cartReminderSuppressions = mysqlTable("cart_reminder_suppressions",
 }, (t) => ({
   emailUq: uniqueIndex("cart_reminder_suppressions_email_uq").on(t.email),
 }));
+
+/**
+ * One row each time an admin (or store owner) emails a Stripe payment link.
+ * Kept off order_requests on purpose: order reads use select(), so a new
+ * column there would break every order query until the SQL is run.
+ * Hand-run SQL: docs/sql/0311_order_payment_link_sends.tidb.sql.
+ * sentAt is UTC.
+ */
+export const orderPaymentLinkSends = mysqlTable("order_payment_link_sends", {
+  id: int("id").autoincrement().primaryKey(),
+  orderRequestId: int("orderRequestId").notNull(),
+  sentAt: timestamp("sentAt").defaultNow().notNull(),
+  sentByUserId: int("sentByUserId"),
+  sentByName: varchar("sentByName", { length: 256 }),
+  emailedTo: varchar("emailedTo", { length: 320 }),
+  amountCents: int("amountCents").notNull(),
+  paymentUrl: text("paymentUrl").notNull(),
+  offerText: varchar("offerText", { length: 500 }),
+  stripeCouponId: varchar("stripeCouponId", { length: 64 }),
+  stripeCouponName: varchar("stripeCouponName", { length: 256 }),
+  designPdfAttached: boolean("designPdfAttached").default(false).notNull(),
+  invoiceAttached: boolean("invoiceAttached").default(true).notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, (t) => ({
+  orderIdx: index("order_payment_link_sends_order_idx").on(t.orderRequestId, t.sentAt),
+}));
+export type OrderPaymentLinkSend = typeof orderPaymentLinkSends.$inferSelect;

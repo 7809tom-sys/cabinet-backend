@@ -60,9 +60,14 @@ import { createCheckoutSession, getStripe } from "../stripe";
 import type Stripe from "stripe";
 import { sendEmail } from "../email";
 import { sendAffiliateCustomerEmail } from "../lib/affiliateSender";
-import { orderPaymentLinkAmounts, resolvePaymentLinkAmount } from "../lib/orderPaymentLinkAmounts";
-import { composeOrderPaymentLinkEmail } from "../lib/orderPaymentLinkEmail";
+import { orderPaymentLinkAmounts, paymentLinkTotalCents, resolvePaymentLinkAmount } from "../lib/orderPaymentLinkAmounts";
+import { composeOrderPaymentLinkEmail, type PaymentLinkEmailItem } from "../lib/orderPaymentLinkEmail";
 import { canSendOrderPaymentLink } from "../lib/orderPaymentLinkPolicy";
+import { createOrderDesignPdf, loadPublicDesignImage, savedDesignPdfInput } from "../lib/orderDesignPdf";
+import { createOrderInvoicePdf } from "../lib/orderInvoicePdf";
+import { logPaymentLinkEmailed } from "../lib/orderPaymentLinkCrm";
+import { listPaymentLinkSends, recordPaymentLinkSend } from "../lib/orderPaymentLinkRecord";
+import { couponChoiceLabel, listPaymentLinkCoupons, retrievePaymentLinkCoupon } from "../lib/paymentLinkCoupons";
 import { canPlaceSampleOrder, lineClaimsSample } from "../../shared/samples";
 import { resolveAffiliateAccess } from "../lib/affiliateAccess";
 import { canConfirmOrder, orderActorError, readOrderAccessToken } from "../lib/orderActorGuard";
@@ -307,7 +312,33 @@ function makeRequestNumber(): string {
   return `CD-${stamp}-${rand}`;
 }
 
-type PaymentLinkUser = { id: number; role: string; email: string | null };
+type PaymentLinkUser = { id: number; role: string; email: string | null; name?: string | null };
+
+type PaymentLinkOptions = {
+  offerText?: string | null;
+  couponId?: string | null;
+};
+
+function stripeCoupons() {
+  const stripe = getStripe();
+  return {
+    coupons: {
+      list: (params: { limit: number }) => stripe.coupons.list({ limit: params.limit }),
+      retrieve: (id: string) => stripe.coupons.retrieve(id),
+    },
+  };
+}
+
+function paymentLinkInvoiceItems(lines: OrderLineItem[] | null | undefined): PaymentLinkEmailItem[] {
+  return (lines ?? []).flatMap((line) => {
+    const qty = Math.max(1, Math.floor(Number(line.qty) || 1));
+    const dollars = line.linePrice ?? (line.unitPrice != null ? Number(line.unitPrice) * qty : 0);
+    const amountCents = Math.round((Number.isFinite(Number(dollars)) ? Number(dollars) : 0) * 100);
+    const description = (line.description || line.masterCode || "Item").trim();
+    if (!description) return [];
+    return [{ description: description.slice(0, 240), qty, amountCents: Math.max(0, amountCents) }];
+  });
+}
 
 /**
  * Create a hosted Stripe Checkout for an unpaid order and email the customer a
@@ -327,7 +358,19 @@ async function createOrderPaymentLink(
   orderId: number,
   requestedCents?: number,
   requestedEmail?: string,
-): Promise<{ url: string; emailedTo: string | null; viaAffiliate: boolean; amountCents: number }> {
+  options?: PaymentLinkOptions,
+): Promise<{
+  url: string;
+  emailedTo: string | null;
+  viaAffiliate: boolean;
+  amountCents: number;
+  sentAt: string | null;
+  designPdfAttached: boolean;
+  offerText: string | null;
+  couponLabel: string | null;
+  recorded: boolean;
+  crmLogged: boolean;
+}> {
   const db = await getDb();
   if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database not available." });
   const [order] = await db
@@ -342,6 +385,10 @@ async function createOrderPaymentLink(
       userId: orderRequests.userId,
       originatorEmail: orderRequests.originatorEmail,
       originatorName: orderRequests.originatorName,
+      originatorPhone: orderRequests.originatorPhone,
+      styleName: orderRequests.styleName,
+      kitchenDesignId: orderRequests.kitchenDesignId,
+      lineItems: orderRequests.lineItems,
       affiliateId: orderRequests.affiliateId,
     })
     .from(orderRequests)
@@ -411,6 +458,20 @@ async function createOrderPaymentLink(
       ...(amounts.taxCents > 0 ? [{ description: "Sales tax", quantity: 1, unitPriceCents: amounts.taxCents }] : []),
     ].filter((line) => line.unitPriceCents > 0);
 
+  const offerText = options?.offerText?.trim() || null;
+  let couponId: string | null = null;
+  let couponName: string | null = null;
+  let couponLabel: string | null = null;
+  if (options?.couponId?.trim()) {
+    const coupon = await retrievePaymentLinkCoupon(stripeCoupons, options.couponId ?? "");
+    if (!coupon) {
+      throw new TRPCError({ code: "BAD_REQUEST", message: "That Stripe coupon is not available." });
+    }
+    couponId = coupon.id;
+    couponName = coupon.name;
+    couponLabel = couponChoiceLabel(coupon);
+  }
+
   const [store] = order.affiliateId == null
     ? []
     : await db
@@ -418,6 +479,59 @@ async function createOrderPaymentLink(
       .from(affiliates)
       .where(eq(affiliates.id, order.affiliateId))
       .limit(1);
+  const brand = store?.storeName?.trim() || "CabinetDealz";
+  const items = paymentLinkInvoiceItems(order.lineItems as OrderLineItem[] | null);
+  let designPdf: Buffer | null = null;
+  let designName: string | null = null;
+  let invoicePdf: Buffer;
+  try {
+  if (order.kitchenDesignId) {
+    const [design] = await db
+      .select({
+        name: kitchenDesigns.name,
+        roomLabel: kitchenDesigns.roomLabel,
+        roomType: kitchenDesigns.roomType,
+        placedCabinets: kitchenDesigns.placedCabinets,
+        thumbnailUrl: kitchenDesigns.thumbnailUrl,
+      })
+      .from(kitchenDesigns)
+      .where(eq(kitchenDesigns.id, order.kitchenDesignId))
+      .limit(1);
+    const designInput = savedDesignPdfInput(design, order.styleName);
+    if (designInput) {
+      designInput.brand = brand;
+      designInput.preview = await loadPublicDesignImage(design?.thumbnailUrl);
+      designPdf = await createOrderDesignPdf(designInput);
+      designName = designInput.designName;
+    }
+  }
+  invoicePdf = await createOrderInvoicePdf({
+    invoiceNumber: order.requestNumber,
+    orderNumber: order.requestNumber,
+    issuedOn: new Date().toISOString().slice(0, 10),
+    customerName: order.originatorName?.trim() || "Customer",
+    customerEmail: email || null,
+    brand,
+    lines: items,
+    merchandiseCents: amounts.merchandiseCents,
+    freightCents: amounts.freightCents,
+    taxCents: amounts.taxCents,
+    totalCents: paymentLinkTotalCents(amounts),
+    offerText,
+    couponLabel,
+  });
+  } catch (error) {
+    if (error instanceof TRPCError) throw error;
+    console.error("[Orders] Payment link documents could not be built:", error instanceof Error ? error.message : String(error));
+    throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "The invoice could not be prepared." });
+  }
+  const attachments = [
+    { filename: `Invoice-${order.requestNumber}.pdf`, content: invoicePdf, contentType: "application/pdf" },
+    ...(designPdf
+      ? [{ filename: `Design-${order.requestNumber}.pdf`, content: designPdf, contentType: "application/pdf" }]
+      : []),
+  ];
+
   const origin = "https://www.cabinetdealz.com";
   const accountPath = store?.slug ? `/store/${store.slug}/account` : "/account";
 
@@ -430,10 +544,12 @@ async function createOrderPaymentLink(
       customerName: order.originatorName ?? undefined,
       affiliateId: order.affiliateId ?? null,
       lineItems: stripeLines,
-      // A partial payment is already an explicit amount; applying the coupon on
-      // top would discount the link a second time.
+      // A partial payment is already an explicit amount; applying the order
+      // coupon on top would discount the link a second time. A Stripe coupon
+      // the sender picks in the confirm dialog is separate and still applies.
       discountCents: partial ? 0 : amounts.discountCents,
       couponCode: partial ? null : commerce?.couponCode ?? null,
+      couponId,
       successUrl: `${origin}${accountPath}?payment=success`,
       cancelUrl: `${origin}${accountPath}?payment=cancelled`,
     });
@@ -444,6 +560,14 @@ async function createOrderPaymentLink(
       amounts,
       paymentCents,
       url,
+      extras: {
+        items,
+        offerText,
+        couponLabel,
+        invoiceAttached: true,
+        designAttached: designPdf != null,
+        designName,
+      },
     });
     let emailedTo: string | null = null;
     let viaAffiliate = false;
@@ -456,8 +580,10 @@ async function createOrderPaymentLink(
             subject: message.subject,
             text: message.text,
             html: message.html,
+            attachments,
+            invoice: true,
           })
-          : await sendEmail(message);
+          : await sendEmail({ ...message, attachments });
         if (sent.success) {
           emailedTo = message.to;
           // Only the affiliate delivery result carries the transport flag.
@@ -469,8 +595,55 @@ async function createOrderPaymentLink(
         console.warn("[Orders] Payment link email could not be sent:", mailError instanceof Error ? mailError.message : String(mailError));
       }
     }
-    return { url, emailedTo, viaAffiliate, amountCents: paymentCents };
+    let recorded = false;
+    let crmLogged = false;
+    const sentAt = emailedTo ? new Date() : null;
+    if (emailedTo && sentAt) {
+      const saved = await recordPaymentLinkSend(db, {
+        orderId: order.id,
+        sentAt,
+        sentByUserId: ctx.user.id,
+        sentByName: ctx.user.name?.trim() || null,
+        emailedTo,
+        amountCents: paymentCents,
+        paymentUrl: url,
+        offerText,
+        stripeCouponId: couponId,
+        stripeCouponName: couponName,
+        designPdfAttached: designPdf != null,
+      });
+      recorded = saved.recorded;
+      const crm = await logPaymentLinkEmailed(db, {
+        affiliateId: order.affiliateId ?? null,
+        ownerUserId: ctx.user.id,
+        orderId: order.id,
+        requestNumber: order.requestNumber,
+        contactName: order.originatorName ?? null,
+        contactEmail: emailedTo,
+        contactPhone: order.originatorPhone ?? null,
+        estimatedValue: (paymentLinkTotalCents(amounts) / 100).toFixed(2),
+        sentAtIso: sentAt.toISOString(),
+        amountCents: paymentCents,
+        url,
+        offerText,
+        couponLabel,
+      });
+      crmLogged = crm.crmLogged;
+    }
+    return {
+      url,
+      emailedTo,
+      viaAffiliate,
+      amountCents: paymentCents,
+      sentAt: sentAt ? sentAt.toISOString() : null,
+      designPdfAttached: designPdf != null,
+      offerText,
+      couponLabel,
+      recorded,
+      crmLogged,
+    };
   } catch (error) {
+    if (error instanceof TRPCError) throw error;
     console.error("[Orders] Could not create a payment link:", error instanceof Error ? error.message : String(error));
     throw new TRPCError({ code: "BAD_GATEWAY", message: "Stripe could not create a payment link." });
   }
@@ -2399,8 +2572,15 @@ export const ordersRouter = router({
       id: z.number().int().positive(),
       /** Omit for the full amount due; lower values collect a partial payment. */
       amountCents: z.number().int().positive().optional(),
+      /** Free-text offer. Blank is allowed. It is never turned into a price. */
+      offerText: z.string().trim().max(500).optional(),
+      /** Stripe coupon id chosen from paymentLinkCoupons. Omit for no coupon. */
+      couponId: z.string().trim().max(64).optional(),
     }))
-    .mutation(({ ctx, input }) => createOrderPaymentLink(ctx, input.id, input.amountCents)),
+    .mutation(({ ctx, input }) => createOrderPaymentLink(ctx, input.id, input.amountCents, undefined, {
+      offerText: input.offerText,
+      couponId: input.couponId,
+    })),
 
   /** Admin-only alias kept for the existing admin order page. */
   adminPaymentLink: adminProcedure
@@ -2409,8 +2589,41 @@ export const ordersRouter = router({
       amountCents: z.number().int().positive().optional(),
       /** Optional address for a link that would otherwise have nowhere to go. */
       email: z.string().trim().email().max(320).optional(),
+      /** Free-text offer. Blank is allowed. It is never turned into a price. */
+      offerText: z.string().trim().max(500).optional(),
+      /** Stripe coupon id chosen from paymentLinkCoupons. Omit for no coupon. */
+      couponId: z.string().trim().max(64).optional(),
     }))
-    .mutation(({ ctx, input }) => createOrderPaymentLink(ctx, input.id, input.amountCents, input.email)),
+    .mutation(({ ctx, input }) => createOrderPaymentLink(ctx, input.id, input.amountCents, input.email, {
+      offerText: input.offerText,
+      couponId: input.couponId,
+    })),
+
+  /** UTC send history for the admin Stripe card. Empty until docs/sql/0310 is run. */
+  paymentLinkSends: adminProcedure
+    .input(z.object({ id: z.number().int().positive() }))
+    .query(async ({ input }) => {
+      const db = await getDb();
+      if (!db) return [];
+      return listPaymentLinkSends(db, input.id);
+    }),
+
+  /**
+   * Live Stripe coupons for a payment link. Store owners and admins may list
+   * them. An empty list means the offer stays free text.
+   */
+  paymentLinkCoupons: protectedProcedure
+    .query(async ({ ctx }) => {
+      if (ctx.user.role !== "admin") {
+        const db = await getDb();
+        if (!db) return [];
+        const access = await resolveAffiliateAccess(db, ctx.user);
+        if (!access?.isOwner) {
+          throw new TRPCError({ code: "FORBIDDEN", message: "Only a store owner or a CabinetDealz admin can choose a Stripe coupon." });
+        }
+      }
+      return listPaymentLinkCoupons(stripeCoupons);
+    }),
 
   /**
    * Send an itemised Stripe INVOICE for an unpaid order: numbered, downloadable

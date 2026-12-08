@@ -116,6 +116,7 @@ export const orderTrackingRouter = router({
       lineItems: orderRequests.lineItems,
       qboInvoiceId: orderRequests.qboInvoiceId,
       styleName: orderRequests.styleName,
+      kitchenDesignId: orderRequests.kitchenDesignId,
     }).from(orderRequests);
     const orders = await (site?.mode === "all" ? orderQuery : orderQuery.where(or(...filters)))
       .orderBy(desc(orderRequests.createdAt))
@@ -218,6 +219,7 @@ export const orderTrackingRouter = router({
         customerName: order.originatorName,
         customerEmail: order.originatorEmail,
         styleName: order.styleName,
+        kitchenDesignId: order.kitchenDesignId ?? null,
         createdAt: order.createdAt,
         timeline: buildCustomerOrderTimeline(input),
         lines,

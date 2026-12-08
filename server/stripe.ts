@@ -42,6 +42,8 @@ export interface CreateCheckoutInput {
   couponCode?: string | null;
   successUrl: string;
   cancelUrl: string;
+  /** A Stripe coupon id the admin picked. Omit to leave promotion codes off. */
+  couponId?: string | null;
 }
 
 // ─── Create Checkout Session ──────────────────────────────────────────────────
@@ -106,6 +108,11 @@ export async function createCheckoutSession(
     });
     discounts.push({ coupon: coupon.id });
   }
+  // A Stripe coupon chosen on the payment-link dialog is a second discount,
+  // not a replacement for the coupon already saved on the order.
+  if (input.couponId?.trim()) {
+    discounts.push({ coupon: input.couponId.trim() });
+  }
   const session = await stripe.checkout.sessions.create({
     ui_mode: "hosted_page",
     mode: "payment",
@@ -114,12 +121,13 @@ export async function createCheckoutSession(
     billing_address_collection: "auto",
     phone_number_collection: { enabled: false },
     automatic_tax: { enabled: false },
-    allow_promotion_codes: false,
+    // Stripe rejects a session that sends both discounts and allow_promotion_codes.
+    ...(discounts.length > 0 ? { discounts } : {}),
+    ...(discounts.length === 0 ? { allow_promotion_codes: false as const } : {}),
     submit_type: "auto",
     integration_identifier: "hosted_web_0001",
     origin_context: "web",
     line_items: stripeLineItems,
-    ...(discounts.length > 0 ? { discounts } : {}),
     success_url: input.successUrl,
     cancel_url: input.cancelUrl,
     metadata,

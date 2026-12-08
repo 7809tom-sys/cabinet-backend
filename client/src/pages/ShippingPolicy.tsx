@@ -22,7 +22,7 @@ export default function ShippingPolicy() {
               <li><strong className="text-foreground">Flat pack orders:</strong> Express Advantage shipping — ships within 3 full business days.</li>
               <li><strong className="text-foreground">Assembled orders:</strong> Processed and shipped within 15 full business days.</li>
               <li>"Day One" starts on the next full business day after the order is placed.</li>
-              <li>Cancellations after an order is picked are subject to a 10% processing fee.</li>
+              <li>Cancellations after an order is picked are subject to a processing fee of thirty percent (30%).</li>
               <li>Cancellations made after an order has been loaded onto a carrier's truck or picked up are subject to a 20% restocking/processing fee.</li>
             </ul>
           </section>
@@ -79,7 +79,7 @@ export default function ShippingPolicy() {
             <ul className="list-disc pl-5 space-y-2 text-muted-foreground">
               <li>Orders must be picked up within <strong className="text-foreground">10 business days</strong> of receiving the ready-for-pickup email notification.</li>
               <li>After 10 business days, storage fees begin at $25/day per open order, capping at $250.</li>
-              <li>Five weeks after the ready-for-pickup notification, the order will be returned to inventory and refunded less the $250 maximum storage fee and a 10% restocking fee.</li>
+              <li>Five weeks after the ready-for-pickup notification, the order will be returned to inventory and refunded less the $250 maximum storage fee and a restocking fee of thirty percent (30%).</li>
               <li>U.S. Cabinet Depot will not accept shipping damage claims for warehouse pickup orders that are later shipped at the dealer's discretion.</li>
             </ul>
           </section>
