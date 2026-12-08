@@ -4,17 +4,23 @@
  * order_requests.totalAmount is the merchandise subtotal, not the grand total.
  * Normal checkout also charges the quoted freight (zero when the customer picks
  * up) and sales tax, so a payment link that used totalAmount alone would leave
- * the order underpaid. Both the link and the affiliate order card use this one
- * calculation so the amount quoted on screen is the amount Stripe charges.
+ * the order underpaid. An admin-issued coupon is an order-level discount kept
+ * in order_request_commerce_snapshots.discountAmount; it comes off merchandise
+ * before tax and is never baked into a line price. Both the link and the
+ * affiliate order card use this one calculation so the amount quoted on screen
+ * is the amount Stripe charges.
  */
 export type PaymentLinkAmounts = {
   merchandiseCents: number;
+  /** Order-level discount (coupon or manual) in cents. */
+  discountCents: number;
   freightCents: number;
   taxCents: number;
 };
 
 type AmountSource = {
   totalAmount?: unknown;
+  discountCents?: unknown;
   freightQuoteCents?: unknown;
   taxAmount?: unknown;
   deliveryMethod?: string | null;
@@ -31,8 +37,10 @@ function wholeCents(value: unknown): number {
 }
 
 export function orderPaymentLinkAmounts(order: AmountSource): PaymentLinkAmounts {
+  const merchandiseCents = dollarsToCents(order.totalAmount);
   return {
-    merchandiseCents: dollarsToCents(order.totalAmount),
+    merchandiseCents,
+    discountCents: Math.min(merchandiseCents, wholeCents(order.discountCents)),
     // freightQuoteCents is already cents. Pickup never charges freight.
     freightCents: order.deliveryMethod === "pickup" ? 0 : wholeCents(order.freightQuoteCents),
     taxCents: dollarsToCents(order.taxAmount),
@@ -40,7 +48,10 @@ export function orderPaymentLinkAmounts(order: AmountSource): PaymentLinkAmounts
 }
 
 export function paymentLinkTotalCents(amounts: PaymentLinkAmounts): number {
-  return amounts.merchandiseCents + amounts.freightCents + amounts.taxCents;
+  return Math.max(
+    0,
+    amounts.merchandiseCents - amounts.discountCents + amounts.freightCents + amounts.taxCents,
+  );
 }
 
 export type ResolvedPaymentLinkAmount =

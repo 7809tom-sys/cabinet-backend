@@ -5,6 +5,7 @@ import { getDb } from "../db";
 import { resolveAffiliateSiteScope, rowBelongsToSite } from "../lib/affiliateSiteScope";
 import { columnPresent, readOrderSchemaSupport } from "../lib/orderSchemaSupport";
 import { orderPaymentLinkAmounts, paymentLinkTotalCents } from "../lib/orderPaymentLinkAmounts";
+import { readOrderCostSnapshots } from "../lib/orderCostSnapshot";
 import { protectedProcedure, router } from "../_core/trpc";
 import {
   buildCustomerOrderTimeline,
@@ -130,6 +131,19 @@ export const orderTrackingRouter = router({
       );
     });
     const ids = visible.map((order) => order.id);
+    const discountsByOrder = new Map<number, number>();
+    if (ids.length) {
+      try {
+        const snapshots = await readOrderCostSnapshots(db, ids);
+        for (const row of snapshots.commerce) {
+          if (row.discountAmount == null) continue;
+          const cents = Math.round(Number(row.discountAmount) * 100);
+          if (Number.isFinite(cents) && cents > 0) discountsByOrder.set(row.orderRequestId, cents);
+        }
+      } catch (error) {
+        console.warn("[OrderTracking] Order discount could not be read", error instanceof Error ? error.message : "unknown error");
+      }
+    }
     const shipments = ids.length
       ? await db.select({
         orderRequestId: orderShipments.orderRequestId,
@@ -186,10 +200,12 @@ export const orderTrackingRouter = router({
       const lines = lineItemsOf(order.lineItems);
       const merchandise = lines.reduce((sum, line) => sum + (line.linePrice ?? 0), 0);
       const freight = (order.freightQuoteCents ?? 0) / 100;
+      const orderDiscountCents = discountsByOrder.get(order.id) ?? 0;
       // Same calculation as the payment-link route, so the amount on the card
       // is the amount Stripe will charge.
       const amountDue = paymentLinkTotalCents(orderPaymentLinkAmounts({
         totalAmount: invoiceMoney(order.totalAmount) ?? merchandise,
+        discountCents: orderDiscountCents,
         freightQuoteCents: order.freightQuoteCents,
         taxAmount: invoiceMoney(order.taxAmount),
         deliveryMethod: order.deliveryMethod,
@@ -209,9 +225,10 @@ export const orderTrackingRouter = router({
         lines,
         invoice: {
           merchandise,
+          discount: orderDiscountCents / 100,
           tax: invoiceMoney(order.taxAmount),
           freight,
-          total: invoiceMoney(order.totalAmount),
+          total: Math.max(0, (invoiceMoney(order.totalAmount) ?? merchandise) - orderDiscountCents / 100),
           qboInvoiceId: order.qboInvoiceId,
         },
       };

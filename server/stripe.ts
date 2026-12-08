@@ -37,6 +37,9 @@ export interface CreateCheckoutInput {
   customerName?: string;
   userId: number;
   affiliateId?: number | null;
+  /** Order-level coupon discount, in cents. Zero or omitted charges full price. */
+  discountCents?: number;
+  couponCode?: string | null;
   successUrl: string;
   cancelUrl: string;
   /** A Stripe coupon id the admin picked. Omit to leave promotion codes off. */
@@ -79,6 +82,37 @@ export async function createCheckoutSession(
     orderNumber: input.orderNumber,
     metadata,
   });
+  // Stripe has no negative line items. An order-level coupon becomes a
+  // one-time Stripe coupon on the session, so the hosted page and the receipt
+  // both show the same discount the order already recorded.
+  const lineSubtotalCents = input.lineItems.reduce(
+    (sum, item) => sum + item.unitPriceCents * item.quantity,
+    0,
+  );
+  const discountCents = Math.min(
+    Math.max(0, Math.round(input.discountCents ?? 0)),
+    lineSubtotalCents,
+  );
+  const discounts: Stripe.Checkout.SessionCreateParams.Discount[] = [];
+  if (discountCents > 0) {
+    const coupon = await stripe.coupons.create({
+      amount_off: discountCents,
+      currency: "usd",
+      duration: "once",
+      name: input.couponCode ? `Coupon ${input.couponCode}` : `Order ${input.orderNumber} discount`,
+      metadata: {
+        orderId: String(input.orderId),
+        orderNumber: input.orderNumber,
+        ...(input.couponCode ? { couponCode: input.couponCode } : {}),
+      },
+    });
+    discounts.push({ coupon: coupon.id });
+  }
+  // A Stripe coupon chosen on the payment-link dialog is a second discount,
+  // not a replacement for the coupon already saved on the order.
+  if (input.couponId?.trim()) {
+    discounts.push({ coupon: input.couponId.trim() });
+  }
   const session = await stripe.checkout.sessions.create({
     ui_mode: "hosted_page",
     mode: "payment",
@@ -87,11 +121,9 @@ export async function createCheckoutSession(
     billing_address_collection: "auto",
     phone_number_collection: { enabled: false },
     automatic_tax: { enabled: false },
-    // A chosen coupon is applied by Stripe. Otherwise promotion codes stay off.
     // Stripe rejects a session that sends both discounts and allow_promotion_codes.
-    ...(input.couponId?.trim()
-      ? { discounts: [{ coupon: input.couponId.trim() }] }
-      : { allow_promotion_codes: false as const }),
+    ...(discounts.length > 0 ? { discounts } : {}),
+    ...(discounts.length === 0 ? { allow_promotion_codes: false as const } : {}),
     submit_type: "auto",
     integration_identifier: "hosted_web_0001",
     origin_context: "web",

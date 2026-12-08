@@ -1,7 +1,7 @@
 /**
  * History of payment-link emails for one order.
  *
- * Rows live in order_payment_link_sends (docs/sql/0310). Until Tom runs that
+ * Rows live in order_payment_link_sends (docs/sql/0311). Until Tom runs that
  * file, reads return an empty list and writes report recorded: false. The
  * email itself is not blocked.
  */
@@ -92,7 +92,7 @@ export async function recordPaymentLinkSend(db: Db, input: {
     if (!isMissingSchemaError(error)) {
       console.warn("[Orders] Payment link send was not recorded:", error instanceof Error ? error.message : String(error));
     } else {
-      console.warn("[Orders] Payment link send was not recorded. Run docs/sql/0310_order_payment_link_sends.tidb.sql.");
+      console.warn("[Orders] Payment link send was not recorded. Run docs/sql/0311_order_payment_link_sends.tidb.sql.");
     }
     return { recorded: false };
   }

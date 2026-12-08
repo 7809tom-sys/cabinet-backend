@@ -1,5 +1,5 @@
--- Payment-link send history. File number 0310. 0309 is the highest sibling
--- at the time of writing; bump at merge if a sibling takes 0310.
+-- Payment-link send history. File number 0311. 0310 is the coupon tables
+-- (0310, 0310a, 0310b, 0310c) on main, so this file moved off 0310 at merge.
 --
 -- Paste ONE LINE at a time in the TiDB Cloud SQL editor: the statement is on
 -- a single line by design, and the table is cabinet_dealz.order_payment_link_sends.

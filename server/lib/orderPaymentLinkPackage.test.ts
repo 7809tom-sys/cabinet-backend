@@ -31,7 +31,7 @@ function pdfText(pdf: Buffer): string {
   return parts.join("");
 }
 
-const amounts = { merchandiseCents: 84000, freightCents: 18500, taxCents: 1134 };
+const amounts = { merchandiseCents: 84000, discountCents: 0, freightCents: 18500, taxCents: 1134 };
 
 describe("payment link invoice PDF", () => {
   it("prints the order, the amount due, and the thirty percent restocking terms", async () => {
@@ -230,10 +230,10 @@ describe("Stripe coupon choice", () => {
 
 describe("payment link send migration", () => {
   it("is the next file after 0309 and only creates the history table", () => {
-    const sql = readFileSync("docs/sql/0310_order_payment_link_sends.tidb.sql", "utf8");
+    const sql = readFileSync("docs/sql/0311_order_payment_link_sends.tidb.sql", "utf8");
     expect(sql).toContain("cabinet_dealz.order_payment_link_sends");
     expect(sql).toContain("sentAt TIMESTAMP NOT NULL");
     expect(sql).not.toMatch(/\b(UPDATE|DELETE|DROP|INSERT)\b/i);
-    expect(sql).toContain("0310");
+    expect(sql).toContain("0311");
   });
 });

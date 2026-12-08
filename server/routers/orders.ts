@@ -26,10 +26,12 @@ import {
   hardwareShippingProfiles,
   hardwareCategoryAffiliateMarkups,
   pelicanCategoryMarkups,
+  coupons,
   type OrderLineItem,
 } from "../../drizzle/schema";
 import { pelicanProducts } from "../../drizzle/pelicanSchema";
 import { normalizeReferralCode } from "@shared/affiliate";
+import { evaluateCoupon, normalizeCouponCode, type CouponRule } from "@shared/coupons";
 import { NO_DISTRIBUTOR_SKU_MAPPED, resolveDistributorPoLine } from "@shared/distributorPoLine";
 import { fetchDistributorPoCatalog } from "../lib/distributorPoCatalog";
 import { resolveLineDistributorId } from "../lib/distributorOrderEmail";
@@ -91,7 +93,7 @@ import { canCaptureShippingPayment, resolveShippingQuoteStatus } from "../lib/sh
 import { callerCanReadOrder, generateOrderAccessToken } from "../lib/orderAccess";
 import { enrichAdminOrderRows, loadAdminOrderDetail } from "../lib/adminOrderRead";
 import { joinUniqueLabels } from "../lib/orderMoney";
-import { persistOrderCostSnapshot, withDistributorCostSnapshots } from "../lib/orderCostSnapshot";
+import { persistOrderCostSnapshot, readOrderCostSnapshots, withDistributorCostSnapshots } from "../lib/orderCostSnapshot";
 import { orderSchemaProcedureError } from "../lib/orderSchemaGuard";
 import { canAccessOrderPalletPhoto, readPalletPhotoForOrder, storeOrderPalletPhoto } from "../lib/orderPalletPhoto";
 import { verifiedEmailResponseFields } from "../lib/orderVerifiedEmailResponse";
@@ -106,6 +108,14 @@ import { loadActivePromotionRules, loadPublishedCabinetPriceRows, priceLineWithP
 // Map the order tierEnum to the shared PricingTier.
 const orderTier = (t: "Wholesale" | "Contractor" | "Homeowner") =>
   t === "Wholesale" ? ("wholesale" as const) : t === "Contractor" ? ("contractor" as const) : ("homeowner" as const);
+
+/** Drizzle's MySQL driver returns the affected-row count on the statement header. */
+function affectedRowsOf(result: unknown): number {
+  const header = (Array.isArray(result) ? result[0] : result) as
+    | { affectedRows?: number; rowsAffected?: number }
+    | undefined;
+  return Number(header?.affectedRows ?? header?.rowsAffected ?? 0);
+}
 
 /**
  * Accept a saved-plan link only when the caller owns that plan, is an
@@ -420,9 +430,16 @@ async function createOrderPaymentLink(
   }
   // totalAmount is the merchandise subtotal. Normal checkout also collects the
   // quoted freight (zero for pickup) and sales tax, so the payment link must
-  // use the same total or the order is left underpaid. An explicit lower
-  // amount is a partial payment and is capped at the full amount due.
-  const amounts = orderPaymentLinkAmounts(order);
+  // use the same total or the order is left underpaid. An admin-issued coupon
+  // is stored separately in the commerce snapshot; both disappear from the
+  // amount due here. An explicit lower amount is a partial payment and is
+  // capped at the full amount due.
+  const snapshot = await readOrderCostSnapshots(db, [order.id]);
+  const commerce = snapshot.commerce.find((row) => row.orderRequestId === order.id);
+  const amounts = orderPaymentLinkAmounts({
+    ...order,
+    discountCents: dollarsToCents(commerce?.discountAmount),
+  });
   const resolved = resolvePaymentLinkAmount(amounts, requestedCents);
   if (!resolved.ok) {
     const message = resolved.reason === "no_total"
@@ -527,6 +544,11 @@ async function createOrderPaymentLink(
       customerName: order.originatorName ?? undefined,
       affiliateId: order.affiliateId ?? null,
       lineItems: stripeLines,
+      // A partial payment is already an explicit amount; applying the order
+      // coupon on top would discount the link a second time. A Stripe coupon
+      // the sender picks in the confirm dialog is separate and still applies.
+      discountCents: partial ? 0 : amounts.discountCents,
+      couponCode: partial ? null : commerce?.couponCode ?? null,
       couponId,
       successUrl: `${origin}${accountPath}?payment=success`,
       cancelUrl: `${origin}${accountPath}?payment=cancelled`,
@@ -1146,6 +1168,8 @@ export const ordersRouter = router({
         notes: z.string().max(2000).optional(),
 	    storeScope: z.string().trim().min(1).max(255).default("owner"),
         referralCode: z.string().max(32).optional(),
+        /** Admin-issued checkout coupon. The server re-prices it here. */
+        couponCode: z.string().trim().max(64).optional(),
         deliveryMethod: z.enum(["ship", "pickup"]).optional(),
         deliveryLocationType: z.enum(["business", "residential"]).optional(),
         liftgateRequired: z.boolean().optional(),
@@ -1486,10 +1510,10 @@ export const ordersRouter = router({
       );
       // The browser may display an estimate while the customer is choosing a
       // state, but an order stores its rate and amount from the shared server
-      // tax table. This is the amount later sent to Stripe.
+      // tax table. This is the amount later sent to Stripe. Tax is calculated
+      // after any coupon below, on discounted merchandise only.
       const taxState = input.taxState?.trim().toUpperCase() || null;
-      const calculatedTax = taxState ? calcSalesTax(total, taxState) : null;
-      if (taxState && !calculatedTax) {
+      if (taxState && !calcSalesTax(0, taxState)) {
         throw new TRPCError({ code: "BAD_REQUEST", message: "Select a valid two-letter US state for sales tax." });
       }
       const itemCount = normalizedLines.reduce((sum, l) => sum + l.qty, 0);
@@ -1723,6 +1747,50 @@ export const ordersRouter = router({
         }
       }
 
+      // Coupons discount merchandise only, after every line price and freight
+      // quote has been resolved. The code is judged against the server-priced
+      // subtotal and the store the order actually belongs to, never against a
+      // browser-supplied amount or discount.
+      const requestedCouponCode = normalizeCouponCode(input.couponCode);
+      let appliedCoupon: CouponRule | null = null;
+      let couponDiscountCents = 0;
+      if (requestedCouponCode) {
+        const [couponRow] = await db
+          .select()
+          .from(coupons)
+          .where(eq(coupons.code, requestedCouponCode))
+          .limit(1);
+        const couponCheck = evaluateCoupon(couponRow ? {
+          id: couponRow.id,
+          code: couponRow.code,
+          label: couponRow.label,
+          discountType: couponRow.discountType,
+          discountBps: couponRow.discountBps,
+          discountCents: couponRow.discountCents,
+          minSubtotalCents: couponRow.minSubtotalCents,
+          maxUses: couponRow.maxUses,
+          timesUsed: couponRow.timesUsed,
+          startsAt: couponRow.startsAt,
+          endsAt: couponRow.endsAt,
+          active: couponRow.active,
+          affiliateId: couponRow.affiliateId,
+        } : null, {
+          subtotalCents: Math.round(total * 100),
+          affiliateId,
+        });
+        if (!couponCheck.ok) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: couponCheck.message });
+        }
+        appliedCoupon = couponCheck.coupon;
+        couponDiscountCents = couponCheck.amountOffCents;
+      }
+      const discountedMerchandise = Math.max(0, total - couponDiscountCents / 100);
+      const calculatedTax = taxState ? calcSalesTax(discountedMerchandise, taxState) : null;
+      if (taxState && !calculatedTax) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "Select a valid two-letter US state for sales tax." });
+      }
+      const netMerchandise = Number(discountedMerchandise.toFixed(2));
+
       // Resolve each stored display name from the affiliate's own branding
       // records. This protects white-label order records from stale or direct
       // requests carrying a central catalog name.
@@ -1825,49 +1893,68 @@ export const ordersRouter = router({
       const persistedLines = await withDistributorCostSnapshots(db, resolvedLines);
       const requestNumber = makeRequestNumber();
       const accessToken = generateOrderAccessToken();
-      const result = await db.insert(orderRequests).values({
-        orderKind: sampleClaim ? "sample" : "standard",
-        userId: ctx.user?.id ?? null,
-        accessToken,
-        kitchenDesignId,
-        requestNumber,
-        originatorName: input.originatorName ?? ctx.user?.name ?? null,
-        originatorEmail: input.originatorEmail ?? ctx.user?.email ?? null,
-        originatorPhone: input.originatorPhone ?? null,
-        zip: input.zip ?? null,
-        shippingAddressLine1: input.shippingAddressLine1 ?? null,
-        shippingAddressLine2: input.shippingAddressLine2 ?? null,
-        shippingCity: input.shippingCity ?? null,
-        shippingState: input.shippingState ?? null,
-        source: input.source,
-        status: input.submit ? "submitted" : "draft",
-        styleId: persistedStyleId,
-        styleName: resolvedOrderStyleName,
-        tier: resolvedTier,
-        lineItems: persistedLines,
-        itemCount,
-        totalAmount: total > 0 ? total.toFixed(2) : null,
-        notes: input.notes ?? null,
-        affiliateId,
-        referralCode,
-        deliveryMethod,
-        deliveryLocationType,
-        liftgateRequired: deliveryMethod === "ship" && liftgateRequired,
-        freightQuoteCents,
-        freightQuoteVerified,
-        shippingQuoteStatus,
-        shippingEstimateRequestedAt: shippingQuoteStatus === "awaiting_shipping_estimate" ? new Date() : null,
-        manualShippingQuoteRequestedAt: shippingQuoteStatus === "awaiting_manual_shipping_quote" ? new Date() : null,
-        pendingShippingCategories: (input.pendingShippingCategories ?? ruleQuote.categories.filter((row) => row.pendingLabel).map((row) => row.category)).join(",") || null,
-        pickupDistributorId: deliveryMethod === "pickup" ? input.pickupDistributorId ?? null : null,
-        taxState,
-        taxRate: calculatedTax ? String(calculatedTax.taxRate) : null,
-        taxAmount: calculatedTax ? String(calculatedTax.taxAmount.toFixed(2)) : null,
+      // The order and its coupon usage claim commit together. A code at its
+      // limit cannot take the discount, and a failed insert cannot burn a use.
+      const insertId = await db.transaction(async (tx) => {
+        const result = await tx.insert(orderRequests).values({
+          orderKind: sampleClaim ? "sample" : "standard",
+          userId: ctx.user?.id ?? null,
+          accessToken,
+          kitchenDesignId,
+          requestNumber,
+          originatorName: input.originatorName ?? ctx.user?.name ?? null,
+          originatorEmail: input.originatorEmail ?? ctx.user?.email ?? null,
+          originatorPhone: input.originatorPhone ?? null,
+          zip: input.zip ?? null,
+          shippingAddressLine1: input.shippingAddressLine1 ?? null,
+          shippingAddressLine2: input.shippingAddressLine2 ?? null,
+          shippingCity: input.shippingCity ?? null,
+          shippingState: input.shippingState ?? null,
+          source: input.source,
+          status: input.submit ? "submitted" : "draft",
+          styleId: persistedStyleId,
+          styleName: resolvedOrderStyleName,
+          tier: resolvedTier,
+          lineItems: persistedLines,
+          itemCount,
+          totalAmount: total > 0 ? total.toFixed(2) : null,
+          notes: input.notes ?? null,
+          affiliateId,
+          referralCode,
+          deliveryMethod,
+          deliveryLocationType,
+          liftgateRequired: deliveryMethod === "ship" && liftgateRequired,
+          freightQuoteCents,
+          freightQuoteVerified,
+          shippingQuoteStatus,
+          shippingEstimateRequestedAt: shippingQuoteStatus === "awaiting_shipping_estimate" ? new Date() : null,
+          manualShippingQuoteRequestedAt: shippingQuoteStatus === "awaiting_manual_shipping_quote" ? new Date() : null,
+          pendingShippingCategories: (input.pendingShippingCategories ?? ruleQuote.categories.filter((row) => row.pendingLabel).map((row) => row.category)).join(",") || null,
+          pickupDistributorId: deliveryMethod === "pickup" ? input.pickupDistributorId ?? null : null,
+          taxState,
+          taxRate: calculatedTax ? String(calculatedTax.taxRate) : null,
+          taxAmount: calculatedTax ? String(calculatedTax.taxAmount.toFixed(2)) : null,
+        });
+        const id = (result as unknown as [{ insertId: number }])[0].insertId;
+        if (appliedCoupon && input.submit) {
+          const claim = await tx
+            .update(coupons)
+            .set({ timesUsed: sql`${coupons.timesUsed} + 1` })
+            .where(and(
+              eq(coupons.id, appliedCoupon.id),
+              or(isNull(coupons.maxUses), sql`${coupons.timesUsed} < ${coupons.maxUses}`),
+            ));
+          if (affectedRowsOf(claim) === 0) {
+            throw new TRPCError({ code: "CONFLICT", message: "That coupon has reached its usage limit." });
+          }
+        }
+        return id;
       });
-      const insertId = (result as unknown as [{ insertId: number }])[0].insertId;
       await persistOrderCostSnapshot(db, insertId, persistedLines, {
         carrier: shippingCarrier,
         service: shippingService,
+        discountAmount: couponDiscountCents > 0 ? (couponDiscountCents / 100).toFixed(2) : null,
+        couponCode: appliedCoupon?.code ?? null,
       });
 
       // Cart reminders: a signed-in shopper who submits an order is never
@@ -1921,7 +2008,7 @@ export const ordersRouter = router({
             input.shippingState,
             input.zip,
           ].filter(Boolean).join(", ") || input.zip) || null,
-          estimatedValue: total > 0 ? total.toFixed(2) : null,
+          estimatedValue: netMerchandise > 0 ? netMerchandise.toFixed(2) : null,
           source: "order_request",
           referralCode,
         });
@@ -1982,7 +2069,7 @@ export const ordersRouter = router({
             tier: input.tier,
             styleName: persistedStyleName,
             itemCount,
-            totalAmount: total > 0 ? Number(total.toFixed(2)) : null,
+            totalAmount: netMerchandise > 0 ? Number(netMerchandise.toFixed(2)) : null,
             deliveryMethod: input.deliveryMethod ?? "ship",
           },
           link: `/admin/orders/${insertId}`,
@@ -2995,13 +3082,20 @@ export const ordersRouter = router({
       const merchandiseCents = Math.max(0, Math.round(Number(order.totalAmount ?? 0) * 100));
       const freightCents = order.deliveryMethod === "pickup" ? 0 : order.freightQuoteCents;
       const salesTaxCents = Math.max(0, Math.round(Number(order.taxAmount ?? 0) * 100));
+      const statusSnapshots = await readOrderCostSnapshots(db, [order.id]);
+      const statusCommerce = statusSnapshots.commerce.find((row) => row.orderRequestId === order.id);
+      const discountCents = Math.min(
+        merchandiseCents,
+        dollarsToCents(statusCommerce?.discountAmount) ?? 0,
+      );
       return {
         requestNumber: order.requestNumber,
         paid: order.status === "confirmed" && Boolean(order.stripePaymentIntentId),
         paymentPending: order.status === "submitted",
-        amountCents: merchandiseCents + freightCents + salesTaxCents,
+        amountCents: merchandiseCents - discountCents + freightCents + salesTaxCents,
         breakdown: {
           merchandiseCents,
+          discountCents,
           freightCents,
           salesTaxCents,
           damageFeeCents: 0,
@@ -3073,6 +3167,12 @@ export const ordersRouter = router({
       if (merchandiseCents <= 0) {
         throw new TRPCError({ code: "BAD_REQUEST", message: "No priced items are available to charge." });
       }
+      const checkoutSnapshots = await readOrderCostSnapshots(db, [order.id]);
+      const checkoutCommerce = checkoutSnapshots.commerce.find((row) => row.orderRequestId === order.id);
+      const couponDiscountCents = Math.min(
+        merchandiseCents,
+        dollarsToCents(checkoutCommerce?.discountAmount) ?? 0,
+      );
 
       const verifiedFreightCents = order.deliveryMethod === "pickup" ? 0 : order.freightQuoteCents;
       if (order.deliveryMethod === "ship" && !order.freightQuoteVerified) {
@@ -3118,6 +3218,8 @@ export const ordersRouter = router({
         customerName: order.originatorName ?? ctx.user.name ?? undefined,
         affiliateId: order.affiliateId,
         userId: ctx.user.id,
+        discountCents: couponDiscountCents,
+        couponCode: checkoutCommerce?.couponCode ?? null,
         successUrl: `${origin}${checkoutPathPrefix}/checkout/success?session_id={CHECKOUT_SESSION_ID}`,
         cancelUrl: `${origin}${checkoutPathPrefix}/checkout/cancelled?order=${order.id}`,
       });
@@ -3125,9 +3227,10 @@ export const ordersRouter = router({
       return {
         url,
         sessionId,
-        amountCents: merchandiseCents + verifiedFreightCents + salesTaxCents,
+        amountCents: merchandiseCents - couponDiscountCents + verifiedFreightCents + salesTaxCents,
         breakdown: {
           merchandiseCents,
+          discountCents: couponDiscountCents,
           freightCents: verifiedFreightCents,
           salesTaxCents,
           damageFeeCents: 0,
