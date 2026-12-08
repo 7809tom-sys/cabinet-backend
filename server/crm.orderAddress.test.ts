@@ -1,9 +1,12 @@
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import { appRouter } from "./routers";
 import type { TrpcContext } from "./_core/context";
 import { getDb } from "./db";
 import { crmDeals, orderRequests } from "../drizzle/schema";
+import { armTestDatabase, openGuardedTestDatabase, shouldRunDatabaseTest } from "./testDatabaseGuard";
+
+armTestDatabase();
 
 function adminContext(host = "www.cabinetdealz.com"): TrpcContext {
   return {
@@ -13,7 +16,11 @@ function adminContext(host = "www.cabinetdealz.com"): TrpcContext {
   } as unknown as TrpcContext;
 }
 
-describe("checkout address and CRM order import", () => {
+describe.skipIf(!shouldRunDatabaseTest())("checkout address and CRM order import", () => {
+  beforeAll(async () => {
+    await openGuardedTestDatabase();
+  });
+
   it("copies the complete saved delivery address into the CRM deal location", { timeout: 30_000 }, async () => {
     const db = await getDb();
     if (!db) return;
@@ -52,7 +59,11 @@ describe("checkout address and CRM order import", () => {
   });
 });
 
-describe("staging checkout safety", () => {
+describe.skipIf(!shouldRunDatabaseTest())("staging checkout safety", () => {
+  beforeAll(async () => {
+    await openGuardedTestDatabase();
+  });
+
   it("rejects submitted order creation on the staging host", async () => {
     const caller = appRouter.createCaller(adminContext("cabinetz-dq7pucbp.manus.space"));
     await expect(caller.orders.createRequest({
