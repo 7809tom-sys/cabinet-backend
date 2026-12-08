@@ -298,6 +298,13 @@ export async function activateMembership(
     term: MembershipTerm;
     paidAtMs: number;
     stripeSubscriptionId?: string | null;
+    /**
+     * True when this is the first activation after an unpaid signup. A
+     * self-serve store is created with storefrontEnabled=false and opens only
+     * when its membership is paid. Renewals and admin-disabled stores do not
+     * pass this flag, so their storefront switch is left alone.
+     */
+    enableStorefront?: boolean;
   },
 ): Promise<void> {
   const option = MEMBERSHIP_PLAN_OPTIONS[input.plan];
@@ -316,6 +323,7 @@ export async function activateMembership(
           membershipExpiresAt: expiresAt,
           membershipCommittedUntil: committedUntil,
           membershipCancelledAt: null,
+          ...(input.enableStorefront ? { storefrontEnabled: true } : {}),
           ...(input.stripeSubscriptionId ? { membershipStripeSubscriptionId: input.stripeSubscriptionId } : {}),
         })
         .where(eq(affiliates.id, input.affiliateId)),
@@ -327,6 +335,7 @@ export async function activateMembership(
           membershipFeeCents: option.amountCents,
           membershipPaidAt: paidAt,
           membershipExpiresAt: expiresAt,
+          ...(input.enableStorefront ? { storefrontEnabled: true } : {}),
         })
         .where(eq(affiliates.id, input.affiliateId)),
   );
@@ -353,7 +362,7 @@ export async function markInvoicePaid(
   if (inv.status === "paid") return { ok: true, alreadyPaid: true };
 
   const plan = input.planOverride ?? inv.membershipPlan;
-  const { term } = await planPaymentTerm(db, inv.affiliateId, plan, input.paidAtMs);
+  const { term, snapshotBefore } = await planPaymentTerm(db, inv.affiliateId, plan, input.paidAtMs);
   const paidAt = new Date(input.paidAtMs);
   const periodEnd = new Date(term.periodEndMs);
   const committedUntil = new Date(term.commitmentEndsAtMs);
@@ -391,7 +400,13 @@ export async function markInvoicePaid(
         .where(eq(affiliateInvoices.id, inv.id)),
   );
 
-  await activateMembership(db, { affiliateId: inv.affiliateId, plan, term, paidAtMs: input.paidAtMs });
+  await activateMembership(db, {
+    affiliateId: inv.affiliateId,
+    plan,
+    term,
+    paidAtMs: input.paidAtMs,
+    enableStorefront: snapshotBefore?.status !== "active",
+  });
 
   return { ok: true, alreadyPaid: false, periodEnd, committedUntil, plan };
 }
@@ -442,7 +457,7 @@ export async function recordStripeMembershipPayment(
   const targetInvoiceId = input.invoiceId ?? adoptedOpenId;
   const targetInvoice = targetInvoiceId != null ? await getInvoice(db, targetInvoiceId) : null;
 
-  const { term } = await planPaymentTerm(db, input.affiliateId, input.plan, input.paidAtMs);
+  const { term, snapshotBefore } = await planPaymentTerm(db, input.affiliateId, input.plan, input.paidAtMs);
   const periodNumber = await nextPeriodNumber(db, input.affiliateId, input.plan);
 
   if (targetInvoice?.status === "paid") {
@@ -508,6 +523,7 @@ export async function recordStripeMembershipPayment(
     term,
     paidAtMs: input.paidAtMs,
     stripeSubscriptionId: input.stripeSubscriptionId ?? null,
+    enableStorefront: snapshotBefore?.status !== "active",
   });
 
   return { applied: true, periodEnd: new Date(term.periodEndMs), committedUntil: new Date(term.commitmentEndsAtMs) };

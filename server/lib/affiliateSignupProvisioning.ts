@@ -169,7 +169,10 @@ export async function ensureAffiliateStoreForSignup(
     referralCode,
     commissionRate: "0.0500",
     status: "active",
-    storefrontEnabled: true,
+    // The store exists for the dashboard immediately, but it is not public
+    // until the membership checkout completes. The membership webhook turns
+    // this on (and the owner cannot turn it on early).
+    storefrontEnabled: false,
     userId: input.userId,
     template: blueprint.template,
     primaryColor: blueprint.primaryColor,

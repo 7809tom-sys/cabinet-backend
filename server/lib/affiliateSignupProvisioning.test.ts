@@ -41,7 +41,7 @@ describe("affiliate signup store provisioning", () => {
       email: owner.email,
       userId: 41,
       status: "active",
-      storefrontEnabled: true,
+      storefrontEnabled: false,
       commissionRate: "0.0500",
       defaultMarkupBps: 4000,
       hardwareMarkupBps: 4000,

@@ -5,8 +5,11 @@ Two changes ship together:
 1. **Self-serve affiliate signup creates the store.** A person who creates an
    account from `/signin?portal=affiliate` is linked to their own storefront on
    first sign-in. The store gets a unique slug, referral code, 40% starting
-   markup, the standard storefront defaults, and `users.role = partner`. An
+   markup, the standard storefront default, and `users.role = partner`. An
    admin-created store with the same email is linked instead of duplicated.
+   The storefront is created **offline** (`storefrontEnabled = false`) and opens
+   automatically when the membership payment webhook activates the membership.
+   An unpaid owner cannot turn it on from the dashboard.
 2. **Coupon codes are managed in the admin panel.** A new **Sales & Orders →
    Coupons** tab creates percent or fixed-amount codes, limits them to one
    storefront, sets a minimum merchandise subtotal, a usage cap, and a date
@@ -50,8 +53,10 @@ test code (10% off, every store, unlimited uses).
 3. Confirm the email if Supabase requires it, then sign in. The account lands
    on `/affiliate`, and **My Store** resolves to a newly created storefront with
    the person's name or company as the store name.
-4. Visit `/store/<new-slug>` to see the storefront. Rename the store or change
-   its branding from the affiliate dashboard if needed.
+4. Visit `/store/<new-slug>` before paying: it should **not** load publicly, and
+   the dashboard should show “Your storefront is not public yet.”
+5. Complete the membership checkout. The Stripe webhook sets the membership
+   active and turns the storefront on; `/store/<new-slug>` now loads.
 
 If the first storefront provision ever fails, the next sign-in retries the
 same idempotent step; the account itself is never blocked.

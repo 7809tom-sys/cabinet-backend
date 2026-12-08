@@ -22,6 +22,7 @@ import { buildAffiliateSetupInvite } from "../affiliateSetupInvite";
 import { resolveAffiliateAccess } from "../lib/affiliateAccess";
 import { assertAffiliateMarkupsMeetFloor, loadAffiliatePricingById } from "../lib/affiliateStorefrontPricing";
 import { affiliateTierDashboard, affiliateTierView, checkedTierDraft, nextTierCode } from "../lib/affiliateTierPricing";
+import { effectiveMembershipStatus, loadMembershipSnapshot } from "../lib/affiliateMembership";
 import { unassignedAffiliateTier } from "@shared/affiliatePricingTier";
 import { toAdminAffiliate, toPublicStorefront, toViewerAffiliate } from "../lib/affiliatePrivacy";
 import { encryptW9TaxId, maskW9TaxId, w9TaxIdLast4 } from "../lib/w9TaxIdCrypto";
@@ -1029,6 +1030,20 @@ export const affiliatesRouter = router({
       // Admins can pass an explicit affiliateId so they edit the affiliate they
       // are actually viewing instead of falling back to the first row.
       const targetId = await assertCanEditStorefront(ctx, affiliateId);
+      // A self-serve storefront is created offline. Only a paid membership may
+      // turn it on; otherwise the affiliate could publish it before checkout.
+      if (fields.storefrontEnabled === true && ctx.user.role !== "admin") {
+        const membership = await loadMembershipSnapshot(db, targetId);
+        const status = membership
+          ? effectiveMembershipStatus(membership, Date.now())
+          : "pending";
+        if (status !== "active") {
+          throw new TRPCError({
+            code: "PRECONDITION_FAILED",
+            message: "Your storefront opens after your affiliate membership is paid. Complete the membership checkout to publish it.",
+          });
+        }
+      }
       const set: Record<string, unknown> = { ...fields };
       applyWhiteLabelWrite(set);
       Object.keys(set).forEach((k) => set[k] === undefined && delete set[k]);
