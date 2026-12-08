@@ -741,7 +741,7 @@ export function photoRenderProvenanceSummary(provenance: PhotoRenderProvenanceIn
  * taken from the product database (never from the browser), so Google renders
  * the real material instead of guessing.
  */
-async function geminiMaterialReferences(
+export async function geminiMaterialReferences(
   db: NonNullable<Awaited<ReturnType<typeof getDb>>>,
   provenance: PhotoRenderProvenanceInput,
 ) {
@@ -767,7 +767,11 @@ async function geminiMaterialReferences(
   for (const entry of wanted.slice(0, 6)) {
     try {
       let url = entry.url;
-      if (!url && entry.productId) {
+      // A cabinet's (or island's) productId is a door-style ID, not a Pelican
+      // product ID, so it must never be looked up in pelicanProducts. A cabinet with no
+      // fetchable swatch (for example a browser-only pre-tinted stain texture)
+      // is skipped here and Gemini uses the locked Designer JPEG (image 1).
+      if (!url && entry.productId && entry.role !== "cabinet" && entry.role !== "island") {
         const [product] = await db.select({ materialImageUrl: pelicanProducts.materialImageUrl, imageUrl: pelicanProducts.imageUrl }).from(pelicanProducts).where(eq(pelicanProducts.id, entry.productId)).limit(1);
         url = product?.materialImageUrl ?? product?.imageUrl ?? null;
       }
