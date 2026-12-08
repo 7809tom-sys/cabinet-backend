@@ -27,6 +27,9 @@ function fakeDb() {
           membershipCommittedUntil: null,
           membershipCancelledAt: null,
           membershipStripeSubscriptionId: null,
+          // A self-serve signup creates the store offline. Paying the first
+          // membership opens it.
+          storefrontEnabled: false,
         },
       ],
     },
@@ -93,6 +96,7 @@ describe("membership webhook routing", () => {
     expect(affiliate.membershipStatus).toBe("active");
     expect(affiliate.membershipPlan).toBe("monthly");
     expect(affiliate.membershipStripeSubscriptionId).toBe("sub_777");
+    expect(affiliate.storefrontEnabled).toBe(true);
     expect((affiliate.membershipExpiresAt as Date).toISOString()).toBe("2026-04-10T09:00:00.000Z");
     expect((affiliate.membershipCommittedUntil as Date).toISOString()).toBe("2026-06-10T09:00:00.000Z");
   });
