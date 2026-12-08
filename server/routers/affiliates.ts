@@ -15,7 +15,7 @@ import {
 } from "../_core/trpc";
 import { getDb } from "../db";
 import { invalidatePublicCatalogCache } from "../lib/publicCatalogCache";
-import { affiliates, affiliatePricingTiers, affiliateTestimonials, orderRequests, affiliateStyleBranding, affiliateDistributorSelections, affiliateFeaturedDistributorEvents, doorStyles, distributors, distributorSkus, affiliatePayouts, affiliateBannerSchedules, affiliatePromoDiscounts, designConsultations, designLeads, affiliateTeamMembers, affiliateHardwareCommissionSnapshots, users } from "../../drizzle/schema";
+import { affiliates, affiliatePricingTiers, affiliateTestimonials, orderRequests, affiliateStyleBranding, affiliateDistributorSelections, affiliateFeaturedDistributorEvents, doorStyles, distributors, distributorSkus, affiliatePayouts, affiliateBannerSchedules, affiliatePromoDiscounts, designConsultations, designLeads, affiliateTeamMembers, affiliateHardwareCommissionSnapshots, users, affiliateInvoices, affiliateStorefrontClaims, kitchenDesigns, crmDeals, affiliateDocuments, affiliateLegalSignatures } from "../../drizzle/schema";
 import { resendConfigured, sendEmail } from "../email";
 import { buildSalesDemoInvite, deliverInviteThenGrant, SALES_DEMO_AFFILIATE_SLUG, SALES_DEMO_TEAM_ACCESS } from "../salesDemoInvite";
 import { buildAffiliateSetupInvite } from "../affiliateSetupInvite";
@@ -772,6 +772,11 @@ export const affiliatesRouter = router({
         throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database not available" });
       const { id, commissionRate, slug: requestedSlug, ...rest } = input;
       const set: Record<string, unknown> = { ...rest };
+      // Suspending an affiliate also takes its storefront offline. The status
+      // alone does not stop a direct /store/<slug> visit.
+      if (input.status === "paused" || input.status === "inactive") {
+        set.storefrontEnabled = false;
+      }
       if (commissionRate !== undefined) set.commissionRate = commissionRate.toFixed(4);
       if (requestedSlug !== undefined) {
         // Admin rename. The claim row keeps the slug the affiliate claimed, so
@@ -804,6 +809,81 @@ export const affiliatesRouter = router({
       if (Object.keys(set).length === 0) return { id };
       await db.update(affiliates).set(set).where(eq(affiliates.id, id));
       return { id };
+    }),
+
+  // ─── Admin: delete an affiliate ───────────────────────────────────────────
+  // A store with any order, invoice, payout, saved design, CRM deal, legal
+  // signature, or onboarding document is financial/legal history and must be
+  // suspended instead. A clean test store is removed with its team, claims, and
+  // affiliate-scoped presentation rows.
+  adminDelete: adminProcedure
+    .input(z.object({ id: z.number().int().positive() }))
+    .mutation(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database not available" });
+      const [affiliate] = await db.select().from(affiliates).where(eq(affiliates.id, input.id)).limit(1);
+      if (!affiliate) throw new TRPCError({ code: "NOT_FOUND", message: "Affiliate not found." });
+
+      const countRows = await Promise.all([
+        db.select({ n: sql<number>`count(*)` }).from(orderRequests).where(eq(orderRequests.affiliateId, input.id)),
+        db.select({ n: sql<number>`count(*)` }).from(affiliateInvoices).where(eq(affiliateInvoices.affiliateId, input.id)),
+        db.select({ n: sql<number>`count(*)` }).from(affiliatePayouts).where(eq(affiliatePayouts.affiliateId, input.id)),
+        db.select({ n: sql<number>`count(*)` }).from(kitchenDesigns).where(eq(kitchenDesigns.affiliateId, input.id)),
+        db.select({ n: sql<number>`count(*)` }).from(crmDeals).where(eq(crmDeals.affiliateId, input.id)),
+        db.select({ n: sql<number>`count(*)` }).from(affiliateDocuments).where(eq(affiliateDocuments.affiliateId, input.id)),
+        db.select({ n: sql<number>`count(*)` }).from(affiliateLegalSignatures).where(eq(affiliateLegalSignatures.affiliateId, input.id)),
+        db.select({ n: sql<number>`count(*)` }).from(affiliateHardwareCommissionSnapshots).where(eq(affiliateHardwareCommissionSnapshots.affiliateId, input.id)),
+        db.select({ n: sql<number>`count(*)` }).from(designConsultations).where(eq(designConsultations.affiliateId, input.id)),
+        db.select({ n: sql<number>`count(*)` }).from(designLeads).where(eq(designLeads.affiliateId, input.id)),
+      ]);
+      const counts = {
+        orders: Number(countRows[0][0]?.n ?? 0),
+        invoices: Number(countRows[1][0]?.n ?? 0),
+        payouts: Number(countRows[2][0]?.n ?? 0),
+        savedDesigns: Number(countRows[3][0]?.n ?? 0),
+        crmDeals: Number(countRows[4][0]?.n ?? 0),
+        documents: Number(countRows[5][0]?.n ?? 0),
+        legalSignatures: Number(countRows[6][0]?.n ?? 0),
+        hardwareSales: Number(countRows[7][0]?.n ?? 0),
+        consultations: Number(countRows[8][0]?.n ?? 0),
+        designLeads: Number(countRows[9][0]?.n ?? 0),
+      };
+      const blockers = Object.entries(counts).filter(([, count]) => count > 0);
+      if (blockers.length > 0) {
+        const labels: Record<string, string> = {
+          orders: "orders",
+          invoices: "invoices",
+          payouts: "payouts",
+          savedDesigns: "saved designs",
+          crmDeals: "CRM deals",
+          documents: "documents",
+          legalSignatures: "signed agreements",
+          hardwareSales: "hardware commission records",
+          consultations: "consultations",
+          designLeads: "design leads",
+        };
+        throw new TRPCError({
+          code: "CONFLICT",
+          message: `This affiliate has ${blockers.map(([name, count]) => `${count} ${labels[name] ?? name}`).join(", ")}. Suspend it instead of deleting it.`,
+        });
+      }
+
+      await db.transaction(async (tx) => {
+        await tx.delete(affiliateTeamMembers).where(eq(affiliateTeamMembers.affiliateId, input.id));
+        await tx.delete(affiliateStorefrontClaims).where(eq(affiliateStorefrontClaims.affiliateId, input.id));
+        await tx.delete(affiliateStyleBranding).where(eq(affiliateStyleBranding.affiliateId, input.id));
+        await tx.delete(affiliateDistributorSelections).where(eq(affiliateDistributorSelections.affiliateId, input.id));
+        await tx.delete(affiliateTestimonials).where(eq(affiliateTestimonials.affiliateId, input.id));
+        await tx.delete(affiliateBannerSchedules).where(eq(affiliateBannerSchedules.affiliateId, input.id));
+        await tx.delete(affiliatePromoDiscounts).where(eq(affiliatePromoDiscounts.affiliateId, input.id));
+        await tx.delete(affiliateFeaturedDistributorEvents).where(eq(affiliateFeaturedDistributorEvents.affiliateId, input.id));
+        if (affiliate.userId != null) {
+          await tx.update(users).set({ signupAffiliateId: null }).where(eq(users.id, affiliate.userId));
+          await tx.update(users).set({ role: "user" }).where(and(eq(users.id, affiliate.userId), eq(users.role, "partner")));
+        }
+        await tx.delete(affiliates).where(eq(affiliates.id, input.id));
+      });
+      return { ok: true as const, id: input.id };
     }),
   // ─── Admin: manage the affiliate's sign-in identity ───────────────────────
   // This intentionally creates/updates a normal user account, never an admin
