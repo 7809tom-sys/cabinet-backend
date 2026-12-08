@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ROOM_SCENE_3D_REFERENCE_RULE, ROOM_SCENE_CABINETRY_RULE } from "../lib/roomScenePromptRules";
-import { canonicalizeDeterministicRenderProvenance, exactPlanPrompt, normalizePhotoQualityMaterialUrl, photoQualityLeadSchema, photoRenderProvenanceSchema, photoRenderProvenanceSummary, readJpegDimensions } from "./designPhotoRenders";
+import { canonicalizeDeterministicRenderProvenance, exactPlanPrompt, geminiMaterialReferences, normalizePhotoQualityMaterialUrl, photoQualityLeadSchema, photoRenderProvenanceSchema, photoRenderProvenanceSummary, readJpegDimensions } from "./designPhotoRenders";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 
@@ -84,6 +84,50 @@ describe("design photo render safeguards", () => {
         ? { ...material, materialImageUrl: "https://untrusted.example/floor.webp" }
         : material),
     })).toThrow("Material references must be CabinetDealz or manufacturer image URLs.");
+  });
+
+  it("never looks up a cabinet door-style ID in the Pelican products table when the cabinet has no swatch", async () => {
+    const lookedUp: unknown[] = [];
+    const fakeDb = {
+      select: () => ({
+        from: (table: unknown) => ({
+          where: () => ({
+            limit: async () => {
+              lookedUp.push(table);
+              return [];
+            },
+          }),
+        }),
+      }),
+    } as unknown as Parameters<typeof geminiMaterialReferences>[0];
+    const provenance = photoRenderProvenanceSchema.parse({
+      contractVersion: "exact-plan-v1",
+      designId: 42,
+      designRevision: null,
+      planFingerprint: "e".repeat(64),
+      geometryLock: "locked-current-plan-with-placed-cabinets-and-openings",
+      camera: { position: [1, 2, 3], target: [4, 5, 6], zoom: 1.25 },
+      materials: [
+        // Door-style ID 12 with no fetchable swatch (a browser-only stain texture).
+        { role: "cabinet", productId: 12, name: "Oxford Toffee", materialImageUrl: null },
+        // A Pelican countertop with no swatch still falls back to its product row.
+        { role: "countertop", productId: 21, name: "Bedrock 3cm", materialImageUrl: null },
+        { role: "flooring", productId: null, name: null, materialImageUrl: null },
+        { role: "backsplash", productId: null, name: null, materialImageUrl: null },
+        { role: "faucet", productId: null, name: null, materialImageUrl: null },
+        { role: "sink", productId: null, name: null, materialImageUrl: null },
+      ],
+      materialManifest: [{ id: "cabinet:0", role: "cabinet door/finish", label: "B24 — Base", itemIds: ["cab-1"], referenceUrl: null, referenceSource: "locked-designer-jpeg", provenance: "cabinet door/finish: B24 — Base" }],
+      missingMaterialInputs: [],
+      sourceImageHash: "f".repeat(64),
+      generationMethod: "manual-final-review-gemini-nano-banana-v1",
+    });
+
+    const references = await geminiMaterialReferences(fakeDb, provenance);
+
+    expect(references).toEqual([]);
+    // Exactly one lookup: the countertop's Pelican product. None for the cabinet.
+    expect(lookedUp).toHaveLength(1);
   });
 
   it("requires a consented, contactable customer lead shape for customer Photo Quality requests", () => {
