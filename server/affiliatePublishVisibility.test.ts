@@ -8,7 +8,7 @@ describe("affiliate publish visibility", () => {
   it("resolves the closet program from the Saunders vendor, not any vendor", () => {
     const source = read("server/lib/affiliateFeaturePublish.ts");
     expect(source).toContain('CLOSET_VENDOR_SOURCE_KEY = "saunders-closets"');
-    expect(source).toContain("isApproved !== false");
+    expect(source).toContain("publishFlagOn(");
     expect(source).toContain("affiliateFeatureAvailability");
     expect(source).toContain('featureKeys[0] === "closet_studio"');
   });

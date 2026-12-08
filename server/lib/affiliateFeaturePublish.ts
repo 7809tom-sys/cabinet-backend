@@ -235,9 +235,9 @@ export type AffiliateFeatureAvailability = {
   platformCatalogs: AffiliatePlatformCatalogs;
 };
 
-async function closetVendorRow(db: Database): Promise<{ id: number; isApproved: boolean | null } | null> {
+async function closetVendorRow(db: Database): Promise<{ id: number } | null> {
   const [row] = await db
-    .select({ id: vendorLines.id, isApproved: vendorLines.isApproved })
+    .select({ id: vendorLines.id })
     .from(vendorLines)
     .where(eq(vendorLines.sourceKey, CLOSET_VENDOR_SOURCE_KEY))
     .limit(1);
@@ -269,7 +269,7 @@ export async function affiliateFeatureAvailability(
   ]);
 
   const closetFeature = (feature: "closet_studio" | "closet_catalog") =>
-    Boolean(closetVendor && closetVendor.isApproved !== false && publishFlagOn(
+    Boolean(closetVendor && publishFlagOn(
       rows,
       { kind: "vendor", id: closetVendor.id },
       [feature],

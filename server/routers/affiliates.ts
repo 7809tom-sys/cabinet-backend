@@ -444,7 +444,15 @@ export const affiliatesRouter = router({
         .where(and(eq(affiliateTestimonials.affiliateId, a.id), eq(affiliateTestimonials.isPublished, true)))
         .orderBy(desc(affiliateTestimonials.createdAt))
         .limit(6);
-      return { ...toPublicStorefront(a), testimonials };
+      // Public pages need the same switches the affiliate sees (Closet Studio,
+      // Pelican surfaces, hardware). These are booleans only.
+      const availability = await affiliateFeatureAvailability(db, a.id, null);
+      return {
+        ...toPublicStorefront(a),
+        testimonials,
+        features: availability.features,
+        platformCatalogs: availability.platformCatalogs,
+      };
     }),
 
   // ─── Public: resolve a referral code (for attribution / validation) ────────
