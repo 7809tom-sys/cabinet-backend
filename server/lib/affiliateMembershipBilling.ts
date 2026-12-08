@@ -19,6 +19,7 @@ import {
   type MembershipTerm,
 } from "@shared/affiliateMembershipPlans";
 import {
+  effectiveMembershipStatus,
   isMissingMembershipColumnError,
   loadMembershipSnapshot,
   type Database,
@@ -405,7 +406,7 @@ export async function markInvoicePaid(
     plan,
     term,
     paidAtMs: input.paidAtMs,
-    enableStorefront: snapshotBefore?.status !== "active",
+    enableStorefront: !snapshotBefore || effectiveMembershipStatus(snapshotBefore, Date.now()) !== "active",
   });
 
   return { ok: true, alreadyPaid: false, periodEnd, committedUntil, plan };
@@ -523,7 +524,7 @@ export async function recordStripeMembershipPayment(
     term,
     paidAtMs: input.paidAtMs,
     stripeSubscriptionId: input.stripeSubscriptionId ?? null,
-    enableStorefront: snapshotBefore?.status !== "active",
+    enableStorefront: !snapshotBefore || effectiveMembershipStatus(snapshotBefore, Date.now()) !== "active",
   });
 
   return { applied: true, periodEnd: new Date(term.periodEndMs), committedUntil: new Date(term.commitmentEndsAtMs) };

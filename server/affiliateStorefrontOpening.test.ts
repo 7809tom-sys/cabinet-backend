@@ -10,7 +10,7 @@ describe("affiliate storefront opening", () => {
     expect(provisioning).toContain("storefrontEnabled: false");
 
     const billing = source("server/lib/affiliateMembershipBilling.ts");
-    expect(billing).toContain("enableStorefront: snapshotBefore?.status !== \"active\"");
+    expect(billing).toContain('enableStorefront: !snapshotBefore || effectiveMembershipStatus(snapshotBefore, Date.now()) !== "active"');
     expect(billing).toContain("...(input.enableStorefront ? { storefrontEnabled: true } : {})");
   });
 
