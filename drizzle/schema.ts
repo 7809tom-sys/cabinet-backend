@@ -2322,6 +2322,16 @@ export const affiliates = mysqlTable("affiliates", {
   // Canonical public profile list for the storefront. facebookUrl and
   // instagramUrl are mirrored from the Facebook and Instagram entries.
   socialLinks: json("socialLinks").$type<AffiliateSocialLink[] | null>(),
+  // Google Business Profile place ID used to show the store's own Google
+  // reviews. Only the place ID is stored indefinitely; review content is fetched
+  // live and never cached. API keys are encrypted at rest (see
+  // server/lib/googleReviewsCrypto.ts) and never returned to a browser.
+  googlePlaceId: varchar("googlePlaceId", { length: 512 }),
+  googlePlaceRefreshedAt: timestamp("googlePlaceRefreshedAt"),
+  googlePlacesApiKeyEnc: text("googlePlacesApiKeyEnc"),
+  googleMapsEmbedApiKeyEnc: text("googleMapsEmbedApiKeyEnc"),
+  googlePlacesApiKeyUpdatedAt: timestamp("googlePlacesApiKeyUpdatedAt"),
+  googleMapsEmbedApiKeyUpdatedAt: timestamp("googleMapsEmbedApiKeyUpdatedAt"),
   // White-label presentation. Public contact is opt-in so the account email
   // and phone are never copied onto the storefront by default.
   logoDarkUrl: varchar("logoDarkUrl", { length: 512 }),

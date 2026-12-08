@@ -69,6 +69,7 @@ import { vendorsRouter } from "./routers/vendors";
 import { surfacesRouter } from "./routers/surfaces";
 import { promotionsRouter } from "./routers/promotions";
 import { couponsRouter } from "./routers/coupons";
+import { googleReviewsRouter } from "./routers/googleReviews";
 import { galleryRouter } from "./routers/gallery";
 import { analyticsRouter } from "./routers/analytics";
 import { fixturePhotoRouter } from "./routers/fixturePhoto";
@@ -203,6 +204,8 @@ export const appRouter = router({
   // Admin-issued checkout coupon codes. `validate` is public because the cart
   // preview is anonymous; order submission re-prices the code on the server.
   coupons: couponsRouter,
+  // Public storefront Google reviews and the owner's write-only credentials.
+  googleReviews: googleReviewsRouter,
   affiliates: affiliatesRouter,
   // Affiliate onboarding documents (Feature 3 of 6): driver's license, SSN
   // card, business card, and optional reseller certificate, all in the private
