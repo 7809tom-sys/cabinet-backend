@@ -48,6 +48,18 @@ function collectTokens(node: unknown, out: Token[]): void {
 
 type Condition = { column: string; op: "eq" | "null" | "notNull" | "in"; value?: unknown };
 
+// `inArray(col, values)` emits one Param per value with no SQL text between
+// them. Collect every Param up to the next SQL text so `id IN (1, 2)` keeps both.
+function consecutiveParams(tokens: Token[], start: number): unknown[] {
+  const values: unknown[] = [];
+  for (let next = start; next < tokens.length; next += 1) {
+    const token = tokens[next];
+    if (token.kind !== "param") break;
+    values.push(token.value);
+  }
+  return values;
+}
+
 function readConditions(where: unknown): Condition[] {
   const tokens: Token[] = [];
   collectTokens(where, tokens);
@@ -74,7 +86,7 @@ function readConditions(where: unknown): Condition[] {
           : operand?.kind === "param" && Array.isArray(operand.value)
             ? operand.value
             : operand?.kind === "param"
-              ? [operand.value]
+              ? consecutiveParams(tokens, index + 2)
               : undefined;
       conditions.push({ column: token.name, op: "in", value });
       continue;
