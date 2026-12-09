@@ -72,6 +72,8 @@ import { contactEmailToBackfill, loadDealInvoiceRecipient, usableInvoiceEmail } 
 import { buildOrderDistributorMessage } from "../lib/orderSideEffects";
 import { createDistributorPoPdf } from "../lib/distributorPoPdf";
 import { crmHtmlToText, crmMailboxVisible, sanitizeCrmEmailHtml } from "@shared/crmMailbox";
+import { selectCustomerDesigns } from "@shared/crmCustomerDesigns";
+import { lookupOutcome, parseCustomerIdentifier } from "@shared/crmCustomerLookup";
 import {
   newlyRequestedCrmHelpKinds,
   recipientsForCrmHelpNotification,
@@ -435,6 +437,125 @@ function designScopePath(affiliateSlug: string | null, designId: number, crmDeal
 	if (crmDealId != null) params.set("crmDeal", String(crmDealId));
 	const path = affiliateSlug ? `/store/${encodeURIComponent(affiliateSlug)}/design` : "/design";
 	return `${path}?${params.toString()}`;
+}
+
+/**
+ * Where a linked design opens from the CRM. The design's OWN store decides the
+ * route, never the store of the customer record that links to it — the same rule
+ * as shared/designOwnerScope.ts's designOpenPath on the client, and the reason a
+ * platform design linked to a First Class customer still opens on /design.
+ * `crmDeal` keeps the CRM context on the Designer.
+ */
+function customerDesignOpenPath(
+  design: { id: number; affiliateSlug: string | null },
+  dealId: number,
+): string {
+  return designScopePath(design.affiliateSlug ?? null, design.id, dealId);
+}
+
+/**
+ * The contractor customer folder this deal belongs to, when it has one.
+ * kitchen_designs.contractorCustomerId is the second stored design link.
+ */
+function customerFolderDealId(deal: { contractorCustomerId?: number | null }): number | null {
+  const id = deal.contractorCustomerId;
+  return typeof id === "number" && Number.isInteger(id) && id > 0 ? id : null;
+}
+
+export type CustomerLinkedDesign = {
+  id: number;
+  name: string;
+  thumbnailUrl: string | null;
+  assistLabel: string | null;
+  updatedAt: Date | string | null;
+  linkKind: "deal" | "customerFolder";
+  /** crm_deal_designs.id for a deal link; null for a contractor folder link. */
+  linkId: number | null;
+  /**
+   * The store the design itself belongs to (kitchen_designs.affiliateId). The
+   * client builds the Designer link from this with designOpenPath, so a design
+   * never opens under whichever store's CRM happens to be showing it.
+   */
+  affiliateSlug: string | null;
+};
+
+/**
+ * Designs with a stored link to this customer, newest first. Shared by the deal
+ * drawer (customerDesigns) and the staff quick lookup (customerLookup) so the
+ * two can never disagree about what "linked" means.
+ *
+ * A linked design is NOT filtered by the deal's store. Since main's #274 a saved
+ * design belongs to the account that saved it and opens under its own store, so
+ * a platform design linked to a First Class customer is a real link and must
+ * show — under the account's own designer route, not the store's.
+ */
+async function loadCustomerLinkedDesigns(
+  db: NonNullable<Awaited<ReturnType<typeof getDb>>>,
+  deal: { id: number; affiliateId: number | null; contractorCustomerId?: number | null },
+): Promise<CustomerLinkedDesign[]> {
+  const contractorCustomerId = customerFolderDealId(deal);
+  const linkRows = await db
+    .select({ id: crmDealDesigns.id, designId: crmDealDesigns.designId })
+    .from(crmDealDesigns)
+    .where(eq(crmDealDesigns.dealId, deal.id));
+  const linkedIds = Array.from(new Set(linkRows.map((row) => Number(row.designId))));
+  // The contractor customer folder column ships with SQL 0234. If a database
+  // predates it, the deal link alone still answers the customer view.
+  let folderIds: number[] = [];
+  if (contractorCustomerId != null) {
+    try {
+      const folderRows = await db
+        .select({ id: kitchenDesigns.id })
+        .from(kitchenDesigns)
+        .where(eq(kitchenDesigns.contractorCustomerId, contractorCustomerId));
+      folderIds = folderRows.map((row) => Number(row.id));
+    } catch (error) {
+      if (!isMissingSchemaError(error)) throw error;
+    }
+  }
+  const designIds = Array.from(new Set([...linkedIds, ...folderIds]));
+  if (designIds.length === 0) return [];
+  const rows = await db
+    .select({
+      id: kitchenDesigns.id,
+      name: kitchenDesigns.name,
+      thumbnailUrl: kitchenDesigns.thumbnailUrl,
+      assistLabel: kitchenDesigns.assistLabel,
+      contractorCustomerId: kitchenDesigns.contractorCustomerId,
+      affiliateId: kitchenDesigns.affiliateId,
+      updatedAt: kitchenDesigns.updatedAt,
+    })
+    .from(kitchenDesigns)
+    .where(inArray(kitchenDesigns.id, designIds))
+    .orderBy(desc(kitchenDesigns.updatedAt));
+  const designAffiliateIds = Array.from(new Set(
+    rows.map((row) => row.affiliateId).filter((id): id is number => id != null),
+  ));
+  const storeRows = designAffiliateIds.length === 0
+    ? []
+    : await db.select({ id: affiliates.id, slug: affiliates.slug }).from(affiliates).where(inArray(affiliates.id, designAffiliateIds));
+  const slugByAffiliateId = new Map(storeRows.map((store) => [store.id, store.slug]));
+  return selectCustomerDesigns(
+    rows.map((row) => ({
+      designId: row.id,
+      dealIds: linkedIds.includes(row.id) ? [deal.id] : [],
+      contractorCustomerId: row.contractorCustomerId,
+      row,
+    })),
+    { dealId: deal.id, contractorCustomerId },
+  ).map((entry) => ({
+    id: entry.row.id,
+    name: entry.row.name,
+    thumbnailUrl: entry.row.thumbnailUrl,
+    assistLabel: entry.row.assistLabel,
+    updatedAt: entry.row.updatedAt,
+    linkKind: entry.linkKind,
+    // crm_deal_designs.id, so the drawer can unlink without a second query.
+    linkId: entry.linkKind === "deal"
+      ? linkRows.find((link) => Number(link.designId) === entry.row.id && link.id != null)?.id ?? null
+      : null,
+    affiliateSlug: entry.row.affiliateId == null ? null : slugByAffiliateId.get(entry.row.affiliateId) ?? null,
+  }));
 }
 
 export const crmRouter = router({
@@ -818,6 +939,76 @@ export const crmRouter = router({
       });
       const [stampedDeal] = await withCrmDesignSavedStamps(db, [deal]);
       return { deal: stampedDeal ?? { ...deal, firstDesignSavedAt: null, lastDesignSavedAt: null }, activities, linkedDesigns, emails, invoiceBrand, invoicePrefill, invoiceRecipient, laborEstimates };
+    }),
+
+  // ── Saved designs actually linked to this customer ─────────────────────────
+  // The deal drawer used to read affiliateCustomers.get, which returns every
+  // design on the contact's account (the directory merges people by email and
+  // phone). This lists only designs with a stored link to the customer:
+  // crm_deal_designs for this deal, plus kitchen_designs.contractorCustomerId
+  // when the deal belongs to a contractor's customer folder. No link means an
+  // empty list — ownership is never used as a substitute for a link.
+  customerDesigns: protectedProcedure
+    .input(z.object({
+      dealId: z.number().int().positive(),
+      contractorUserId: z.number().int().positive().optional(),
+    }))
+    .query(async ({ ctx, input }) => {
+      const { db, deal } = await getOwnedDeal(ctx, input.dealId, { contractorUserId: input.contractorUserId });
+      const contractorCustomerId = customerFolderDealId(deal);
+      const designs = await loadCustomerLinkedDesigns(db, deal);
+      return { schemaReady: true, dealId: deal.id, contractorCustomerId, designs };
+    }),
+
+  // ── Staff quick lookup: identifier in, that customer's design out ──────────
+  // When a customer phones in, staff type the customer number (crm_deals.id,
+  // e.g. 5192) and go straight to the plan. The identifier is matched directly
+  // on the deal row inside the caller's own scope; there is no free-text search
+  // over every design. Designs are the same stored links as customerDesigns, so
+  // the answer is "one design", "these few", or "none", never the whole account.
+  customerLookup: protectedProcedure
+    .input(z.object({
+      // Generous enough for a pasted CRM link, which carries the deal id.
+      identifier: z.string().trim().min(1).max(300),
+      contractorUserId: z.number().int().positive().optional(),
+    }))
+    .query(async ({ ctx, input }) => {
+      const identifier = parseCustomerIdentifier(input.identifier);
+      if (identifier.dealId == null) {
+        return { ok: false as const, reason: "not-an-identifier" as const, identifier: input.identifier, dealId: null };
+      }
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
+      const scope = await resolveScope(ctx, {
+        contractorUserId: input.contractorUserId,
+        adminAll: ctx.user.role === "admin" && input.contractorUserId == null,
+      });
+      const where = scopeWhere(scope);
+      const rows = await db
+        .select()
+        .from(crmDeals)
+        .where(where ? and(eq(crmDeals.id, identifier.dealId), where) : eq(crmDeals.id, identifier.dealId))
+        .limit(1);
+      const deal = rows[0];
+      if (!deal) {
+        return { ok: false as const, reason: "not-found" as const, identifier: input.identifier, dealId: identifier.dealId };
+      }
+      const designs = await loadCustomerLinkedDesigns(db, deal);
+      const outcome = lookupOutcome(designs.length);
+      // Exactly one design opens straight away. The URL follows the design's own
+      // store (main's #274 rule), so it is built here rather than on the client.
+      const openUrl = outcome === "one" ? customerDesignOpenPath(designs[0]!, deal.id) : null;
+      return {
+        ok: true as const,
+        identifier: input.identifier,
+        dealId: deal.id,
+        customerName: deal.contactName ?? deal.company ?? deal.title,
+        contactEmail: deal.contactEmail ?? null,
+        affiliateId: deal.affiliateId ?? null,
+        designs,
+        outcome,
+        openUrl,
+      };
     }),
 
   // ── Saved designs compatible with this CRM scope/deal ──────────────────────
