@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ROOM_SCENE_3D_REFERENCE_RULE, ROOM_SCENE_CABINETRY_RULE } from "../lib/roomScenePromptRules";
-import { canonicalizeDeterministicRenderProvenance, exactPlanPrompt, geminiMaterialReferences, normalizePhotoQualityMaterialUrl, photoQualityLeadSchema, photoRenderProvenanceSchema, photoRenderProvenanceSummary, readJpegDimensions } from "./designPhotoRenders";
+import { canonicalizeDeterministicRenderProvenance, exactPlanPrompt, geminiMaterialReferences, isDlWixDoorSampleUrl, normalizePhotoQualityMaterialUrl, photoQualityLeadSchema, photoRenderProvenanceSchema, photoRenderProvenanceSummary, readJpegDimensions, signedReferenceUrl } from "./designPhotoRenders";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 
@@ -353,5 +353,98 @@ describe("design photo render safeguards", () => {
     expect(source).toContain("internalManualHandoffRecipients(notifications.onNewDesignLead).length > 0");
     expect(source).toContain("manualHandoffEmailSentAt");
     expect(source).toContain("if (recipients.length > 0 && !request.manualHandoffEmailSentAt)");
+  });
+});
+
+describe("DL Cabinetry Wix door samples", () => {
+  const DL_WHITE_SHAKER = "https://static.wixstatic.com/media/036bd4_90049ee3006a4f14a297b76cfe211385~mv2.png";
+  const SITE = "https://www.cabinetdealz.com";
+  const materialUrlSchema = photoRenderProvenanceSchema.shape.materials.element.shape.materialImageUrl;
+
+  it("accepts only the DL account folder on the Wix media host over https", () => {
+    expect(isDlWixDoorSampleUrl(DL_WHITE_SHAKER)).toBe(true);
+    expect(isDlWixDoorSampleUrl("https://STATIC.WIXSTATIC.COM/media/036bd4_cc5c724139c24be6b5d338d00fea97d1~mv2.jpg")).toBe(true);
+    // Another Wix account folder.
+    expect(isDlWixDoorSampleUrl("https://static.wixstatic.com/media/a1b2c3_90049ee3006a4f14a297b76cfe211385~mv2.png")).toBe(false);
+    expect(isDlWixDoorSampleUrl("https://static.wixstatic.com/media/036bd4/other.png")).toBe(false);
+    expect(isDlWixDoorSampleUrl("https://static.wixstatic.com/media/036bd4_/../a1b2c3_x.png")).toBe(false);
+    // Non-https links.
+    expect(isDlWixDoorSampleUrl("http://static.wixstatic.com/media/036bd4_90049ee3006a4f14a297b76cfe211385~mv2.png")).toBe(false);
+    expect(isDlWixDoorSampleUrl("ftp://static.wixstatic.com/media/036bd4_x.png")).toBe(false);
+    expect(isDlWixDoorSampleUrl("data:image/png;base64,AAAA")).toBe(false);
+    expect(isDlWixDoorSampleUrl("blob:https://static.wixstatic.com/media/036bd4_x")).toBe(false);
+    // Lookalike hosts, ports and credentials.
+    expect(isDlWixDoorSampleUrl("https://static.wixstatic.com.evil.example/media/036bd4_x.png")).toBe(false);
+    expect(isDlWixDoorSampleUrl("https://evilstatic.wixstatic.com/media/036bd4_x.png")).toBe(false);
+    expect(isDlWixDoorSampleUrl("https://static-wixstatic.com/media/036bd4_x.png")).toBe(false);
+    expect(isDlWixDoorSampleUrl("https://static.wixstatic.com@evil.example/media/036bd4_x.png")).toBe(false);
+    expect(isDlWixDoorSampleUrl("https://user@static.wixstatic.com/media/036bd4_x.png")).toBe(false);
+    expect(isDlWixDoorSampleUrl("https://static.wixstatic.com:8443/media/036bd4_x.png")).toBe(false);
+    expect(isDlWixDoorSampleUrl("not a url")).toBe(false);
+  });
+
+  it("lets the material allowlist accept the DL folder and still reject other Wix folders and lookalikes", () => {
+    expect(materialUrlSchema.parse(DL_WHITE_SHAKER)).toBe(DL_WHITE_SHAKER);
+    for (const rejected of [
+      "https://static.wixstatic.com/media/a1b2c3_90049ee3006a4f14a297b76cfe211385~mv2.png",
+      "http://static.wixstatic.com/media/036bd4_90049ee3006a4f14a297b76cfe211385~mv2.png",
+      "https://static.wixstatic.com.evil.example/media/036bd4_x.png",
+    ]) {
+      expect(() => materialUrlSchema.parse(rejected)).toThrow("Material references must be CabinetDealz or manufacturer image URLs.");
+    }
+  });
+
+  it("hands the DL door sample URL to Gemini and still drops other Wix folders", async () => {
+    await expect(signedReferenceUrl(DL_WHITE_SHAKER)).resolves.toBe(DL_WHITE_SHAKER);
+    await expect(signedReferenceUrl("https://static.wixstatic.com/media/a1b2c3_x~mv2.png")).resolves.toBeNull();
+    await expect(signedReferenceUrl("http://static.wixstatic.com/media/036bd4_x~mv2.png")).resolves.toBeNull();
+    await expect(signedReferenceUrl("https://static.wixstatic.com.evil.example/media/036bd4_x.png")).resolves.toBeNull();
+  });
+
+  it("accepts the reproduced DL White Shaker locked-plan payload that failed in production on Dec 8, 2026", () => {
+    const manifestEntry = (id: string, role: string, url: string | null) => ({
+      id, role, label: id, itemIds: [id], referenceUrl: url,
+      referenceSource: url ? "catalog-image" : "locked-designer-jpeg", provenance: "x",
+    });
+    const payload = {
+      contractVersion: "exact-plan-v1",
+      designId: 42,
+      designRevision: null,
+      planFingerprint: "a".repeat(64),
+      geometryLock: "locked-current-plan-with-placed-cabinets-and-openings",
+      camera: { position: [1, 2, 3], target: [4, 5, 6], zoom: 1 },
+      materials: [
+        { role: "cabinet", productId: 600001, name: "White Shaker", materialImageUrl: DL_WHITE_SHAKER },
+        { role: "countertop", productId: 21, name: "Quartz", materialImageUrl: `${SITE}/manus-storage/pelican/quartz/q.webp` },
+        { role: "flooring", productId: 34, name: "Flooring", materialImageUrl: `${SITE}/manus-storage/pelican/f.webp` },
+        { role: "backsplash", productId: 55, name: "Backsplash", materialImageUrl: `${SITE}/manus-storage/pelican/b.webp` },
+        { role: "faucet", productId: null, name: null, materialImageUrl: null },
+        { role: "sink", productId: null, name: null, materialImageUrl: null },
+      ],
+      renderSpecification: {
+        perimeterCabinets: { name: "White Shaker", color: "White Shaker", doorStyle: "Shaker", productId: 600001, materialImageUrl: DL_WHITE_SHAKER },
+        islandCabinets: null, perimeterCountertop: null, islandCountertop: null, hardware: "none", appliances: [], glassStackers: [],
+      },
+      materialManifest: [
+        ...Array.from({ length: 9 }, (_, index) => manifestEntry(`cabinet:${index}`, "cabinet door/finish", DL_WHITE_SHAKER)),
+        manifestEntry("surface:countertop", "countertop", `${SITE}/manus-storage/pelican/quartz/q.webp`),
+        manifestEntry("surface:flooring", "flooring", `${SITE}/manus-storage/pelican/f.webp`),
+        manifestEntry("surface:backsplash", "backsplash", `${SITE}/manus-storage/pelican/b.webp`),
+      ],
+      missingMaterialInputs: [],
+      sourceImageHash: "b".repeat(64),
+      generationMethod: "manual-final-review-gemini-nano-banana-v1",
+    };
+    const result = photoRenderProvenanceSchema.safeParse(payload);
+    expect(result.success ? [] : result.error.issues.map((issue) => `${issue.path.join(".")}: ${issue.message}`)).toEqual([]);
+    expect(result.success && result.data.materials[0]?.materialImageUrl).toBe(DL_WHITE_SHAKER);
+    expect(result.success && result.data.materialManifest[0]?.referenceUrl).toBe(DL_WHITE_SHAKER);
+
+    const otherWix = DL_WHITE_SHAKER.replace("036bd4_", "a1b2c3_");
+    const rejected = photoRenderProvenanceSchema.safeParse({
+      ...payload,
+      materials: payload.materials.map((material, index) => index === 0 ? { ...material, materialImageUrl: otherWix } : material),
+    });
+    expect(rejected.success).toBe(false);
   });
 });
