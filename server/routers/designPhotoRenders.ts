@@ -140,9 +140,34 @@ export function normalizePhotoQualityMaterialUrl(value: unknown) {
   return trimmed;
 }
 
+const DL_WIX_MEDIA_HOST = "static.wixstatic.com";
+const DL_WIX_MEDIA_PATH_PREFIX = "/media/036bd4_";
+
+/**
+ * DL Cabinetry publishes its door sample photos on its own Wix site, and the
+ * DL door styles store those URLs as their door samples. Only that one Wix
+ * account folder (`/media/036bd4_...`) over https is a manufacturer image; any
+ * other Wix account, scheme, port, credential or lookalike host is not.
+ * The material allowlist and signedReferenceUrl both use this helper so the
+ * accepted references and the references actually sent to Gemini stay in step.
+ */
+export function isDlWixDoorSampleUrl(value: string | URL): boolean {
+  try {
+    const url = typeof value === "string" ? new URL(value) : value;
+    return url.protocol === "https:"
+      && url.hostname.toLowerCase() === DL_WIX_MEDIA_HOST
+      && url.port === ""
+      && url.username === ""
+      && url.password === ""
+      && url.pathname.startsWith(DL_WIX_MEDIA_PATH_PREFIX);
+  } catch {
+    return false;
+  }
+}
+
 const safeMaterialUrl = z.preprocess(normalizePhotoQualityMaterialUrl, z.string().url().refine((value) => {
   const host = new URL(value).hostname.toLowerCase();
-  return host === "www.cabinetdealz.com" || host.endsWith(".cabinetdealz.com") || host.endsWith("manuscdn.com") || host === "buildpelican.com";
+  return host === "www.cabinetdealz.com" || host.endsWith(".cabinetdealz.com") || host.endsWith("manuscdn.com") || host === "buildpelican.com" || isDlWixDoorSampleUrl(value);
 }, "Material references must be CabinetDealz or manufacturer image URLs."));
 
 const vector3Schema = z.tuple([z.number().finite(), z.number().finite(), z.number().finite()]);
@@ -300,7 +325,7 @@ function verifiedManualImageUrl(value: unknown) {
   }
 }
 
-async function signedReferenceUrl(value: string | null | undefined) {
+export async function signedReferenceUrl(value: string | null | undefined) {
   if (!value) return null;
   const normalized = normalizePhotoQualityMaterialUrl(value);
   if (typeof normalized !== "string") return null;
@@ -310,6 +335,7 @@ async function signedReferenceUrl(value: string | null | undefined) {
       return storageGetSignedUrl(url.pathname.replace(/^\/manus-storage\//, ""));
     }
     if (url.hostname.endsWith("manuscdn.com") || url.hostname === "buildpelican.com") return url.toString();
+    if (isDlWixDoorSampleUrl(url)) return url.toString();
   } catch {
     return null;
   }
