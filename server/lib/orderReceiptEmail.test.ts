@@ -187,3 +187,24 @@ describe("paid order receipt wiring", () => {
     expect(send).not.toHaveBeenCalled();
   });
 });
+
+describe("paid order receipt — countertop billing", () => {
+  it("says the countertop is pending and shows what was charged now", () => {
+    const message = composeOrderReceipt({ ...paidOrder, countertop: { status: "pending", heldCents: 30000 } }, DEFAULT_ORDER_NOTIFY_EMAIL);
+    expect(message.text).toContain("Countertop: pending confirmation, not billed yet");
+    expect(message.text).toContain("Countertop not included in this payment: -$300.00");
+    expect(message.text).toContain("Charged now:");
+    expect(message.html).toContain("Countertop: pending confirmation, not billed yet");
+  });
+
+  it("says the countertop was billed and holds nothing back", () => {
+    const message = composeOrderReceipt({ ...paidOrder, countertop: { status: "billed", heldCents: 30000 } }, DEFAULT_ORDER_NOTIFY_EMAIL);
+    expect(message.text).toContain("Countertop: billed with this order");
+    expect(message.text).not.toContain("Countertop not included");
+  });
+
+  it("adds nothing for an order without a countertop", () => {
+    const message = composeOrderReceipt(paidOrder, DEFAULT_ORDER_NOTIFY_EMAIL);
+    expect(message.text).not.toContain("Countertop");
+  });
+});

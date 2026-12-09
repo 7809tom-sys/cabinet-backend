@@ -182,3 +182,74 @@ export async function fulfillOrder(
   }
   return paidOrder.id;
 }
+
+// ─── Countertop balance checkout ──────────────────────────────────────────────
+// A countertop pending confirmation is charged on its own once the price and
+// shipping are confirmed. This session is deliberately NOT tagged like an
+// order payment: no order_id / order_number metadata and purpose
+// "countertop_balance", so the order webhook, payment_intent.succeeded and the
+// Stripe history sync never mark the whole order paid from it, and the order's
+// own stripeSessionId is left alone.
+
+export const COUNTERTOP_BALANCE_PURPOSE = "countertop_balance";
+
+export function countertopBalanceMetadata(input: { orderId: number; orderNumber: string }): Record<string, string> {
+  return {
+    purpose: COUNTERTOP_BALANCE_PURPOSE,
+    countertop_order_id: String(input.orderId),
+    countertop_order_number: input.orderNumber,
+  };
+}
+
+export async function createCountertopBalanceSession(input: {
+  orderId: number;
+  orderNumber: string;
+  lineItems: CheckoutLineItem[];
+  discountCents?: number;
+  customerEmail?: string;
+  successUrl: string;
+  cancelUrl: string;
+}): Promise<{ url: string; sessionId: string }> {
+  const stripe = getStripe();
+  const metadata = countertopBalanceMetadata(input);
+  const lineSubtotalCents = input.lineItems.reduce((sum, item) => sum + item.unitPriceCents * item.quantity, 0);
+  const discountCents = Math.min(Math.max(0, Math.round(input.discountCents ?? 0)), lineSubtotalCents);
+  const discounts: Stripe.Checkout.SessionCreateParams.Discount[] = [];
+  if (discountCents > 0) {
+    const coupon = await stripe.coupons.create({
+      amount_off: discountCents,
+      currency: "usd",
+      duration: "once",
+      name: `Order ${input.orderNumber} countertop discount`,
+      metadata,
+    });
+    discounts.push({ coupon: coupon.id });
+  }
+  const receiptEmail = input.customerEmail?.trim() || "";
+  const description = `Cabinet Dealz order ${input.orderNumber} — countertop`;
+  const session = await stripe.checkout.sessions.create({
+    mode: "payment",
+    customer_email: receiptEmail || undefined,
+    billing_address_collection: "auto",
+    automatic_tax: { enabled: false },
+    ...(discounts.length > 0 ? { discounts } : { allow_promotion_codes: false as const }),
+    line_items: input.lineItems.map((item) => ({
+      price_data: {
+        currency: "usd",
+        unit_amount: item.unitPriceCents,
+        product_data: { name: item.description, ...(item.platformSku ? { metadata: { sku: item.platformSku } } : {}) },
+      },
+      quantity: item.quantity,
+    })),
+    success_url: input.successUrl,
+    cancel_url: input.cancelUrl,
+    metadata,
+    payment_intent_data: {
+      description,
+      metadata,
+      ...(receiptEmail ? { receipt_email: receiptEmail } : {}),
+    },
+  });
+  if (!session.url) throw new Error("Stripe did not return a checkout URL");
+  return { url: session.url, sessionId: session.id };
+}

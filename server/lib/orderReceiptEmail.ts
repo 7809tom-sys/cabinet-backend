@@ -8,6 +8,8 @@ import { loadDoorStyleLabels } from "./doorStyleLabels";
 import { readOrderCostSnapshots } from "./orderCostSnapshot";
 import { dollarsToCents, formatUsdFromCents, summarizeAdminOrder, type OrderMoneyInput } from "./orderMoney";
 import { onOrderPaid } from "./orderSideEffects";
+import { COUNTERTOP_STATUS_LABEL, countertopTotalCents, type CountertopBillingStatus } from "@shared/countertopBilling";
+import { readCountertopChargeView } from "./countertopBillingStore";
 
 export const DEFAULT_ORDER_NOTIFY_EMAIL = "sales@cabinetdealz.com";
 
@@ -26,7 +28,24 @@ export function isUsableEmail(value: string | null | undefined): value is string
 export type ReceiptOrder = OrderMoneyInput & {
   originatorEmail?: string | null;
   lineItems?: OrderLineItem[] | null;
+  /**
+   * Countertop billing for this order. heldCents is the countertop amount
+   * (price, shipping and tax, less its share of the discount) that was NOT part
+   * of this payment, so the team never has to guess.
+   */
+  countertop?: { status: CountertopBillingStatus; heldCents: number } | null;
 };
+
+function countertopReceiptLines(order: ReceiptOrder, totalCents: number | null): { status: string; held: string | null; chargedNow: string | null } | null {
+  const countertop = order.countertop;
+  if (!countertop) return null;
+  const held = countertop.status === "billed" ? 0 : Math.max(0, countertop.heldCents);
+  return {
+    status: COUNTERTOP_STATUS_LABEL[countertop.status],
+    held: held > 0 ? `Countertop not included in this payment: -${formatUsdFromCents(held)}` : null,
+    chargedNow: held > 0 && totalCents != null ? `Charged now: ${formatUsdFromCents(Math.max(0, totalCents - held))}` : null,
+  };
+}
 
 export type ReceiptMessage = {
   to: string;
@@ -74,6 +93,7 @@ export function composeOrderReceipt(
   const bcc = customerEmail && customerEmail.toLowerCase() !== salesEmail.toLowerCase() ? salesEmail : undefined;
   const requestNumber = order.requestNumber?.trim() || `Order ${order.id}`;
   const lines = order.lineItems ?? [];
+  const countertopLines = countertopReceiptLines(order, summary.totalCents ?? null);
   const textLines = [
     customerEmailMissing ? "Customer email was missing or invalid. This receipt was not delivered to the customer." : "Thank you for your order.",
     "",
@@ -99,6 +119,10 @@ export function composeOrderReceipt(
     `Sales tax: ${formatUsdFromCents(summary.taxAmountCents)}`,
     summary.discountCents != null && summary.discountCents > 0 ? `Discounts: -${formatUsdFromCents(summary.discountCents)}` : null,
     summary.totalCents == null ? "Total: could not be confirmed because shipping was not stored" : `Total: ${formatUsdFromCents(summary.totalCents)}`,
+    countertopLines?.held ?? null,
+    countertopLines?.chargedNow ?? null,
+    countertopLines ? "" : null,
+    countertopLines?.status ?? null,
     "",
     // Every paying customer gets the invoice page (Tom, Nov 19 2026). This receipt is
     // built from an order request, which has no invoice number, so the link is plain:
@@ -125,7 +149,10 @@ export function composeOrderReceipt(
     ${summary.shippingAmountCents == null ? "Shipping: not stored on this order" : `Shipping: ${formatUsdFromCents(summary.shippingAmountCents)}`}<br>
     Sales tax: ${formatUsdFromCents(summary.taxAmountCents)}<br>
     ${summary.discountCents != null && summary.discountCents > 0 ? `Discounts: -${formatUsdFromCents(summary.discountCents)}<br>` : ""}
-    ${summary.totalCents == null ? "Total: could not be confirmed because shipping was not stored" : `<strong>Total: ${formatUsdFromCents(summary.totalCents)}</strong>`}</p>
+    ${summary.totalCents == null ? "Total: could not be confirmed because shipping was not stored" : `<strong>Total: ${formatUsdFromCents(summary.totalCents)}</strong>`}
+    ${countertopLines?.held ? `<br>${escapeHtml(countertopLines.held)}` : ""}
+    ${countertopLines?.chargedNow ? `<br><strong>${escapeHtml(countertopLines.chargedNow)}</strong>` : ""}</p>
+    ${countertopLines ? `<p><strong>${escapeHtml(countertopLines.status)}</strong></p>` : ""}
     <p><a href="https://cabinetdealz.com/invoice">Track your shipment or report any damage</a></p>
     </body></html>`;
   return {
@@ -312,8 +339,13 @@ export async function sendPaidOrderReceipt(orderId: number, env: NodeJS.ProcessE
     ...line,
     doorStyle: resolvedLineStyleLabel(line, styles),
   }));
+  const orderLevelDiscountCents = dollarsToCents(commerce?.discountAmount) ?? 0;
+  const countertopView = await readCountertopChargeView(db, orderId, { ...order, discountCents: orderLevelDiscountCents });
+  const countertop = countertopView.status && countertopView.amounts
+    ? { status: countertopView.status, heldCents: countertopTotalCents(countertopView.amounts) }
+    : null;
   const result = await deliverOrderReceipt({
-    order: { ...order, lineItems },
+    order: { ...order, lineItems, countertop },
     notifyEmail: orderNotifyEmail(env),
     shipping: { carrier: commerce?.shippingCarrier ?? null, method: commerce?.shippingService ?? null },
     orderLevelDiscountCents: dollarsToCents(commerce?.discountAmount) ?? 0,

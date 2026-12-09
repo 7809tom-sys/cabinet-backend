@@ -50,6 +50,8 @@ describe("who can send an order payment link", () => {
     const tracking = readFileSync("server/routers/orderTracking.ts", "utf8");
     expect(tracking).toContain("paidAt: order.paidAt");
     expect(tracking).toContain("amountDue,");
-    expect(tracking).toContain("paymentLinkTotalCents(orderPaymentLinkAmounts({");
+    // A countertop pending confirmation comes out of the amount due, the same
+    // way it does on the payment link.
+    expect(tracking).toContain("paymentLinkTotalCents(orderAmountsDueNow(orderPaymentLinkAmounts({");
   });
 });

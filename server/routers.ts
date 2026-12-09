@@ -69,6 +69,7 @@ import { vendorsRouter } from "./routers/vendors";
 import { surfacesRouter } from "./routers/surfaces";
 import { promotionsRouter } from "./routers/promotions";
 import { couponsRouter } from "./routers/coupons";
+import { countertopBillingRouter } from "./routers/countertopBilling";
 import { googleReviewsRouter } from "./routers/googleReviews";
 import { galleryRouter } from "./routers/gallery";
 import { analyticsRouter } from "./routers/analytics";
@@ -205,6 +206,9 @@ export const appRouter = router({
   // Admin-issued checkout coupon codes. `validate` is public because the cart
   // preview is anonymous; order submission re-prices the code on the server.
   coupons: couponsRouter,
+  // Admin per-state switch: bill the countertop with the order, or keep it a
+  // separate quote until confirmed (the default for every state).
+  countertopBilling: countertopBillingRouter,
   // Public storefront Google reviews and the owner's write-only credentials.
   googleReviews: googleReviewsRouter,
   affiliates: affiliatesRouter,

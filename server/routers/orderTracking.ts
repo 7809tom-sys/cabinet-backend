@@ -6,6 +6,7 @@ import { resolveAffiliateSiteScope, rowBelongsToSite } from "../lib/affiliateSit
 import { columnPresent, readOrderSchemaSupport } from "../lib/orderSchemaSupport";
 import { orderPaymentLinkAmounts, paymentLinkTotalCents } from "../lib/orderPaymentLinkAmounts";
 import { readOrderCostSnapshots } from "../lib/orderCostSnapshot";
+import { countertopChargeView, orderAmountsDueNow, readOrderCountertopRecords } from "../lib/countertopBillingStore";
 import { protectedProcedure, router } from "../_core/trpc";
 import {
   buildCustomerOrderTimeline,
@@ -113,6 +114,9 @@ export const orderTrackingRouter = router({
       taxAmount: orderRequests.taxAmount,
       freightQuoteCents: orderRequests.freightQuoteCents,
       deliveryMethod: orderRequests.deliveryMethod,
+      shippingState: orderRequests.shippingState,
+      zip: orderRequests.zip,
+      taxState: orderRequests.taxState,
       lineItems: orderRequests.lineItems,
       qboInvoiceId: orderRequests.qboInvoiceId,
       styleName: orderRequests.styleName,
@@ -131,6 +135,7 @@ export const orderTrackingRouter = router({
       );
     });
     const ids = visible.map((order) => order.id);
+    const countertopRecords = await readOrderCountertopRecords(db, ids);
     const discountsByOrder = new Map<number, number>();
     if (ids.length) {
       try {
@@ -202,20 +207,23 @@ export const orderTrackingRouter = router({
       const freight = (order.freightQuoteCents ?? 0) / 100;
       const orderDiscountCents = discountsByOrder.get(order.id) ?? 0;
       // Same calculation as the payment-link route, so the amount on the card
-      // is the amount Stripe will charge.
-      const amountDue = paymentLinkTotalCents(orderPaymentLinkAmounts({
+      // is the amount Stripe will charge. A countertop pending confirmation is
+      // not part of it.
+      const countertop = countertopChargeView({ ...order, discountCents: orderDiscountCents }, countertopRecords.get(order.id));
+      const amountDue = paymentLinkTotalCents(orderAmountsDueNow(orderPaymentLinkAmounts({
         totalAmount: invoiceMoney(order.totalAmount) ?? merchandise,
         discountCents: orderDiscountCents,
         freightQuoteCents: order.freightQuoteCents,
         taxAmount: invoiceMoney(order.taxAmount),
         deliveryMethod: order.deliveryMethod,
-      })) / 100;
+      }), countertop.status, countertop.amounts)) / 100;
       return {
         id: order.id,
         requestNumber: order.requestNumber,
         status: order.status,
         paidAt: order.paidAt,
         amountDue,
+        countertopStatus: countertop.status,
         customerName: order.originatorName,
         customerEmail: order.originatorEmail,
         styleName: order.styleName,

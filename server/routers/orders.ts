@@ -56,7 +56,7 @@ import { affiliateStyleBranding } from "../../drizzle/schema";
 import { loadAffiliateStorefrontPricing } from "../lib/affiliateStorefrontPricing";
 import { affiliateStorefrontSale, dollarsToCents } from "../lib/affiliateTierPricing";
 import { buildAffiliateOrderPersistence } from "@shared/affiliateOrderAlias";
-import { createCheckoutSession, getStripe } from "../stripe";
+import { createCheckoutSession, createCountertopBalanceSession, getStripe } from "../stripe";
 import type Stripe from "stripe";
 import { sendEmail } from "../email";
 import { sendAffiliateCustomerEmail } from "../lib/affiliateSender";
@@ -99,6 +99,19 @@ import { canAccessOrderPalletPhoto, readPalletPhotoForOrder, storeOrderPalletPho
 import { verifiedEmailResponseFields } from "../lib/orderVerifiedEmailResponse";
 import { queuePelicanSlabQuoteEmails } from "../lib/pelicanSlabQuoteEmail";
 import { ensureCountertopQuoteForOrder } from "../lib/countertopQuoteIntake";
+import {
+  countertopAmountsForOrder,
+  countertopTotalCents,
+  isCountertopOrderLine,
+  normalizeCountertopStateCode,
+} from "@shared/countertopBilling";
+import {
+  orderAmountsDueNow,
+  readCountertopChargeView,
+  recordOrderCountertopBilling,
+  rememberCountertopSession,
+  stateBillsCountertopWithOrder,
+} from "../lib/countertopBillingStore";
 import { recordCartReminderOrder } from "../lib/cartReminders/store";
 import { adminMarkOrderPaid, attachOrderFulfillmentOverlay, backfillOrderCrm, markOrderShipped, markOrderSigned, markOrderVerified, notifyOrderDistributors, onOrderPlaced } from "../lib/orderSideEffects";
 import { readStripeChargeFacts } from "../lib/stripeChargeFacts";
@@ -390,6 +403,9 @@ async function createOrderPaymentLink(
       kitchenDesignId: orderRequests.kitchenDesignId,
       lineItems: orderRequests.lineItems,
       affiliateId: orderRequests.affiliateId,
+      shippingState: orderRequests.shippingState,
+      zip: orderRequests.zip,
+      taxState: orderRequests.taxState,
     })
     .from(orderRequests)
     .where(eq(orderRequests.id, orderId))
@@ -436,14 +452,20 @@ async function createOrderPaymentLink(
   // capped at the full amount due.
   const snapshot = await readOrderCostSnapshots(db, [order.id]);
   const commerce = snapshot.commerce.find((row) => row.orderRequestId === order.id);
-  const amounts = orderPaymentLinkAmounts({
+  const orderDiscountCents = dollarsToCents(commerce?.discountAmount) ?? 0;
+  // A countertop pending confirmation (or already paid on its own) stays out
+  // of this link. It is charged with the countertop payment link instead.
+  const countertop = await readCountertopChargeView(db, order.id, { ...order, discountCents: orderDiscountCents });
+  const amounts = orderAmountsDueNow(orderPaymentLinkAmounts({
     ...order,
-    discountCents: dollarsToCents(commerce?.discountAmount),
-  });
+    discountCents: orderDiscountCents,
+  }), countertop.status, countertop.amounts);
   const resolved = resolvePaymentLinkAmount(amounts, requestedCents);
   if (!resolved.ok) {
     const message = resolved.reason === "no_total"
-      ? "This order has no payable total."
+      ? (countertop.status === "pending"
+        ? "This order is only a countertop pending confirmation. Use the countertop payment link."
+        : "This order has no payable total.")
       : resolved.reason === "exceeds_due"
         ? "The payment amount cannot be more than the amount due."
         : "Enter a payment amount greater than $0.00.";
@@ -1987,6 +2009,31 @@ export const ordersRouter = router({
         }
       }
 
+      // Countertop billing by delivery state: a ticked state bills the
+      // countertop with the order; every other state keeps it pending until the
+      // price is confirmed. The decision is stored so the order record, the
+      // payment and the team receipt all read the same thing.
+      const countertopAmounts = countertopAmountsForOrder({
+        lineItems: persistedLines,
+        totalAmount: total,
+        discountCents: couponDiscountCents,
+        taxAmount: calculatedTax?.taxAmount ?? null,
+        taxState,
+        deliveryMethod,
+        shippingState: shippingDestination.state,
+        zip: shippingDestination.zip,
+      });
+      if (countertopAmounts) {
+        const countertopState = normalizeCountertopStateCode(shippingDestination.state);
+        const billWithOrder = await stateBillsCountertopWithOrder(db, countertopState);
+        await recordOrderCountertopBilling(db, {
+          orderRequestId: insertId,
+          status: billWithOrder ? "billed" : "pending",
+          stateCode: countertopState,
+          amounts: countertopAmounts,
+        });
+      }
+
       // Submitted orders must appear in the owning CRM even when the optional
       // outbound webhook is disabled or unavailable. The order id check makes
       // this safe if a retry reaches this block more than once.
@@ -2633,6 +2680,106 @@ export const ordersRouter = router({
    * Line items come from the stored order lines so the customer sees the same 84
    * rows the admin sees, not one "balance due" line.
    */
+  /**
+   * Countertop billing for one order: billed with the order, pending
+   * confirmation, or paid on its own, with the amounts held back.
+   */
+  adminCountertopBilling: adminProcedure
+    .input(z.object({ id: z.number().int().positive() }))
+    .query(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database not available." });
+      const [order] = await db.select().from(orderRequests).where(eq(orderRequests.id, input.id)).limit(1);
+      if (!order) throw new TRPCError({ code: "NOT_FOUND", message: "Order not found." });
+      const snapshots = await readOrderCostSnapshots(db, [order.id]);
+      const commerce = snapshots.commerce.find((row) => row.orderRequestId === order.id);
+      const view = await readCountertopChargeView(db, order.id, { ...order, discountCents: dollarsToCents(commerce?.discountAmount) ?? 0 });
+      return {
+        status: view.status,
+        amounts: view.amounts,
+        totalCents: view.amounts ? countertopTotalCents(view.amounts) : 0,
+      };
+    }),
+
+  /**
+   * Charge a countertop that was pending confirmation, on its own. The admin
+   * may enter the confirmed shipping and price; tax follows the confirmed price.
+   * Returns a Stripe link to send the customer. Paying it marks only the
+   * countertop paid, never the order.
+   */
+  adminCountertopPaymentLink: adminProcedure
+    .input(z.object({
+      id: z.number().int().positive(),
+      confirmedMerchandiseCents: z.number().int().min(0).max(100_000_000).optional(),
+      confirmedShippingCents: z.number().int().min(0).max(10_000_000).optional(),
+    }))
+    .mutation(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database not available." });
+      const [order] = await db.select().from(orderRequests).where(eq(orderRequests.id, input.id)).limit(1);
+      if (!order) throw new TRPCError({ code: "NOT_FOUND", message: "Order not found." });
+      const snapshots = await readOrderCostSnapshots(db, [order.id]);
+      const commerce = snapshots.commerce.find((row) => row.orderRequestId === order.id);
+      const view = await readCountertopChargeView(db, order.id, { ...order, discountCents: dollarsToCents(commerce?.discountAmount) ?? 0 });
+      if (!view.amounts || view.status == null) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "This order has no countertop." });
+      }
+      if (view.status === "billed") {
+        throw new TRPCError({ code: "CONFLICT", message: "This countertop was billed with the order." });
+      }
+      if (view.status === "paid") {
+        throw new TRPCError({ code: "CONFLICT", message: "This countertop is already paid." });
+      }
+
+      const countertopLines = ((order.lineItems as OrderLineItem[]) ?? []).filter(isCountertopOrderLine);
+      const storedMerchandiseCents = view.amounts.merchandiseCents;
+      const merchandiseCents = input.confirmedMerchandiseCents ?? storedMerchandiseCents;
+      const discountCents = Math.min(merchandiseCents, view.amounts.discountCents);
+      const shippingCents = order.deliveryMethod === "pickup" ? 0 : (input.confirmedShippingCents ?? view.amounts.shippingCents);
+      const taxRate = order.taxState ? calcSalesTax(1, order.taxState)?.taxRate ?? 0 : 0;
+      const taxCents = input.confirmedMerchandiseCents == null
+        ? view.amounts.taxCents
+        : Math.round((merchandiseCents - discountCents) * taxRate);
+
+      const lines: import("../stripe").CheckoutLineItem[] = input.confirmedMerchandiseCents == null
+        ? countertopLines
+          .filter((line) => (line.linePrice ?? 0) > 0)
+          .map((line) => ({
+            description: line.description || line.masterCode || "Countertop",
+            quantity: Math.max(1, line.qty),
+            unitPriceCents: Math.round(((line.unitPrice ?? (line.linePrice ?? 0) / Math.max(1, line.qty)) * 100)),
+            platformSku: line.masterCode ?? undefined,
+          }))
+        : [{ description: "Countertop (confirmed price)", quantity: 1, unitPriceCents: merchandiseCents }];
+      if (shippingCents > 0) {
+        lines.push({
+          description: view.amounts.slabCount > 0 && input.confirmedShippingCents == null
+            ? `Countertop shipping (${view.amounts.slabCount} ${view.amounts.slabCount === 1 ? "slab" : "slabs"} × $50)`
+            : "Countertop shipping",
+          quantity: 1,
+          unitPriceCents: shippingCents,
+        });
+      }
+      if (taxCents > 0) lines.push({ description: "Sales tax on countertop", quantity: 1, unitPriceCents: taxCents });
+      const totalCents = lines.reduce((sum, line) => sum + line.unitPriceCents * line.quantity, 0) - discountCents;
+      if (totalCents <= 0) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "There is no countertop amount to charge." });
+      }
+
+      const origin = "https://www.cabinetdealz.com";
+      const { url, sessionId } = await createCountertopBalanceSession({
+        orderId: order.id,
+        orderNumber: order.requestNumber,
+        lineItems: lines,
+        discountCents,
+        customerEmail: order.originatorEmail ?? undefined,
+        successUrl: `${origin}/account?payment=success`,
+        cancelUrl: `${origin}/account`,
+      });
+      await rememberCountertopSession(db, order.id, sessionId);
+      return { url, totalCents, merchandiseCents, shippingCents, taxCents, discountCents };
+    }),
+
   adminSendInvoice: adminProcedure
     .input(z.object({ id: z.number().int().positive(), daysUntilDue: z.number().int().min(1).max(90).default(30) }))
     .mutation(async ({ input }) => {
@@ -2645,7 +2792,12 @@ export const ordersRouter = router({
       if (!email) throw new TRPCError({ code: "BAD_REQUEST", message: "This order has no customer email, so an invoice cannot be sent." });
 
       const stripe = getStripe();
-      const lines = Array.isArray(order.lineItems) ? order.lineItems : [];
+      // A countertop pending confirmation (or already paid on its own) is not
+      // on this invoice. The countertop payment link charges it separately.
+      const invoiceCountertop = await readCountertopChargeView(db, order.id, order);
+      const holdInvoiceCountertop = invoiceCountertop.status === "pending" || invoiceCountertop.status === "paid";
+      const lines = (Array.isArray(order.lineItems) ? order.lineItems : [])
+        .filter((line) => !(holdInvoiceCountertop && isCountertopOrderLine(line)));
       const itemLines = lines
         .map((line) => {
           const qty = Math.max(1, Math.floor(Number(line.qty) || 0));
@@ -2655,6 +2807,12 @@ export const ordersRouter = router({
         })
         .filter((line) => line.amount > 0);
 
+      if (itemLines.length === 0 && holdInvoiceCountertop) {
+        throw new TRPCError({
+          code: "PRECONDITION_FAILED",
+          message: "This order is only a countertop pending confirmation. Use the countertop payment link.",
+        });
+      }
       const fallbackCents = Math.round(Number(order.totalAmount ?? 0) * 100);
       if (itemLines.length === 0 && (!Number.isFinite(fallbackCents) || fallbackCents <= 0)) {
         throw new TRPCError({ code: "BAD_REQUEST", message: "This order has nothing to bill." });
@@ -3079,17 +3237,25 @@ export const ordersRouter = router({
       const order = rows[0];
       if (!order) throw new TRPCError({ code: "NOT_FOUND", message: "Checkout session not found." });
 
-      const merchandiseCents = Math.max(0, Math.round(Number(order.totalAmount ?? 0) * 100));
-      const freightCents = order.deliveryMethod === "pickup" ? 0 : order.freightQuoteCents;
-      const salesTaxCents = Math.max(0, Math.round(Number(order.taxAmount ?? 0) * 100));
       const statusSnapshots = await readOrderCostSnapshots(db, [order.id]);
       const statusCommerce = statusSnapshots.commerce.find((row) => row.orderRequestId === order.id);
-      const discountCents = Math.min(
-        merchandiseCents,
-        dollarsToCents(statusCommerce?.discountAmount) ?? 0,
-      );
+      const statusDiscountCents = dollarsToCents(statusCommerce?.discountAmount) ?? 0;
+      // The amount shown is what the order payment collected: a held countertop
+      // is not part of it.
+      const statusCountertop = await readCountertopChargeView(db, order.id, { ...order, discountCents: statusDiscountCents });
+      const statusDue = orderAmountsDueNow({
+        merchandiseCents: Math.max(0, Math.round(Number(order.totalAmount ?? 0) * 100)),
+        discountCents: statusDiscountCents,
+        freightCents: order.deliveryMethod === "pickup" ? 0 : order.freightQuoteCents,
+        taxCents: Math.max(0, Math.round(Number(order.taxAmount ?? 0) * 100)),
+      }, statusCountertop.status, statusCountertop.amounts);
+      const merchandiseCents = statusDue.merchandiseCents;
+      const freightCents = statusDue.freightCents;
+      const salesTaxCents = statusDue.taxCents;
+      const discountCents = Math.min(merchandiseCents, statusDue.discountCents);
       return {
         requestNumber: order.requestNumber,
+        countertopStatus: statusCountertop.status,
         paid: order.status === "confirmed" && Boolean(order.stripePaymentIntentId),
         paymentPending: order.status === "submitted",
         amountCents: merchandiseCents - discountCents + freightCents + salesTaxCents,
@@ -3147,10 +3313,19 @@ export const ordersRouter = router({
         throw new TRPCError({ code: "BAD_REQUEST", message: "Order has no line items" });
       }
       const checkoutStyles = await loadDoorStyleLabels(db, lineItems.map((line) => line.styleId));
+      const checkoutSnapshots = await readOrderCostSnapshots(db, [order.id]);
+      const checkoutCommerce = checkoutSnapshots.commerce.find((row) => row.orderRequestId === order.id);
+      const orderDiscountCents = dollarsToCents(checkoutCommerce?.discountAmount) ?? 0;
+      // A countertop that is pending confirmation (or was already paid on its
+      // own) is not part of this payment: its lines, its shipping and the tax
+      // on it are left out. Only a state ticked in admin bills it here.
+      const countertop = await readCountertopChargeView(db, order.id, { ...order, discountCents: orderDiscountCents });
+      const countertopHeld = countertop.status === "pending" || countertop.status === "paid";
 
       // Build Stripe line items from the order. Each cabinet line names its own style.
       const stripeLines: import("../stripe").CheckoutLineItem[] = lineItems
         .filter((l) => l.linePrice != null && l.linePrice > 0)
+        .filter((l) => !(countertopHeld && isCountertopOrderLine(l)))
         .map((l) => ({
           description: checkoutLineDescription(l, l.productKind === "surface" || l.productKind === "hardware"
             ? null
@@ -3165,16 +3340,24 @@ export const ordersRouter = router({
         0,
       );
       if (merchandiseCents <= 0) {
+        if (countertopHeld) {
+          throw new TRPCError({
+            code: "PRECONDITION_FAILED",
+            message: "This order is only a countertop. It is billed separately once its price and shipping are confirmed.",
+          });
+        }
         throw new TRPCError({ code: "BAD_REQUEST", message: "No priced items are available to charge." });
       }
-      const checkoutSnapshots = await readOrderCostSnapshots(db, [order.id]);
-      const checkoutCommerce = checkoutSnapshots.commerce.find((row) => row.orderRequestId === order.id);
-      const couponDiscountCents = Math.min(
+      const dueNow = orderAmountsDueNow({
         merchandiseCents,
-        dollarsToCents(checkoutCommerce?.discountAmount) ?? 0,
-      );
+        discountCents: orderDiscountCents,
+        freightCents: order.deliveryMethod === "pickup" ? 0 : order.freightQuoteCents,
+        taxCents: Math.max(0, Math.round(Number(order.taxAmount ?? 0) * 100)),
+      }, countertopHeld ? "pending" : null, countertop.amounts);
+      const couponDiscountCents = Math.min(merchandiseCents, dueNow.discountCents);
 
-      const verifiedFreightCents = order.deliveryMethod === "pickup" ? 0 : order.freightQuoteCents;
+      // Freight minus the countertop's own shipping when the countertop is held.
+      const verifiedFreightCents = dueNow.freightCents;
       if (order.deliveryMethod === "ship" && !order.freightQuoteVerified) {
         throw new TRPCError({
           code: "PRECONDITION_FAILED",
@@ -3191,7 +3374,7 @@ export const ordersRouter = router({
         });
       }
 
-      const salesTaxCents = Math.max(0, Math.round(Number(order.taxAmount ?? 0) * 100));
+      const salesTaxCents = dueNow.taxCents;
       if (salesTaxCents > 0) {
         stripeLines.push({ description: "Sales tax", quantity: 1, unitPriceCents: salesTaxCents });
       }
