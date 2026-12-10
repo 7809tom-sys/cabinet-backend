@@ -6,8 +6,9 @@
 -- never run by CI. Tom runs it by hand.
 --
 -- Why (Tom, Dec 2026): see which library guides affiliates open, and let each
--- person give a guide a thumbs up or thumbs down and leave a comment. Admin sees everything; an affiliate never
--- sees another affiliate's rating, comment or any counts.
+-- person give a guide a thumbs up or thumbs down and leave a comment. Admin
+-- sees everything; an affiliate never sees another affiliate's thumbs, comment
+-- or any counts.
 --
 -- What this adds. Two NEW tables; nothing existing is changed or deleted:
 --   affiliate_guide_opens     one row each time a person opens a published,
