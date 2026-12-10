@@ -3313,6 +3313,43 @@ Return an empty actions array ONLY if the user asked a pure question with no wal
       return { id: input.id };
     }),
 
+  /**
+   * Admin: save a countertop quote's measurements. A quote created from an order
+   * starts at 0 sq ft (the order does not measure the top), which blocks the
+   * header's slab count and the invoice line. The admin card measures the saved
+   * design in the browser ("Use design measurements") or takes hand-entered
+   * numbers, and saves them here. Only these two numbers change.
+   */
+  setCountertopQuoteMeasurements: protectedProcedure
+    .input(z.object({
+      id: z.number().int().positive(),
+      squareFeet: z.number().nonnegative().max(9_999),
+      linearFeet: z.number().nonnegative().max(9_999),
+      source: z.enum(["design", "manual"]),
+    }))
+    .mutation(async ({ input, ctx }) => {
+      if (ctx.user.role !== "admin") throw new TRPCError({ code: "FORBIDDEN" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database not available" });
+      const hostScope = await resolveRequestStoreScope(ctx.req);
+      const where = and(eq(countertopQuotes.id, input.id), countertopScopeCondition(hostScope));
+      const [before] = await db
+        .select({ squareFeet: countertopQuotes.squareFeet, linearFeet: countertopQuotes.linearFeet })
+        .from(countertopQuotes)
+        .where(where)
+        .limit(1);
+      if (!before) throw new TRPCError({ code: "NOT_FOUND", message: "Countertop quote not found in this store." });
+      const squareFeet = input.squareFeet.toFixed(2);
+      const linearFeet = input.linearFeet.toFixed(2);
+      await db.update(countertopQuotes).set({ squareFeet, linearFeet }).where(where);
+      return {
+        id: input.id,
+        source: input.source,
+        before: { squareFeet: Number(before.squareFeet), linearFeet: Number(before.linearFeet) },
+        after: { squareFeet: Number(squareFeet), linearFeet: Number(linearFeet) },
+      };
+    }),
+
   // ─── Checkout cross-sell ──────────────────────────────────────────────────
   // Given the cabinets in the cart + the locked door style + tier, recommend
   // relevant accessories (roll-out trays, end panels, crown molding, fillers,
