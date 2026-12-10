@@ -24,7 +24,6 @@ import {
   crmDeals,
   vendorProducts,
   hardwareShippingProfiles,
-  hardwareCategoryAffiliateMarkups,
   pelicanCategoryMarkups,
   coupons,
   type OrderLineItem,
@@ -80,10 +79,11 @@ import { isCatalogFreeShippingFlag } from "@shared/freeShippingItem";
 import { isCatalogFreeShippingIdentity, loadCatalogFreeShippingIndex } from "../lib/catalogFreeShipping";
 import { CabinetFreeShippingSchemaError, isMissingFreeShippingColumn } from "../lib/cabinetFreeShippingSchema";
 import { isStagingTestHost } from "@shared/stagingTestMode";
-import { HARDWARE_LINE_CODE, hardwareProfileIsComplete, hardwareRetailCents, hardwareVendorOriginZip } from "@shared/hardwareCommerce";
+import { HARDWARE_LINE_CODE, hardwareProfileIsComplete, hardwareVendorOriginZip } from "@shared/hardwareCommerce";
 import { filterOpenOriginZips } from "@shared/warehouseOpen";
 import { closedWarehouseZipsByDistributor } from "../lib/warehouseRecords";
-import { affiliateHardwareUnitPrice, affiliatePelicanUnitPrice, pelicanRecordIsOrderable } from "../lib/affiliateNonCabinetPrice";
+import { affiliatePelicanUnitPrice, pelicanRecordIsOrderable } from "../lib/affiliateNonCabinetPrice";
+import { loadHardwareCategoryAffiliateBps, storeHardwareLinePrice, storeHardwareMarkupBps, storeHardwareSubtotalCents, storeHardwareUnitPrice } from "../lib/storeHardwarePrice";
 import {
   itemUsesExistingCarrierQuote,
   quoteShippingByRules,
@@ -1336,33 +1336,15 @@ export const ordersRouter = router({
             eq(vendorProducts.isAvailable, true),
           ));
         const productById = new Map(products.map((product) => [product.id, product]));
-        const hardwareAffiliateBps = new Map<string, number>();
-        if (affiliatePricing) {
-          const markupRows = await db
-            .select({
-              category: hardwareCategoryAffiliateMarkups.category,
-              affiliateMarkupBps: hardwareCategoryAffiliateMarkups.affiliateMarkupBps,
-            })
-            .from(hardwareCategoryAffiliateMarkups);
-          for (const row of markupRows) {
-            if (row.affiliateMarkupBps != null) hardwareAffiliateBps.set(row.category, row.affiliateMarkupBps);
-          }
-        }
-        const markupBps = Math.max(0, affiliatePricing?.hardwareMarkupBps ?? 0);
+        // Same pricing as hardware.quote (lib/storeHardwarePrice), so a fresh
+        // hardware quote token always matches the subtotal priced here.
+        const hardwareAffiliateBps = await loadHardwareCategoryAffiliateBps(db, affiliatePricing);
+        const markupBps = storeHardwareMarkupBps(affiliatePricing);
         normalizedLines = normalizedLines.map((line) => {
           if (line.productKind !== "hardware") return line;
           const product = line.vendorProductId == null ? null : productById.get(line.vendorProductId);
           const costCents = product?.yourCost == null ? null : Math.round(Number(product.yourCost) * 100);
-          const automaticCents = product ? hardwareRetailCents(product.listPrice, markupBps) : null;
-          const unitPrice = !product
-            ? null
-            : affiliatePricing
-              ? affiliateHardwareUnitPrice(
-                product,
-                markupBps,
-                product.category ? hardwareAffiliateBps.get(product.category) ?? null : null,
-              )
-              : automaticCents == null ? null : automaticCents / 100;
+          const unitPrice = !product ? null : storeHardwareUnitPrice(product, affiliatePricing, hardwareAffiliateBps);
           if (!product || unitPrice == null || unitPrice <= 0 || costCents == null || costCents < 0) {
             throw new TRPCError({ code: "PRECONDITION_FAILED", message: `A current approved Hardware Resources price is unavailable for ${line.masterCode}.` });
           }
@@ -1371,7 +1353,7 @@ export const ordersRouter = router({
             masterCode: product.vendorSku,
             description: product.description?.trim() || product.name,
             unitPrice,
-            linePrice: Number((unitPrice * line.qty).toFixed(2)),
+            linePrice: storeHardwareLinePrice(unitPrice, line.qty),
             distributorId: null,
             styleId: null,
             doorStyle: null,
@@ -1539,9 +1521,7 @@ export const ordersRouter = router({
       let shippingService: string | null = null;
       const hardwareOrderLines = normalizedLines.filter((line) => line.productKind === "hardware");
       const nonHardwareOrderLines = normalizedLines.filter((line) => line.productKind !== "hardware");
-      const hardwareMerchandiseCents = Math.max(0, Math.round(
-        hardwareOrderLines.reduce((sum, line) => sum + (line.linePrice ?? 0), 0) * 100,
-      ));
+      const hardwareMerchandiseCents = storeHardwareSubtotalCents(hardwareOrderLines.map((line) => line.linePrice ?? 0));
       const catalogFreeShippingIndex = deliveryMethod === "ship"
         ? await loadCatalogFreeShippingIndex(db, nonHardwareOrderLines)
         : { cabinetIds: new Set<number>(), masterCodes: new Set<string>() };

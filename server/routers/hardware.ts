@@ -15,6 +15,8 @@ import {
 } from "@shared/hardwareCommerce";
 import { groupHardwareConfigurations } from "@shared/hardwareCatalogGrouping";
 import { createFreightQuoteToken } from "../_core/freightQuoteToken";
+import { loadAffiliateStorefrontPricing } from "../lib/affiliateStorefrontPricing";
+import { loadHardwareCategoryAffiliateBps, storeHardwareLinePrice, storeHardwareSubtotalCents, storeHardwareUnitPrice } from "../lib/storeHardwarePrice";
 import { filterOpenOriginZips } from "@shared/warehouseOpen";
 import { closedWarehouseZipsByDistributor } from "../lib/warehouseRecords";
 
@@ -362,14 +364,22 @@ export const hardwareRouter = router({
       if (!db) throw new Error("Database not available");
       await guardAffiliateFeature(db, { role: ctx.user?.role, slug: input.affiliateSlug, feature: "hardware_catalog" });
       const { lineId, profile, vendorOriginZip } = await hardwareLineAndProfile(db);
-      const affiliatePricing = await affiliateHardwareMarkupBps(db, input.affiliateSlug);
+      // Priced exactly like order submit (lib/storeHardwarePrice), with the same
+      // store pricing loader, so the token's subtotal matches at submit.
+      const storePricing = await loadAffiliateStorefrontPricing(input.affiliateSlug);
       if (!lineId) return { available: false, totalCents: 0, merchandiseCents: 0, shippingCents: null, promotionApplied: false, reason: "Hardware Resources is not configured." };
       const requestedIds = input.items.map((item) => item.vendorProductId);
       const hiddenIds = new Set(hiddenNumericIds(await loadAffiliateCatalogGate(db, input.affiliateSlug), "hardware"));
       const ids = requestedIds.filter((id) => !hiddenIds.has(id));
       if (ids.length !== requestedIds.length) return { available: false, totalCents: 0, merchandiseCents: 0, shippingCents: null, promotionApplied: false, reason: "A hardware item is not offered on this storefront.", quoteToken: null, shipment: null };
       const products = await db
-        .select({ id: vendorProducts.id, listPrice: vendorProducts.listPrice })
+        .select({
+          id: vendorProducts.id,
+          listPrice: vendorProducts.listPrice,
+          yourCost: vendorProducts.yourCost,
+          affiliateSalePrice: vendorProducts.affiliateSalePrice,
+          category: vendorProducts.category,
+        })
         .from(vendorProducts)
         .where(and(
           eq(vendorProducts.distributorId, lineId),
@@ -378,13 +388,18 @@ export const hardwareRouter = router({
           eq(vendorProducts.isAvailable, true),
         ));
       const byId = new Map(products.map((product) => [product.id, product]));
-      let merchandiseCents = 0;
+      const categoryBps = await loadHardwareCategoryAffiliateBps(db, storePricing);
+      const linePrices: number[] = [];
       for (const item of input.items) {
         const product = byId.get(item.vendorProductId);
-        const retailCents = product ? hardwareRetailCents(product.listPrice, affiliatePricing.markupBps) : null;
-        if (retailCents == null) return { available: false, totalCents: 0, merchandiseCents: 0, shippingCents: null, promotionApplied: false, reason: "One or more selected hardware items are no longer available at a current price." };
-        merchandiseCents += retailCents * item.qty;
+        // Submit refuses a product without a cost, so the quote does too.
+        const unitPrice = product && product.yourCost != null
+          ? storeHardwareUnitPrice(product, storePricing, categoryBps)
+          : null;
+        if (unitPrice == null || unitPrice <= 0) return { available: false, totalCents: 0, merchandiseCents: 0, shippingCents: null, promotionApplied: false, reason: "One or more selected hardware items are no longer available at a current price." };
+        linePrices.push(storeHardwareLinePrice(unitPrice, item.qty));
       }
+      const merchandiseCents = storeHardwareSubtotalCents(linePrices);
       const units = input.items.reduce((sum, item) => sum + item.qty, 0);
       // Site policy: hardware (knobs, pulls, hinges, and other hardware) ships free.
       const eligibility = units > 0
