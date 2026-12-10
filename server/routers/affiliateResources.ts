@@ -234,12 +234,13 @@ export const affiliateResourcesRouter = router({
       .orderBy(asc(affiliateLiterature.sortOrder), asc(affiliateLiterature.id)));
     return rows
       .filter(isAffiliateLibraryDocument)
+      // No `url`: it is a private-bucket path the public proxy refuses. The
+      // Marketing Hub opens a document through signedLiterature instead.
       .map((row) => ({
         id: row.id,
         title: row.title,
         description: row.description,
         category: row.category,
-        url: row.url,
         mimeType: row.mimeType,
         filename: row.filename,
       }));
@@ -264,6 +265,34 @@ export const affiliateResourcesRouter = router({
         .where(eq(affiliateLiterature.id, input.id))
         .limit(1));
       if (!row) throw new TRPCError({ code: "NOT_FOUND", message: "That document is not available." });
+      const url = await storageGetSignedUrl(row.fileKey);
+      return { url, filename: row.filename, mimeType: row.mimeType };
+    }),
+
+  /**
+   * Affiliate open for the Marketing Hub's published literature. A literature
+   * `url` is a private-bucket path the public storage proxy refuses, so the hub
+   * asks here for a short-lived signed link. The row must pass the SAME rule as
+   * publishedLiterature (affiliate visibility AND published): an internal or
+   * unpublished document is NOT_FOUND, also for an affiliate who guesses its id,
+   * and also for an admin (admins open any document with adminSignedFile).
+   */
+  signedLiterature: protectedProcedure
+    .input(z.object({ id: z.number().int().positive() }))
+    .query(async ({ ctx, input }) => {
+      await requireAffiliateReader(ctx.user);
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable" });
+      const [row] = await readLiteratureRows((columns) => db
+        .select(columns)
+        .from(affiliateLiterature)
+        .where(eq(affiliateLiterature.id, input.id))
+        .limit(1));
+      // Before docs/sql/0269 the visibility column is missing and reads as
+      // internal, so nothing is affiliate-visible - the same as the list.
+      if (!row || !isAffiliateLibraryDocument(row) || !row.fileKey) {
+        throw new TRPCError({ code: "NOT_FOUND", message: "That document is not available." });
+      }
       const url = await storageGetSignedUrl(row.fileKey);
       return { url, filename: row.filename, mimeType: row.mimeType };
     }),
