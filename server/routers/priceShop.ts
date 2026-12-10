@@ -28,6 +28,16 @@ import { decideAssistAccess } from "@shared/customerDirectory";
 import { LAYOUT_10X10, LAYOUT_19L } from "@shared/priceShopLayout";
 import { quotePriceShopStyles } from "../priceShopQuote";
 
+/**
+ * A package row without its cost. `bundle_deals.yourCost` is the package's
+ * business cost; a public read (getBundleDeal, opened by any shopper) must
+ * never return it.
+ */
+export function withoutBundleCost<T extends { yourCost?: unknown }>(row: T): Omit<T, "yourCost"> {
+  const { yourCost: _cost, ...rest } = row;
+  return rest;
+}
+
 type BundlePricingRow = {
   designSnapshot: unknown;
   styleId: number | null;
@@ -744,10 +754,12 @@ export const priceShopRouter = router({
     .query(async ({ input, ctx }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-      const [row] = await db.select().from(bundleDeals)
+      const [selected] = await db.select().from(bundleDeals)
         .where(and(eq(bundleDeals.id, input.id), eq(bundleDeals.isPublished, true)))
         .limit(1);
-      if (!row) throw new TRPCError({ code: "NOT_FOUND" });
+      if (!selected) throw new TRPCError({ code: "NOT_FOUND" });
+      // Public: anyone can open a published package, so cost never leaves here.
+      const row = withoutBundleCost(selected);
       if (row.affiliateId != null) {
         await guardAffiliateFeature(db, { role: ctx.user?.role, affiliateId: row.affiliateId, feature: "kitchen_packages" });
       }
