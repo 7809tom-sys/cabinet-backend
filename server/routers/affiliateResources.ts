@@ -234,12 +234,13 @@ export const affiliateResourcesRouter = router({
       .orderBy(asc(affiliateLiterature.sortOrder), asc(affiliateLiterature.id)));
     return rows
       .filter(isAffiliateLibraryDocument)
+      // No `url`: it is a private-bucket path the public proxy refuses. The
+      // Marketing Hub opens a document through signedLiterature instead.
       .map((row) => ({
         id: row.id,
         title: row.title,
         description: row.description,
         category: row.category,
-        url: row.url,
         mimeType: row.mimeType,
         filename: row.filename,
       }));

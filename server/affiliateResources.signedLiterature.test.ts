@@ -144,3 +144,26 @@ describe("affiliateResources.signedLiterature", () => {
     await expect(caller(admin).signedLiterature({ id: 12 })).rejects.toMatchObject(NOT_AVAILABLE);
   });
 });
+
+describe("affiliateResources.publishedLiterature", () => {
+  it("does not send the stored private-bucket path to affiliates", async () => {
+    accessMock.mockResolvedValue(affiliateAccess);
+    getDbMock.mockResolvedValue({
+      select: () => ({
+        from: () => ({
+          where: () => ({ orderBy: async () => [publishedAffiliateDoc] }),
+        }),
+      }),
+    });
+    const rows = await caller(affiliateUser).publishedLiterature();
+    expect(rows).toEqual([{
+      id: 11,
+      title: "Showroom guide",
+      description: "How to present the showroom.",
+      category: "Sales",
+      mimeType: "application/pdf",
+      filename: "showroom-guide.pdf",
+    }]);
+    expect(JSON.stringify(rows)).not.toContain("manus-storage");
+  });
+});
