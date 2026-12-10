@@ -5546,3 +5546,35 @@ export const orderPaymentLinkSends = mysqlTable("order_payment_link_sends", {
   orderIdx: index("order_payment_link_sends_order_idx").on(t.orderRequestId, t.sentAt),
 }));
 export type OrderPaymentLinkSend = typeof orderPaymentLinkSends.$inferSelect;
+
+// ─── Countertop billing by delivery state ────────────────────────────────────
+// Admin setting (docs/sql/0312). A state with autoBill = true bills the
+// countertop and its shipping with the order. Any state without a row, or with
+// autoBill = false, keeps the countertop as a separate quote: the order payment
+// leaves it out until the price is confirmed. Both tables are new so order
+// reads (select() of order_requests) keep working before the SQL is run.
+export const countertopBillingStates = mysqlTable("countertop_billing_states", {
+  stateCode: varchar("stateCode", { length: 2 }).primaryKey(),
+  autoBill: boolean("autoBill").default(false).notNull(),
+  updatedByUserId: int("updatedByUserId"),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+});
+export type CountertopBillingState = typeof countertopBillingStates.$inferSelect;
+
+// One row per order that has a countertop: whether it was billed with the order
+// or is pending confirmation, and the amounts held back at submit.
+export const orderCountertopBilling = mysqlTable("order_countertop_billing", {
+  orderRequestId: int("orderRequestId").primaryKey(),
+  status: mysqlEnum("status", ["billed", "pending", "paid"]).notNull(),
+  stateCode: varchar("stateCode", { length: 2 }),
+  merchandiseCents: int("merchandiseCents").default(0).notNull(),
+  discountCents: int("discountCents").default(0).notNull(),
+  shippingCents: int("shippingCents").default(0).notNull(),
+  taxCents: int("taxCents").default(0).notNull(),
+  slabCount: int("slabCount").default(0).notNull(),
+  stripeSessionId: varchar("stripeSessionId", { length: 255 }),
+  paidAt: timestamp("paidAt"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+});
+export type OrderCountertopBilling = typeof orderCountertopBilling.$inferSelect;

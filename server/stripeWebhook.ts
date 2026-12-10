@@ -7,7 +7,8 @@
 import type { Express, Request, Response } from "express";
 import express from "express";
 import type Stripe from "stripe";
-import { fulfillOrder, getStripe } from "./stripe";
+import { COUNTERTOP_BALANCE_PURPOSE, fulfillOrder, getStripe } from "./stripe";
+import { markCountertopPaid } from "./lib/countertopBillingStore";
 import { getDb } from "./db";
 import { orderRequests } from "../drizzle/schema";
 import { eq } from "drizzle-orm";
@@ -121,6 +122,22 @@ export function registerStripeWebhook(app: Express): void {
               console.log(
                 `[Stripe Webhook] Membership ${membership.action} for affiliate ${membership.affiliateId ?? "unknown"} (session ${session.id})`,
               );
+              break;
+            }
+
+            // A countertop balance checkout pays only the countertop that was
+            // pending confirmation. It never fulfills or marks the order paid.
+            if (session.metadata?.purpose === COUNTERTOP_BALANCE_PURPOSE) {
+              const countertopOrderId = Number(session.metadata?.countertop_order_id);
+              if (session.payment_status === "paid" || event.type === "checkout.session.async_payment_succeeded") {
+                const db = await getDb();
+                const stamped = db && Number.isInteger(countertopOrderId) && countertopOrderId > 0
+                  ? await markCountertopPaid(db, countertopOrderId, session.id)
+                  : false;
+                console.log(`[Stripe Webhook] Countertop checkout ${session.id} for order ${countertopOrderId || "?"} ${stamped ? "recorded as paid" : "was paid but could not be recorded"}`);
+              } else {
+                console.warn(`[Stripe Webhook] Countertop checkout ${session.id} completed without a paid status.`);
+              }
               break;
             }
 
