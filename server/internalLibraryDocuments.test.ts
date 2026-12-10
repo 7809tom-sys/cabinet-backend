@@ -60,7 +60,10 @@ describe("internal-only library documents", () => {
     expect(literatureRouter).toContain("adminProcedure");
     expect(literatureRouter).not.toContain("protectedProcedure");
     expect(resourcesRouter).toContain("adminSignedFile: adminProcedure");
-    expect(resourcesRouter).toContain("storageGetSignedUrl(row.fileKey)");
+    // Both opens sign row.fileKey. MP4 passes a one-hour lifetime; other types
+    // call storageGetSignedUrl with the key alone.
+    expect(resourcesRouter).toContain("signLiteratureObject(row.fileKey, row.mimeType)");
+    expect(resourcesRouter).toContain("storageGetSignedUrl(fileKey)");
   });
 
   it("adds visibility first, standalone, with plain ALTER TABLE that TiDB Cloud accepts", () => {

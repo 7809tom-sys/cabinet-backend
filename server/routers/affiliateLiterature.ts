@@ -20,13 +20,36 @@ import {
 import { describedDatabaseError } from "../lib/orderSchemaGuard";
 
 const MAX_FILE_BYTES = 24 * 1024 * 1024;
+/** How-to videos. Stored and signed as this type so a browser player can play them. */
+export const LITERATURE_VIDEO_MIME = "video/mp4";
+/**
+ * A video link has to outlast a viewing, including seeks. Other documents keep
+ * the storage helper's 15 minute default. 3600 is the longest that helper allows.
+ */
+export const LITERATURE_VIDEO_SIGNED_URL_SECONDS = 60 * 60;
 const ALLOWED_MIME_TYPES = new Set([
   "application/pdf",
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
   "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
   "application/vnd.openxmlformats-officedocument.presentationml.presentation",
   "text/plain",
+  LITERATURE_VIDEO_MIME,
 ]);
+
+/** MIME the library will store. Parameters (`video/mp4;codecs=...`) fold to the base type. */
+export function canonicalLiteratureMime(mimeType: string): string | null {
+  const base = mimeType.split(";")[0]?.trim().toLowerCase() ?? "";
+  return ALLOWED_MIME_TYPES.has(base) ? base : null;
+}
+
+/**
+ * Seconds to pass to the signed-URL helper for this object, or undefined to
+ * keep that helper's default. Only MP4 asks for the longer lifetime.
+ */
+export function literatureSignedUrlSeconds(mimeType: string | null | undefined): number | undefined {
+  const base = (mimeType ?? "").split(";")[0]?.trim().toLowerCase() ?? "";
+  return base === LITERATURE_VIDEO_MIME ? LITERATURE_VIDEO_SIGNED_URL_SECONDS : undefined;
+}
 
 function decodeBase64(value: string) {
   const raw = value.includes(",") ? value.slice(value.indexOf(",") + 1) : value;
@@ -115,15 +138,18 @@ export const affiliateLiteratureRouter = router({
       inAffiliateLibrary: z.boolean().default(false),
     }))
     .mutation(async ({ ctx, input }) => {
-      if (!ALLOWED_MIME_TYPES.has(input.mimeType)) {
-        throw new TRPCError({ code: "BAD_REQUEST", message: "Supported files: PDF, DOCX, XLSX, PPTX, or TXT." });
+      const mimeType = canonicalLiteratureMime(input.mimeType);
+      if (!mimeType) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "Supported files: PDF, DOCX, XLSX, PPTX, TXT, or MP4." });
       }
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable" });
       const buffer = decodeBase64(input.dataBase64);
       const filename = safeFilename(input.filename);
       const fileKey = literatureFileKey(filename);
-      const stored = await storagePut(fileKey, buffer, input.mimeType);
+      // Content-Type is stored with the object. signedLiterature hands the
+      // browser a Supabase signed URL, and that URL is served back as this type.
+      const stored = await storagePut(fileKey, buffer, mimeType);
       const values = {
         title: input.title,
         description: input.description?.trim() || null,
@@ -131,7 +157,7 @@ export const affiliateLiteratureRouter = router({
         filename,
         fileKey: stored.key,
         url: stored.url,
-        mimeType: input.mimeType,
+        mimeType,
         sizeBytes: buffer.length,
         isPublished: input.inAffiliateLibrary,
         visibility: visibilityForAffiliateLibrarySwitch(input.inAffiliateLibrary),
