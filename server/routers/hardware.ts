@@ -5,18 +5,24 @@ import { hiddenNumericIds, loadAffiliateCatalogGate } from "../lib/affiliateCata
 import { guardAffiliateFeature } from "../lib/affiliateFeaturePublish";
 import { router, publicProcedure, adminProcedure, distributorProcedure } from "../_core/trpc";
 import { getDb } from "../db";
-import { affiliates, distributors, hardwareCategoryAffiliateMarkups, hardwareShippingProfiles, vendorProducts } from "../../drizzle/schema";
+import { distributors, hardwareCategoryAffiliateMarkups, hardwareShippingProfiles, vendorProducts } from "../../drizzle/schema";
 import {
   HARDWARE_LINE_CODE,
   hardwareCheckoutEligibility,
   hardwareProfileIsComplete,
-  hardwareRetailCents,
   hardwareVendorOriginZip,
 } from "@shared/hardwareCommerce";
 import { groupHardwareConfigurations } from "@shared/hardwareCatalogGrouping";
 import { createFreightQuoteToken } from "../_core/freightQuoteToken";
 import { loadAffiliateStorefrontPricing } from "../lib/affiliateStorefrontPricing";
-import { loadHardwareCategoryAffiliateBps, storeHardwareLinePrice, storeHardwareSubtotalCents, storeHardwareUnitPrice } from "../lib/storeHardwarePrice";
+import {
+  loadHardwareCategoryAffiliateBps,
+  storeHardwareLinePrice,
+  storeHardwareMarkupBps,
+  storeHardwareSubtotalCents,
+  storeHardwareUnitPrice,
+  storeHardwareUnitPriceCents,
+} from "../lib/storeHardwarePrice";
 import { filterOpenOriginZips } from "@shared/warehouseOpen";
 import { closedWarehouseZipsByDistributor } from "../lib/warehouseRecords";
 
@@ -105,24 +111,45 @@ async function excludeHiddenHardware(
   if (ids.length > 0) conditions.push(notInArray(vendorProducts.id, ids));
 }
 
-async function affiliateHardwareMarkupBps(
+/**
+ * Catalog prices use the same store pricing as checkout (sale price, category
+ * markup, then list + store markup), so the catalog shows what is charged.
+ * The pricing fields are selected under `pricing*` names and stripped from every
+ * response: `yourCost` never leaves the server.
+ */
+const catalogPricingColumns = {
+  pricingCost: vendorProducts.yourCost,
+  pricingSalePrice: vendorProducts.affiliateSalePrice,
+  pricingCategory: vendorProducts.category,
+} as const;
+
+type CatalogPricingRow = {
+  listPrice: string | number | null;
+  pricingCost: string | number | null;
+  pricingSalePrice: string | number | null;
+  pricingCategory: string | null;
+};
+
+async function catalogHardwarePricing(
   db: NonNullable<Awaited<ReturnType<typeof getDb>>>,
   affiliateSlug?: string,
-): Promise<{ affiliateId: number | null; markupBps: number }> {
-  const slug = affiliateSlug?.trim().toLowerCase();
-  if (!slug || slug === "owner") return { affiliateId: null, markupBps: 0 };
-  const [affiliate] = await db
-    .select({ id: affiliates.id, hardwareMarkupBps: affiliates.hardwareMarkupBps })
-    .from(affiliates)
-    .where(and(
-      eq(affiliates.slug, slug),
-      eq(affiliates.status, "active"),
-      eq(affiliates.storefrontEnabled, true),
-    ))
-    .limit(1);
-  return affiliate
-    ? { affiliateId: affiliate.id, markupBps: Math.max(0, affiliate.hardwareMarkupBps ?? 0) }
-    : { affiliateId: null, markupBps: 0 };
+) {
+  const storePricing = await loadAffiliateStorefrontPricing(affiliateSlug);
+  const categoryBps = await loadHardwareCategoryAffiliateBps(db, storePricing);
+  return {
+    markupBps: storeHardwareMarkupBps(storePricing),
+    unitPriceCents: (row: CatalogPricingRow) => storeHardwareUnitPriceCents({
+      listPrice: row.listPrice,
+      yourCost: row.pricingCost,
+      affiliateSalePrice: row.pricingSalePrice,
+      category: row.pricingCategory,
+    }, storePricing, categoryBps),
+  };
+}
+
+function withoutCatalogPricing<T extends CatalogPricingRow>(row: T): Omit<T, keyof typeof catalogPricingColumns> {
+  const { pricingCost: _cost, pricingSalePrice: _sale, pricingCategory: _category, ...rest } = row;
+  return rest;
 }
 
 /**
@@ -214,7 +241,7 @@ export const hardwareRouter = router({
     const db = await getDb();
     if (!db) return null;
     await guardAffiliateFeature(db, { role: ctx.user?.role, slug: input.affiliateSlug, feature: "hardware_catalog" });
-    const affiliatePricing = await affiliateHardwareMarkupBps(db, input.affiliateSlug);
+    const catalogPricing = await catalogHardwarePricing(db, input.affiliateSlug);
     const hiddenIds = hiddenNumericIds(await loadAffiliateCatalogGate(db, input.affiliateSlug), "hardware");
     const [item] = await db
       .select({
@@ -229,18 +256,19 @@ export const hardwareRouter = router({
         configurationLabel: vendorProducts.hardwareConfigurationLabel,
         listPrice: vendorProducts.listPrice,
         imageUrl: vendorProducts.imageUrl,
+        ...catalogPricingColumns,
       })
       .from(vendorProducts)
       .innerJoin(distributors, eq(vendorProducts.distributorId, distributors.id))
       .where(and(publicHardwareConditions(), eq(vendorProducts.id, input.vendorProductId)))
       .limit(1);
     if (!item || hiddenIds.includes(item.id)) return null;
-    const unitPriceCents = hardwareRetailCents(item.listPrice, affiliatePricing.markupBps);
+    const unitPriceCents = catalogPricing.unitPriceCents(item);
     if (unitPriceCents == null) return null;
     return {
-      ...item,
+      ...withoutCatalogPricing(item),
       unitPriceCents,
-      affiliateMarkupBps: affiliatePricing.markupBps,
+      affiliateMarkupBps: catalogPricing.markupBps,
     };
   }),
 
@@ -248,7 +276,7 @@ export const hardwareRouter = router({
     const db = await getDb();
     if (!db) return { items: [], hasMore: false, affiliateMarkupBps: 0 };
     await guardAffiliateFeature(db, { role: ctx.user?.role, slug: input.affiliateSlug, feature: "hardware_catalog" });
-    const affiliatePricing = await affiliateHardwareMarkupBps(db, input.affiliateSlug);
+    const catalogPricing = await catalogHardwarePricing(db, input.affiliateSlug);
     const conditions = [publicHardwareConditions()];
     await excludeHiddenHardware(db, input.affiliateSlug, conditions);
     if (input.collection) conditions.push(eq(vendorProducts.hardwareCollection, input.collection));
@@ -266,6 +294,7 @@ export const hardwareRouter = router({
         configurationLabel: vendorProducts.hardwareConfigurationLabel,
         listPrice: vendorProducts.listPrice,
         imageUrl: vendorProducts.imageUrl,
+        ...catalogPricingColumns,
       })
       .from(vendorProducts)
       .innerJoin(distributors, eq(vendorProducts.distributorId, distributors.id))
@@ -281,13 +310,13 @@ export const hardwareRouter = router({
       configurationKey: row.configurationKey,
       configurationLabel: row.configurationLabel,
       imageUrl: row.imageUrl,
-      unitPriceCents: hardwareRetailCents(row.listPrice, affiliatePricing.markupBps),
+      unitPriceCents: catalogPricing.unitPriceCents(row),
     })), input.search);
     const items = configurations.slice(input.offset, input.offset + input.limit);
     return {
       items,
       hasMore: input.offset + items.length < configurations.length,
-      affiliateMarkupBps: affiliatePricing.markupBps,
+      affiliateMarkupBps: catalogPricing.markupBps,
     };
   }),
 
@@ -295,7 +324,7 @@ export const hardwareRouter = router({
     const db = await getDb();
     if (!db) return { items: [], total: 0 };
     await guardAffiliateFeature(db, { role: ctx.user?.role, slug: input.affiliateSlug, feature: "hardware_catalog" });
-    const affiliatePricing = await affiliateHardwareMarkupBps(db, input.affiliateSlug);
+    const catalogPricing = await catalogHardwarePricing(db, input.affiliateSlug);
     const conditions = [publicHardwareConditions()];
     await excludeHiddenHardware(db, input.affiliateSlug, conditions);
     if (input.category) conditions.push(eq(vendorProducts.category, input.category));
@@ -318,6 +347,7 @@ export const hardwareRouter = router({
         category: vendorProducts.category,
         listPrice: vendorProducts.listPrice,
         imageUrl: vendorProducts.imageUrl,
+        ...catalogPricingColumns,
       })
         .from(vendorProducts)
         .innerJoin(distributors, eq(vendorProducts.distributorId, distributors.id))
@@ -332,11 +362,11 @@ export const hardwareRouter = router({
     ]);
     return {
       items: items.map((item) => ({
-        ...item,
-        unitPriceCents: hardwareRetailCents(item.listPrice, affiliatePricing.markupBps),
+        ...withoutCatalogPricing(item),
+        unitPriceCents: catalogPricing.unitPriceCents(item),
       })),
       total: Number(totals[0]?.count ?? 0),
-      affiliateMarkupBps: affiliatePricing.markupBps,
+      affiliateMarkupBps: catalogPricing.markupBps,
     };
   }),
 

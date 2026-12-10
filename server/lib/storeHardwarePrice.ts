@@ -65,6 +65,19 @@ export function storeHardwareUnitPrice(
   return automaticCents == null ? null : automaticCents / 100;
 }
 
+/**
+ * Catalog display price in cents: the same unit price checkout charges, so a
+ * store's sale price or category markup shows in the catalog too.
+ */
+export function storeHardwareUnitPriceCents(
+  product: StoreHardwareProduct,
+  pricing: StoreHardwarePricing,
+  categoryBps: ReadonlyMap<string, number>,
+): number | null {
+  const unitPrice = storeHardwareUnitPrice(product, pricing, categoryBps);
+  return unitPrice == null ? null : Math.round(unitPrice * 100);
+}
+
 /** Line price in dollars, rounded exactly as the stored order line is. */
 export function storeHardwareLinePrice(unitPrice: number, qty: number): number {
   return Number((unitPrice * qty).toFixed(2));

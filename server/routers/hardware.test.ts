@@ -59,9 +59,11 @@ describe("public hardware catalog contract", () => {
     expect(quoteSource).not.toContain("destinationZip: input.destinationZip");
   });
 
-  it("recalculates from supplier list plus only the affiliate’s hardware markup", () => {
-    expect(source).toContain("hardwareRetailCents(item.listPrice, affiliatePricing.markupBps)");
-    expect(source).toContain("hardwareMarkupBps: affiliates.hardwareMarkupBps");
+  it("prices the catalog exactly as checkout charges (sale price, category markup, then list + store markup)", () => {
+    // hardwareCatalogStorePrice.test.ts checks the prices themselves.
+    expect(source).toContain("const storePricing = await loadAffiliateStorefrontPricing(affiliateSlug);");
+    expect(source).toContain("storeHardwareUnitPriceCents({");
+    expect(source).not.toContain("hardwareRetailCents(");
   });
 
   it("removes supplier-only asterisk markers before public names are saved", () => {
@@ -88,7 +90,7 @@ describe("public hardware catalog contract", () => {
     expect(groupedSource).toContain("collection: vendorProducts.hardwareCollection");
     expect(groupedSource).toContain("finish: vendorProducts.hardwareFinish");
     expect(groupedSource).toContain("configurationKey: vendorProducts.hardwareConfigurationKey");
-    expect(groupedSource).toContain("unitPriceCents: hardwareRetailCents");
+    expect(groupedSource).toContain("unitPriceCents: catalogPricing.unitPriceCents(row)");
     expect(groupedSource).toContain("configurations.slice(input.offset, input.offset + input.limit)");
     expect(groupedSource).not.toContain("yourCost:");
     expect(groupedSource).not.toContain("pkgWeight:");
@@ -103,7 +105,8 @@ describe("public hardware catalog contract", () => {
     expect(selectedSource).toContain("vendorProductId");
     expect(selectedSource).toContain("eq(vendorProducts.id, input.vendorProductId)");
     expect(selectedSource).toContain("publicHardwareConditions()");
-    expect(selectedSource).toContain("hardwareRetailCents(item.listPrice, affiliatePricing.markupBps)");
+    expect(selectedSource).toContain("const unitPriceCents = catalogPricing.unitPriceCents(item);");
+    expect(selectedSource).toContain("...withoutCatalogPricing(item),");
     expect(selectedSource).toContain("configurationLabel: vendorProducts.hardwareConfigurationLabel");
     expect(selectedSource).not.toContain("yourCost:");
     expect(selectedSource).not.toContain("pkgWeight:");
