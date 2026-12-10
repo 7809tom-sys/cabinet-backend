@@ -112,7 +112,8 @@ async function startServer() {
   registerDocusealWebhook(app);
   // Outreach reply + delivery webhooks need the raw body (signature checks).
   registerOutreachWebhooks(app);
-  // Configure body parser with larger size limit for file uploads
+  // 50mb fits a 24 MB library file after base64 (~32 MB) plus the tRPC envelope.
+  // The browser posts tRPC straight at this server. Do not lower this under 40mb.
   app.use(express.json({ limit: "50mb" }));
   app.use(express.urlencoded({ limit: "50mb", extended: true }));
   registerStorageProxy(app);

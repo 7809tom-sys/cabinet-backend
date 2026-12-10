@@ -6,7 +6,8 @@ import { getDb } from "../db";
 import { storageGetSignedUrl, storagePut } from "../storage";
 import { affiliateLiterature, affiliateResourceProgress, affiliateResources } from "../../drizzle/schema";
 import { resolveAffiliateAccess } from "../lib/affiliateAccess";
-import { isAffiliateLibraryDocument } from "@shared/libraryVisibility";
+import { isAffiliateLibraryDocument, isLibraryDocumentStorageKey } from "@shared/libraryVisibility";
+import { literatureSignedUrlSeconds } from "./affiliateLiterature";
 import { readLiteratureRows } from "../lib/affiliateLiteratureSchema";
 import {
   AFFILIATE_RESOURCE_FILE_PREFIX,
@@ -48,6 +49,17 @@ function decodeBase64(value: string) {
 function safeFilename(filename: string) {
   const trimmed = filename.trim().replace(/[^a-zA-Z0-9._-]/g, "_");
   return trimmed || "affiliate-resource";
+}
+
+/**
+ * Sign one private library object. MP4 uses a one-hour link so a player can
+ * seek; every other type keeps the 15 minute default (one argument, so existing
+ * callers are unchanged). The URL is a Supabase object URL: the upload stored
+ * the Content-Type, and Supabase answers HTTP Range with 206 on that URL.
+ */
+function signLiteratureObject(fileKey: string, mimeType: string | null | undefined) {
+  const seconds = literatureSignedUrlSeconds(mimeType);
+  return seconds === undefined ? storageGetSignedUrl(fileKey) : storageGetSignedUrl(fileKey, seconds);
 }
 
 function safeResourceUrl(value: string | null | undefined) {
@@ -264,18 +276,22 @@ export const affiliateResourcesRouter = router({
         .from(affiliateLiterature)
         .where(eq(affiliateLiterature.id, input.id))
         .limit(1));
-      if (!row) throw new TRPCError({ code: "NOT_FOUND", message: "That document is not available." });
-      const url = await storageGetSignedUrl(row.fileKey);
+      if (!row || !isLibraryDocumentStorageKey(row.fileKey)) {
+        throw new TRPCError({ code: "NOT_FOUND", message: "That document is not available." });
+      }
+      const url = await signLiteratureObject(row.fileKey, row.mimeType);
       return { url, filename: row.filename, mimeType: row.mimeType };
     }),
 
   /**
-   * Affiliate open for the Marketing Hub's published literature. A literature
-   * `url` is a private-bucket path the public storage proxy refuses, so the hub
-   * asks here for a short-lived signed link. The row must pass the SAME rule as
-   * publishedLiterature (affiliate visibility AND published): an internal or
-   * unpublished document is NOT_FOUND, also for an affiliate who guesses its id,
-   * and also for an admin (admins open any document with adminSignedFile).
+   * Affiliate open/play for one published library document. The list has no file
+   * URL (the stored path 403s on the public proxy). This returns a short-lived
+   * Supabase signed URL. For `video/mp4` that URL is the `<video src>`: the
+   * object was stored as `video/mp4`, the link lasts one hour, and Supabase
+   * answers HTTP Range with 206 so the browser can start and seek. Other
+   * documents keep the 15 minute link. Same visibility rule as
+   * publishedLiterature: internal or unpublished is NOT_FOUND, including for an
+   * admin (admins open any document with adminSignedFile).
    */
   signedLiterature: protectedProcedure
     .input(z.object({ id: z.number().int().positive() }))
@@ -290,10 +306,11 @@ export const affiliateResourcesRouter = router({
         .limit(1));
       // Before docs/sql/0269 the visibility column is missing and reads as
       // internal, so nothing is affiliate-visible - the same as the list.
-      if (!row || !isAffiliateLibraryDocument(row) || !row.fileKey) {
+      // The key must be a library object. A row pointing anywhere else is not signed.
+      if (!row || !isAffiliateLibraryDocument(row) || !isLibraryDocumentStorageKey(row.fileKey)) {
         throw new TRPCError({ code: "NOT_FOUND", message: "That document is not available." });
       }
-      const url = await storageGetSignedUrl(row.fileKey);
+      const url = await signLiteratureObject(row.fileKey, row.mimeType);
       return { url, filename: row.filename, mimeType: row.mimeType };
     }),
 
