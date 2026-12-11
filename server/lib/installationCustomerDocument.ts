@@ -5,8 +5,14 @@
  * how they were built. So the markup is folded into the line totals (the lines
  * still add up to the subtotal and total the homeowner pays), and unit rates,
  * markup, internal ids, the share token and the contractor/affiliate/deal links
- * are never sent. "Customer-facing notes" are sent; the panel labels them so.
+ * are never sent.
+ *
+ * Notes are NOT sent (Tom, Dec 2026): a note reaches the homeowner only after
+ * the contractor turns on "Viewable to customer" for it, and that switch does
+ * not exist yet. Until it does, every note is private.
  */
+type CabinetBreakdown = { base: number; wall: number; tall: number; total: number };
+
 type StoredLine = { description?: unknown; quantity?: unknown; costType?: unknown; lineTotal?: unknown };
 
 type StoredEstimate = {
@@ -14,9 +20,8 @@ type StoredEstimate = {
   status: string;
   customerName: string | null;
   customerEmail: string | null;
-  cabinetBreakdown: unknown;
+  cabinetBreakdown: CabinetBreakdown | null;
   orderRequestId: number | null;
-  notes: string | null;
   lineItems: unknown;
   subtotal: string | number;
   markupAmount: string | number;
@@ -36,9 +41,8 @@ export type CustomerInstallationDocument = {
   status: string;
   customerName: string | null;
   customerEmail: string | null;
-  cabinetBreakdown: unknown;
+  cabinetBreakdown: CabinetBreakdown | null;
   orderRequestId: number | null;
-  notes: string | null;
   lineItems: CustomerInstallationLine[];
   /** Sum of the lines shown, markup included. */
   subtotal: number;
@@ -80,7 +84,6 @@ export function customerInstallationDocument(estimate: StoredEstimate): Customer
     customerEmail: estimate.customerEmail,
     cabinetBreakdown: estimate.cabinetBreakdown ?? null,
     orderRequestId: estimate.orderRequestId,
-    notes: estimate.notes,
     lineItems,
     subtotal: shownTotal / 100,
     taxAmount: toCents(estimate.taxAmount) / 100,

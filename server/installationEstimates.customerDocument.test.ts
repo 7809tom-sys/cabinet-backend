@@ -41,7 +41,8 @@ const stored = {
   updatedAt: new Date("2026-12-02T00:00:00Z"),
 };
 
-const INTERNAL_KEYS = ["markupPercent", "markupAmount", "unitCost", "id", "affiliateId", "contractorUserId", "kitchenDesignId", "crmDealId", "shareToken", "customerPhone"];
+const INTERNAL_KEYS = ["markupPercent", "markupAmount", "unitCost", "id", "affiliateId", "contractorUserId", "kitchenDesignId", "crmDealId", "shareToken", "customerPhone", "notes"];
+const PRIVATE_NOTE = "PRIVATE: homeowner haggles, quote high, gate code 4417";
 
 function allKeys(value: unknown, keys = new Set<string>()): Set<string> {
   if (Array.isArray(value)) value.forEach((item) => allKeys(item, keys));
@@ -108,6 +109,25 @@ describe("installationEstimates.customerDocument (public link)", () => {
     expect(result.estimate.subtotal).toBe(1414.69);
     expect(JSON.stringify(result)).not.toContain("17.5");
     expect(JSON.stringify(result)).not.toContain("210.7");
+  });
+
+  it("never sends a contractor's note to the homeowner (private by default)", async () => {
+    getDbMock.mockResolvedValue({
+      select: () => ({
+        from: (table: unknown) => {
+          const rows = table === affiliateInstallationEstimates ? [{ ...stored, notes: PRIVATE_NOTE }] : [];
+          const chain: any = { where: () => chain, limit: async () => rows };
+          return chain;
+        },
+      }),
+    });
+    for (const user of [null, { id: 5, role: "user", email: "pat@example.com" }]) {
+      const caller = installationEstimatesRouter.createCaller({ user, req: { headers: {} } } as any);
+      const result = await caller.customerDocument({ token: "a".repeat(32) });
+      expect(JSON.stringify(result)).not.toContain("gate code");
+      expect(JSON.stringify(result)).not.toContain(PRIVATE_NOTE);
+      expect(allKeys(result.estimate).has("notes")).toBe(false);
+    }
   });
 
   it("gives a signed-in homeowner the same trimmed document", async () => {
