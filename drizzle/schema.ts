@@ -2205,6 +2205,46 @@ export const contractorKitchenCostDefaults = mysqlTable("contractor_kitchen_cost
 });
 export type ContractorKitchenCostDefault = typeof contractorKitchenCostDefaults.$inferSelect;
 
+// ─── Design labor sheets (hand-run SQL: docs/sql/0317_design_labor_sheets) ───
+// One contractor labor input sheet per saved design. contractorUserId null =
+// unowned, admin-only. Values live in design_labor_sheet_entries as an
+// append-only, database-dated history; the newest entry per row/field is the
+// current value. No CabinetDealz cost or margin columns.
+export const designLaborSheets = mysqlTable("design_labor_sheets", {
+  id: int("id").autoincrement().primaryKey(),
+  designId: int("designId").notNull(),
+  affiliateId: int("affiliateId"),
+  contractorUserId: int("contractorUserId"),
+  planBacksplashSqFt: decimal("planBacksplashSqFt", { precision: 8, scale: 1 }),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => ({
+  designUq: uniqueIndex("design_labor_sheets_design_uq").on(t.designId),
+  affiliateIdx: index("design_labor_sheets_affiliate_idx").on(t.affiliateId),
+  contractorIdx: index("design_labor_sheets_contractor_idx").on(t.contractorUserId),
+}));
+export type DesignLaborSheet = typeof designLaborSheets.$inferSelect;
+
+export const designLaborSheetEntries = mysqlTable("design_labor_sheet_entries", {
+  id: bigint("id", { mode: "number" }).autoincrement().primaryKey(),
+  sheetId: int("sheetId").notNull(),
+  rowKey: varchar("rowKey", { length: 64 }).notNull(),
+  field: mysqlEnum("field", ["materialQuantity", "materialUnitCost", "laborQuantity", "laborUnitCost", "areaSqFt"]).notNull(),
+  value: decimal("value", { precision: 12, scale: 2 }).notNull(),
+  source: mysqlEnum("source", ["typed", "plan_suggestion", "saved_rate"]).default("typed").notNull(),
+  enteredByUserId: int("enteredByUserId").notNull(),
+  enteredAt: timestamp("enteredAt").defaultNow().notNull(),
+}, (t) => ({
+  currentIdx: index("design_labor_sheet_entries_current_idx").on(t.sheetId, t.rowKey, t.field, t.id),
+}));
+export type DesignLaborSheetEntry = typeof designLaborSheetEntries.$inferSelect;
+
+export const contractorLaborSettings = mysqlTable("contractor_labor_settings", {
+  contractorUserId: int("contractorUserId").primaryKey(),
+  drywallSheetSqFt: decimal("drywallSheetSqFt", { precision: 6, scale: 2 }).default("32.00").notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+});
+
 // Per-affiliate markup over the affiliate's cost for contractors that affiliate submitted.
 // markupBps is percent over the affiliate's cost (100 = 1.00%), not the site multiplier.
 // The contractor price is that store's affiliate cost × (1 + markupBps/10000).

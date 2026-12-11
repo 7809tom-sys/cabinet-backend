@@ -85,6 +85,7 @@ import { cabinetCategoriesRouter } from "./routers/cabinetCategories";
 import { cabinet3dPreviewRouter } from "./routers/cabinet3dPreview";
 import { catalogImportRouter } from "./routers/catalogImport";
 import { installationEstimatesRouter } from "./routers/installationEstimates";
+import { laborSheetRouter } from "./routers/laborSheet";
 import { roomLayoutsRouter } from "./routers/roomLayouts";
 import { favoritesRouter } from "./routers/favorites";
 import { countertopPoolRouter } from "./routers/countertopPool";
@@ -267,6 +268,7 @@ export const appRouter = router({
   cabinet3dPreview: cabinet3dPreviewRouter,
   catalogImport: catalogImportRouter,
   installationEstimates: installationEstimatesRouter,
+  laborSheet: laborSheetRouter,
   roomLayouts: roomLayoutsRouter,
   favorites: favoritesRouter,
   countertopPool: countertopPoolRouter,
