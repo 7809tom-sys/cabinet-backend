@@ -13,6 +13,7 @@ import { countKitchenCabinets, countKitchenCabinetWork, emptyKitchenCabinetBreak
 import { resolveInstallationEstimateAffiliateId } from "../../shared/installationEstimateAccess";
 import { canActAsOrderOwner, orderActorError, readOrderAccessToken } from "../lib/orderActorGuard";
 import { requireContractorRecordUserId } from "../lib/contractorRecordScope";
+import { customerInstallationDocument } from "../lib/installationCustomerDocument";
 
 const estimateLineSchema = z.object({
   description: z.string().trim().min(1).max(256),
@@ -349,7 +350,8 @@ export const installationEstimatesRouter = router({
         ? await db.select({ storeName: affiliates.storeName, logoUrl: affiliates.logoUrl, primaryColor: affiliates.primaryColor, publicEmail: affiliates.publicEmail, publicPhone: affiliates.publicPhone })
           .from(affiliates).where(eq(affiliates.id, estimate.affiliateId)).limit(1)
         : [undefined];
-      return { estimate, affiliate: affiliate ?? { storeName: "CabinetDealz", logoUrl: null, primaryColor: null, publicEmail: null, publicPhone: null } };
+      // Homeowner view: prices only. No markup, unit rates or internal ids.
+      return { estimate: customerInstallationDocument(estimate), affiliate: affiliate ?? { storeName: "CabinetDealz", logoUrl: null, primaryColor: null, publicEmail: null, publicPhone: null } };
     }),
 
   // The material-order confirmation can only reveal a separate installation
