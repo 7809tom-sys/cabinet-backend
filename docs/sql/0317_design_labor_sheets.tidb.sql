@@ -15,7 +15,7 @@
 -- CRM card; every assignment is dated. Approved numbers freeze; later changes
 -- become a new dated version.
 --
--- What this adds. Five NEW tables; nothing existing is changed or deleted:
+-- What this adds. Six NEW tables; nothing existing is changed or deleted:
 --   design_labor_sheets             one row per saved design (designId is
 --                                   unique). contractorUserId NULL = unowned,
 --                                   admin-only, until a contractor is assigned.
