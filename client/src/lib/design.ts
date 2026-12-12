@@ -2616,7 +2616,9 @@ export function wallCabinetSkuDimensions(masterCode: string | null | undefined):
   if (parsed) return { width: Number(parsed[1]), height: Number(parsed[2]), depth: 12 };
   parsed = match(/(?:^|[^A-Z0-9])W(\d{2})(\d{2})(\d{2})$/);
   if (parsed) return { width: Number(parsed[1]), height: Number(parsed[2]), depth: Number(parsed[3]) };
-  parsed = match(/(?:^|[^A-Z0-9])W(\d{2})(\d{2})$/);
+  // Skyline/Preston also carries the hybrid form W-1530 (one dash, no second
+  // dash). Without this it matched nothing above and returned null.
+  parsed = match(/(?:^|[^A-Z0-9])W-?(\d{2})(\d{2})$/);
   if (parsed) return { width: Number(parsed[1]), height: Number(parsed[2]), depth: 12 };
   return null;
 }

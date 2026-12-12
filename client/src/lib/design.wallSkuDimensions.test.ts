@@ -38,6 +38,9 @@ describe("authoritative wall cabinet SKU dimensions", () => {
     ["W302424", { width: 30, height: 24, depth: 24 }],
     ["W3012GD", { width: 30, height: 12, depth: 12 }],
     ["W3624", { width: 36, height: 24, depth: 12 }],
+    ["W-1530", { width: 15, height: 30, depth: 12 }],
+    ["W-15-30", { width: 15, height: 30, depth: 12 }],
+    ["W1530", { width: 15, height: 30, depth: 12 }],
   ])("parses %s", (masterCode, expected) => {
     expect(wallCabinetSkuDimensions(masterCode)).toEqual(expected);
   });
