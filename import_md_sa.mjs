@@ -6,6 +6,7 @@
  */
 import mysql from 'mysql2/promise';
 import { readFileSync } from 'fs';
+import { loadResolver, fileAlias, allowNewCabinets } from './scripts/lib/cabinetResolver.mjs';
 
 const DIST_ID = 1;
 const STYLE_CODE = 'SA';
@@ -48,6 +49,8 @@ async function run() {
   console.log(`Loaded ${items.length} SW items`);
 
   const db = await mysql.createConnection(process.env.DATABASE_URL);
+  const resolver = await loadResolver(db);
+  const needsReview = [];
 
   // Find style
   const [styleRows] = await db.query(
@@ -77,6 +80,16 @@ async function run() {
     let cabinetId;
     if (cabRows.length) {
       cabinetId = cabRows[0].id;
+    } else if (resolver.resolve(masterCode).status === 'resolved') {
+      // Uniform nomenclature: same cabinet under another spelling. Link it and file the alias.
+      const r = resolver.resolve(masterCode);
+      cabinetId = r.cabinetId;
+      if (r.aliasToFile) await fileAlias(db, r.aliasToFile, r.masterCode, 'import_md_sa.mjs');
+    } else if (!allowNewCabinets()) {
+      const r = resolver.resolve(masterCode);
+      needsReview.push({ code: masterCode, status: r.status, candidates: r.candidates ?? [] });
+      skipped++;
+      continue;
     } else {
       const category = inferCategory(masterCode);
       const subCategory = inferSubCategory(masterCode, description);
@@ -111,6 +124,10 @@ async function run() {
     for (const c of newCabinetList) console.log(`  ${c.masterCode.padEnd(25)} ${c.description}`);
   }
   console.log(`Duplicate platformSkus: ${dupes[0].cnt}`);
+  if (needsReview.length) {
+    console.log(`\nNeeds review - not matched to a master cabinet (${needsReview.length}); nothing was created. Re-run with ALLOW_NEW_CABINETS=1 to create them:`);
+    for (const n of needsReview) console.log(`  ${n.code.padEnd(25)} ${n.status}${n.candidates.length ? ' -> ' + n.candidates.join(', ') : ''}`);
+  }
 
   // Per-style summary for Madison
   const [summary] = await db.query(

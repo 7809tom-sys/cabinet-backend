@@ -5,6 +5,7 @@
 
 import { readFileSync } from 'fs';
 import mysql from 'mysql2/promise';
+import { loadResolver, fileAlias, allowNewCabinets } from './scripts/lib/cabinetResolver.mjs';
 
 const DIST_ID = 2;
 const PS_STYLE_CODE = 'PS';
@@ -31,6 +32,8 @@ const [cabRows] = await conn.query(`SELECT id, masterCode FROM cabinets`);
 const cabMap = {};
 for (const r of cabRows) cabMap[r.masterCode.toUpperCase()] = r.id;
 console.log(`Loaded ${cabRows.length} existing cabinet records`);
+const resolver = await loadResolver(conn);
+const needsReview = [];
 
 // 3. Delete existing HS SKUs (clean slate)
 const [delResult] = await conn.query(
@@ -89,6 +92,21 @@ for (const item of items) {
   let cabinetId = cabMap[upperCode];
 
   if (!cabinetId) {
+    // Uniform nomenclature: resolve through exact -> alias -> altSku -> dash-insensitive
+    // match before ever creating a record. Unresolved codes are reported, not created.
+    const r = resolver.resolve(item.masterCode);
+    if (r.status === 'resolved') {
+      cabinetId = r.cabinetId;
+      cabMap[upperCode] = cabinetId;
+      if (r.aliasToFile) await fileAlias(conn, r.aliasToFile, r.masterCode, 'import_ps.mjs');
+    } else if (!allowNewCabinets()) {
+      needsReview.push({ code: item.masterCode, status: r.status, candidates: r.candidates ?? [] });
+      skipped++;
+      continue;
+    }
+  }
+
+  if (!cabinetId) {
     const { category, subCategory } = inferCategory(item.masterCode);
     const [ins] = await conn.query(`
       INSERT INTO cabinets (masterCode, description, category, subCategory, isActive)
@@ -132,6 +150,11 @@ console.log(`\n=== PS IMPORT COMPLETE ===`);
 console.log(`Inserted/updated SKUs: ${inserted}`);
 console.log(`New cabinet records created: ${created}`);
 console.log(`Skipped: ${skipped}`);
+
+if (needsReview.length > 0) {
+  console.log(`\nNeeds review - not matched to a master cabinet (${needsReview.length}); nothing was created. Re-run with ALLOW_NEW_CABINETS=1 to create them:`);
+  for (const n of needsReview) console.log(`  ${n.code.padEnd(20)} ${n.status}${n.candidates.length ? ' -> ' + n.candidates.join(', ') : ''}`);
+}
 
 if (newCabinets.length > 0) {
   console.log(`\nNew cabinets created (${newCabinets.length}):`);
