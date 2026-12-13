@@ -13,6 +13,8 @@ import {
   hardwareVendorOriginZip,
 } from "@shared/hardwareCommerce";
 import { groupHardwareConfigurations } from "@shared/hardwareCatalogGrouping";
+import { hardwareValuePackUnitPriceCents, validateHardwareValuePackGroup } from "@shared/hardwareValuePacks";
+import { hardwareValuePackCatalog } from "../lib/hardwareValuePacks";
 import { createFreightQuoteToken } from "../_core/freightQuoteToken";
 import { loadAffiliateStorefrontPricing } from "../lib/affiliateStorefrontPricing";
 import {
@@ -51,6 +53,9 @@ const selectedHardwareInput = z.object({
 const hardwareLineInput = z.object({
   vendorProductId: z.number().int().positive(),
   qty: z.number().int().min(1).max(999),
+  valuePackId: z.string().trim().min(1).max(80).optional(),
+  valuePackTemplate: z.enum(["starter", "kitchen", "bath"]).optional(),
+  valuePackRole: z.enum(["knob", "pull"]).optional(),
 });
 
 const deliveryAddressInput = z.object({
@@ -232,6 +237,54 @@ export const hardwareRouter = router({
   }),
 
   /**
+   * Ready-made knob + pull bundles. One pack option exists for each collection
+   * and finish that has both a knob and a pull, priced from the same store
+   * pricing the catalog and checkout use. A shopper can switch style and finish;
+   * the browser never supplies a pack price.
+   */
+  valuePacks: publicProcedure
+    .input(z.object({
+      collection: z.string().trim().min(1).max(128).optional(),
+      finish: z.string().trim().min(1).max(128).optional(),
+      affiliateSlug: z.string().trim().min(1).max(64).optional(),
+    }))
+    .query(async ({ input, ctx }) => {
+      const db = await getDb();
+      if (!db) return { collections: [], selected: null, packs: [] };
+      await guardAffiliateFeature(db, { role: ctx.user?.role, slug: input.affiliateSlug, feature: "hardware_catalog" });
+      const catalogPricing = await catalogHardwarePricing(db, input.affiliateSlug);
+      const conditions = [publicHardwareConditions()];
+      await excludeHiddenHardware(db, input.affiliateSlug, conditions);
+      const rows = await db
+        .select({
+          id: vendorProducts.id,
+          sku: vendorProducts.vendorSku,
+          name: vendorProducts.name,
+          collection: vendorProducts.hardwareCollection,
+          productType: vendorProducts.hardwareProductType,
+          finish: vendorProducts.hardwareFinish,
+          configurationLabel: vendorProducts.hardwareConfigurationLabel,
+          imageUrl: vendorProducts.imageUrl,
+          listPrice: vendorProducts.listPrice,
+          ...catalogPricingColumns,
+        })
+        .from(vendorProducts)
+        .innerJoin(distributors, eq(vendorProducts.distributorId, distributors.id))
+        .where(and(...conditions));
+      return hardwareValuePackCatalog(rows.map((row) => ({
+        id: row.id,
+        sku: row.sku,
+        name: row.name,
+        collection: row.collection,
+        productType: row.productType,
+        finish: row.finish,
+        configurationLabel: row.configurationLabel,
+        imageUrl: row.imageUrl,
+        unitPriceCents: catalogPricing.unitPriceCents(row),
+      })), input);
+    }),
+
+  /**
    * Reprice one saved Designer hardware selection at read time. The saved design
    * retains only the exact product identity and visual specification; this route
    * deliberately obtains a current public sell price rather than trusting a
@@ -409,6 +462,9 @@ export const hardwareRouter = router({
           yourCost: vendorProducts.yourCost,
           affiliateSalePrice: vendorProducts.affiliateSalePrice,
           category: vendorProducts.category,
+          hardwareCollection: vendorProducts.hardwareCollection,
+          hardwareProductType: vendorProducts.hardwareProductType,
+          hardwareFinish: vendorProducts.hardwareFinish,
         })
         .from(vendorProducts)
         .where(and(
@@ -419,16 +475,65 @@ export const hardwareRouter = router({
         ));
       const byId = new Map(products.map((product) => [product.id, product]));
       const categoryBps = await loadHardwareCategoryAffiliateBps(db, storePricing);
-      const linePrices: number[] = [];
+      const regularUnitById = new Map<number, number>();
       for (const item of input.items) {
         const product = byId.get(item.vendorProductId);
         // Submit refuses a product without a cost, so the quote does too.
         const unitPrice = product && product.yourCost != null
           ? storeHardwareUnitPrice(product, storePricing, categoryBps)
           : null;
-        if (unitPrice == null || unitPrice <= 0) return { available: false, totalCents: 0, merchandiseCents: 0, shippingCents: null, promotionApplied: false, reason: "One or more selected hardware items are no longer available at a current price." };
-        linePrices.push(storeHardwareLinePrice(unitPrice, item.qty));
+        if (!product || unitPrice == null || unitPrice <= 0) return { available: false, totalCents: 0, merchandiseCents: 0, shippingCents: null, promotionApplied: false, reason: "One or more selected hardware items are no longer available at a current price." };
+        regularUnitById.set(product.id, unitPrice);
       }
+
+      // A Value Pack reduces the per-unit sell price, so the signed quote
+      // subtotal must use the same discounted price order submit computes.
+      const packUnitByKey = new Map<string, number>();
+      const packGroups = new Map<string, typeof input.items>();
+      for (const item of input.items) {
+        if (!item.valuePackId) continue;
+        const group = packGroups.get(item.valuePackId) ?? [];
+        group.push(item);
+        packGroups.set(item.valuePackId, group);
+      }
+      for (const [packId, group] of Array.from(packGroups)) {
+        const validation = validateHardwareValuePackGroup(group.map((item) => {
+          const product = byId.get(item.vendorProductId)!;
+          return {
+            valuePackId: packId,
+            valuePackTemplate: item.valuePackTemplate,
+            valuePackRole: item.valuePackRole,
+            vendorProductId: product.id,
+            qty: item.qty,
+            collection: product.hardwareCollection,
+            finish: product.hardwareFinish,
+            productType: product.hardwareProductType,
+            regularUnitCents: Math.round(regularUnitById.get(product.id)! * 100),
+          };
+        }));
+        if (!validation.ok) {
+          return { available: false, totalCents: 0, merchandiseCents: 0, shippingCents: null, promotionApplied: false, reason: validation.reason, quoteToken: null, shipment: null };
+        }
+        for (const item of group) {
+          const product = byId.get(item.vendorProductId)!;
+          const packUnitCents = hardwareValuePackUnitPriceCents(
+            Math.round(regularUnitById.get(product.id)! * 100),
+            validation.template.discountBps,
+          );
+          if (packUnitCents == null) {
+            return { available: false, totalCents: 0, merchandiseCents: 0, shippingCents: null, promotionApplied: false, reason: "A Value Pack price is unavailable.", quoteToken: null, shipment: null };
+          }
+          packUnitByKey.set(`${packId}:${product.id}`, packUnitCents);
+        }
+      }
+      const linePrices = input.items.map((item) => {
+        const product = byId.get(item.vendorProductId)!;
+        const packUnitCents = item.valuePackId
+          ? packUnitByKey.get(`${item.valuePackId}:${product.id}`)
+          : null;
+        const unitPrice = packUnitCents == null ? regularUnitById.get(product.id)! : packUnitCents / 100;
+        return storeHardwareLinePrice(unitPrice, item.qty);
+      });
       const merchandiseCents = storeHardwareSubtotalCents(linePrices);
       const units = input.items.reduce((sum, item) => sum + item.qty, 0);
       // Site policy: hardware (knobs, pulls, hinges, and other hardware) ships free.

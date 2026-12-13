@@ -97,6 +97,17 @@ describe("public hardware catalog contract", () => {
     expect(groupedSource).not.toContain("pkgLength:");
   });
 
+  it("builds ready-made Value Packs from the same public catalog rows", () => {
+    const start = source.indexOf("valuePacks:");
+    const relativeEnd = source.slice(start).search(/\r?\n  \/\*\*/);
+    const valuePacksSource = source.slice(start, relativeEnd === -1 ? undefined : start + relativeEnd);
+    expect(start).toBeGreaterThan(-1);
+    expect(valuePacksSource).toContain("hardwareValuePackCatalog");
+    expect(valuePacksSource).toContain("excludeHiddenHardware(db, input.affiliateSlug, conditions)");
+    expect(valuePacksSource).toContain("catalogPricing.unitPriceCents(row)");
+    expect(valuePacksSource).not.toContain("yourCost:");
+  });
+
   it("resolves one selected exact SKU at its current public price for the regular Designer material list", () => {
     const selectedStart = source.indexOf("selected:");
     const selectedEnd = source.indexOf("\n  listConfigurations:", selectedStart);

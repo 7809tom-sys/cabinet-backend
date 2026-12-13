@@ -84,6 +84,7 @@ import { filterOpenOriginZips } from "@shared/warehouseOpen";
 import { closedWarehouseZipsByDistributor } from "../lib/warehouseRecords";
 import { affiliatePelicanUnitPrice, pelicanRecordIsOrderable } from "../lib/affiliateNonCabinetPrice";
 import { loadHardwareCategoryAffiliateBps, storeHardwareLinePrice, storeHardwareMarkupBps, storeHardwareSubtotalCents, storeHardwareUnitPrice } from "../lib/storeHardwarePrice";
+import { hardwareValuePackUnitPriceCents, validateHardwareValuePackGroup } from "@shared/hardwareValuePacks";
 import {
   itemUsesExistingCarrierQuote,
   quoteShippingByRules,
@@ -313,6 +314,9 @@ const lineItemInput = z.object({
   category: z.string().max(128).nullable().optional(),
   pelicanProductId: z.number().int().positive().nullable().optional(),
   vendorProductId: z.number().int().positive().nullable().optional(),
+  valuePackId: z.string().trim().min(1).max(80).nullable().optional(),
+  valuePackTemplate: z.enum(["starter", "kitchen", "bath"]).nullable().optional(),
+  valuePackRole: z.enum(["knob", "pull"]).nullable().optional(),
   tier: tierEnum.nullable().optional(),
   matched: z.boolean(),
 });
@@ -1258,6 +1262,9 @@ export const ordersRouter = router({
           category: l.category ?? null,
           pelicanProductId: l.pelicanProductId ?? null,
           vendorProductId: l.vendorProductId ?? null,
+          valuePackId: l.valuePackId ?? null,
+          valuePackTemplate: l.valuePackTemplate ?? null,
+          valuePackRole: l.valuePackRole ?? null,
           tier: l.tier ?? input.tier,
           matched: l.matched,
         };
@@ -1343,6 +1350,9 @@ export const ordersRouter = router({
             name: vendorProducts.name,
             description: vendorProducts.description,
             category: vendorProducts.category,
+            hardwareCollection: vendorProducts.hardwareCollection,
+            hardwareProductType: vendorProducts.hardwareProductType,
+            hardwareFinish: vendorProducts.hardwareFinish,
             listPrice: vendorProducts.listPrice,
             yourCost: vendorProducts.yourCost,
             affiliateSalePrice: affiliatePricing ? vendorProducts.affiliateSalePrice : sql<string | null>`NULL`,
@@ -1362,24 +1372,92 @@ export const ordersRouter = router({
         // hardware quote token always matches the subtotal priced here.
         const hardwareAffiliateBps = await loadHardwareCategoryAffiliateBps(db, affiliatePricing);
         const markupBps = storeHardwareMarkupBps(affiliatePricing);
-        normalizedLines = normalizedLines.map((line) => {
-          if (line.productKind !== "hardware") return line;
+        const pricingById = new Map<number, { unitPrice: number; unitPriceCents: number; costCents: number }>();
+        for (const line of hardwareLines) {
           const product = line.vendorProductId == null ? null : productById.get(line.vendorProductId);
           const costCents = product?.yourCost == null ? null : Math.round(Number(product.yourCost) * 100);
           const unitPrice = !product ? null : storeHardwareUnitPrice(product, affiliatePricing, hardwareAffiliateBps);
           if (!product || unitPrice == null || unitPrice <= 0 || costCents == null || costCents < 0) {
             throw new TRPCError({ code: "PRECONDITION_FAILED", message: `A current approved Hardware Resources price is unavailable for ${line.masterCode}.` });
           }
+          pricingById.set(product.id, {
+            unitPrice,
+            unitPriceCents: Math.round(unitPrice * 100),
+            costCents,
+          });
+        }
+
+        // A Value Pack is priced by the server from the current catalog price,
+        // never from the browser's pack total. The group must prove one knob and
+        // one pull from the same collection and finish with the recipe's exact
+        // quantities before any per-unit discount is applied.
+        const packUnitByLine = new Map<string, number>();
+        const packGroups = new Map<string, typeof normalizedLines>();
+        for (const line of normalizedLines) {
+          if (line.productKind !== "hardware") continue;
+          if (!line.valuePackId && line.valuePackTemplate) {
+            throw new TRPCError({ code: "BAD_REQUEST", message: "A Value Pack line is missing its pack identity." });
+          }
+          if (!line.valuePackId) continue;
+          const group = packGroups.get(line.valuePackId) ?? [];
+          group.push(line);
+          packGroups.set(line.valuePackId, group);
+        }
+        packGroups.forEach((group, packId) => {
+          const validation = validateHardwareValuePackGroup(group.map((line) => {
+            const product = productById.get(line.vendorProductId!)!;
+            return {
+              valuePackId: packId,
+              valuePackTemplate: line.valuePackTemplate,
+              valuePackRole: line.valuePackRole,
+              vendorProductId: product.id,
+              qty: line.qty,
+              collection: product.hardwareCollection,
+              finish: product.hardwareFinish,
+              productType: product.hardwareProductType,
+              regularUnitCents: pricingById.get(product.id)!.unitPriceCents,
+            };
+          }));
+          if (!validation.ok) {
+            throw new TRPCError({ code: "BAD_REQUEST", message: `${validation.reason} Remove and re-add the Value Pack from the hardware page.` });
+          }
+          for (const line of group) {
+            const product = productById.get(line.vendorProductId!)!;
+            const packUnitCents = hardwareValuePackUnitPriceCents(
+              pricingById.get(product.id)!.unitPriceCents,
+              validation.template.discountBps,
+            );
+            if (packUnitCents == null) {
+              throw new TRPCError({ code: "PRECONDITION_FAILED", message: `A Value Pack price is unavailable for ${line.masterCode}.` });
+            }
+            packUnitByLine.set(`${packId}:${product.id}`, packUnitCents);
+          }
+        });
+
+        normalizedLines = normalizedLines.map((line) => {
+          if (line.productKind !== "hardware") return line;
+          const product = line.vendorProductId == null ? null : productById.get(line.vendorProductId);
+          const pricing = product ? pricingById.get(product.id) : null;
+          if (!product || !pricing) {
+            throw new TRPCError({ code: "PRECONDITION_FAILED", message: `A current approved Hardware Resources price is unavailable for ${line.masterCode}.` });
+          }
+          const packUnitCents = line.valuePackId
+            ? packUnitByLine.get(`${line.valuePackId}:${product.id}`)
+            : null;
+          if (line.valuePackId && packUnitCents == null) {
+            throw new TRPCError({ code: "PRECONDITION_FAILED", message: `A Value Pack price is unavailable for ${line.masterCode}.` });
+          }
+          const unitPrice = packUnitCents == null ? pricing.unitPrice : packUnitCents / 100;
           return {
             ...line,
             masterCode: product.vendorSku,
-            description: product.description?.trim() || product.name,
+            description: `${product.description?.trim() || product.name}${line.valuePackId ? " — Value Pack" : ""}`,
             unitPrice,
             linePrice: storeHardwareLinePrice(unitPrice, line.qty),
             distributorId: null,
             styleId: null,
             doorStyle: null,
-            hardwareUnitCostCents: costCents,
+            hardwareUnitCostCents: pricing.costCents,
             hardwareMarkupBps: markupBps,
             tier: "Homeowner",
             matched: true,

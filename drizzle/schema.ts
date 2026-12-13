@@ -1975,6 +1975,10 @@ export type OrderLineItem = {
   pelicanProductId?: number | null;
   /** Exact Hardware Resources vendor-product row; never inferred from an SKU string. */
   vendorProductId?: number | null;
+  /** Value Pack member identity; the server verifies the recipe before pricing. */
+  valuePackId?: string | null;
+  valuePackTemplate?: "starter" | "kitchen" | "bath" | null;
+  valuePackRole?: "knob" | "pull" | null;
   /** Server-read supplier cost at submission; retained only for hardware commission audit. */
   hardwareUnitCostCents?: number | null;
   /** Affiliate hardware list markup locked by the server at submission. */

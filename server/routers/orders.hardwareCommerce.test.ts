@@ -8,9 +8,17 @@ describe("Hardware Resources checkout contract", () => {
   it("requires immutable catalog IDs and reprices submitted hardware from current supplier list plus affiliate hardware markup", () => {
     expect(orders).toContain('line.productKind === "hardware"');
     expect(orders).toContain("line.vendorProductId");
-    expect(orders).toContain("hardwareRetailCents(product.listPrice, markupBps)");
-    expect(orders).toContain("hardwareUnitCostCents: costCents");
+    expect(orders).toContain("storeHardwareUnitPrice(product, affiliatePricing, hardwareAffiliateBps)");
+    expect(orders).toContain("hardwareUnitCostCents: pricing.costCents");
     expect(orders).toContain("hardwareMarkupBps: markupBps");
+  });
+
+  it("revalidates a Value Pack recipe and discounts only from current server prices", () => {
+    expect(orders).toContain("validateHardwareValuePackGroup");
+    expect(orders).toContain("hardwareValuePackUnitPriceCents");
+    expect(orders).toContain("packUnitByLine");
+    expect(orders).toContain("A Value Pack line is missing its pack identity.");
+    expect(orders).not.toContain("input.valuePackTotal");
   });
 
   it("requires a distinct signed Hardware Resources quote and accepts bundled-free shipping only with verified kitchen freight", () => {
