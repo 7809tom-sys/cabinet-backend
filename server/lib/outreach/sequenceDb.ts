@@ -51,7 +51,7 @@ import { newUnsubscribeToken } from "./contacts";
 import { isMissingSchemaError } from "../orderSchemaGuard";
 import type { OutreachDb } from "./store";
 
-export const SEQUENCE_SCHEMA_MESSAGE = "The sequence tables are not in the database yet. Run docs/sql/0308_crm_sequence_slots.tidb.sql first. Nothing was sent.";
+export const SEQUENCE_SCHEMA_MESSAGE = "The sequence tables are not in the database yet. Run docs/sql/0319_crm_sequence_slots.tidb.sql first. Nothing was sent.";
 
 const SETTINGS_ID = 1;
 

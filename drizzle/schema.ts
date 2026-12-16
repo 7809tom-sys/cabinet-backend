@@ -5280,7 +5280,7 @@ export const outreachEvents = mysqlTable("outreach_events", {
 }));
 export type OutreachEvent = typeof outreachEvents.$inferSelect;
 
-// Shop / fabricator sequence. docs/sql/0308_crm_sequence_slots.tidb.sql creates
+// Shop / fabricator sequence. docs/sql/0319_crm_sequence_slots.tidb.sql creates
 // these tables. crm_deals is not altered.
 export const outreachSequenceSettings = mysqlTable("outreach_sequence_settings", {
   id: int("id").primaryKey(),

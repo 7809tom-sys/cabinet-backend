@@ -44,8 +44,12 @@ export async function runScheduledOutreach(): Promise<void> {
       const sequence = await runSequenceTick(db, deps);
       if (sequence.ran && (sequence.sent || sequence.failed)) console.log(OUTREACH_LOG, JSON.stringify({ sequence: true, ...sequence }));
     } catch (error) {
-      if (!isMissingSchemaError(error)) throw error;
-      console.warn(`${OUTREACH_LOG} Sequence tables are missing; run docs/sql/0308 first.`);
+      // Missing sequence tables must not skip the existing outreach tick or crash the process.
+      if (isMissingSchemaError(error)) {
+        console.warn(`${OUTREACH_LOG} Sequence tables are missing; run docs/sql/0319_crm_sequence_slots.tidb.sql first. Existing outreach continues.`);
+      } else {
+        console.error(`${OUTREACH_LOG} Sequence tick failed; existing outreach continues.`, error instanceof Error ? error.name : "unknown");
+      }
     }
     const report = await runOutreachTick(deps);
     if (report.ran && (report.drafted || report.sent || report.failed)) {
