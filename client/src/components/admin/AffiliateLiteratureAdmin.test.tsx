@@ -157,11 +157,35 @@ describe("admin literature page: Affiliate library checkbox", () => {
     render(<AffiliateLiteratureAdmin />);
     const file = new File(["%PDF-1.4"], "proposal.pdf", { type: "application/pdf" });
     fireEvent.change(screen.getByLabelText("Title"), { target: { value: "New internal note" } });
-    fireEvent.change(screen.getByLabelText("Document"), { target: { files: [file] } });
+    fireEvent.change(screen.getByLabelText("Document or image"), { target: { files: [file] } });
     fireEvent.click(screen.getByRole("button", { name: /add to library/i }));
     await waitFor(() => expect(state.uploadInputs).toHaveLength(1));
-    expect(state.uploadInputs[0]).toMatchObject({ title: "New internal note", inAffiliateLibrary: false });
+    expect(state.uploadInputs[0]).toMatchObject({ title: "New internal note", inAffiliateLibrary: false, mimeType: "application/pdf" });
     expect(Object.keys(state.uploadInputs[0])).not.toContain("isPublished");
+  });
+
+  it("sends PNG, JPEG, and WebP, including a blank browser type and image/jpg", async () => {
+    render(<AffiliateLiteratureAdmin />);
+    const input = screen.getByLabelText("Document or image") as HTMLInputElement;
+    expect(input.accept).toContain(".png");
+    expect(input.accept).toContain("image/jpeg");
+    expect(input.accept).toContain("image/webp");
+
+    async function add(file: File) {
+      fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Showroom" } });
+      fireEvent.change(input, { target: { files: [file] } });
+      fireEvent.click(screen.getByRole("button", { name: /add to library/i }));
+      await waitFor(() => expect(state.uploadInputs.at(-1)?.filename).toBe(file.name));
+    }
+
+    await add(new File(["png"], "showroom.png", { type: "" }));
+    expect(state.uploadInputs[0]).toMatchObject({ filename: "showroom.png", mimeType: "image/png", inAffiliateLibrary: false });
+
+    await add(new File(["jpg"], "door.jpg", { type: "image/jpg" }));
+    expect(state.uploadInputs[1]).toMatchObject({ filename: "door.jpg", mimeType: "image/jpeg" });
+
+    await add(new File(["webp"], "swatch.webp", { type: "image/webp" }));
+    expect(state.uploadInputs[2]).toMatchObject({ filename: "swatch.webp", mimeType: "image/webp" });
   });
 
   it("reads an old row with no visibility column as internal, even if isPublished is set", () => {
