@@ -91,4 +91,52 @@ describe("affiliate social link edits", () => {
       expect.objectContaining({ platform: "facebook", url: "https://facebook.com/example", handle: "Example" }),
     ]));
   });
+
+  it("normalizes pasted links and rejects private Google dashboards and embed code", async () => {
+    accessMock.mockResolvedValue({
+      affiliateId: 4,
+      isOwner: true,
+      accessCrm: true,
+      accessDesigner: true,
+      accessMarketing: true,
+      teamMemberId: null,
+    });
+    const caller = affiliateSocialRouter.createCaller({ user } as never);
+    await expect(caller.update({
+      affiliateId: 4,
+      links: [{ platform: "google_business", url: "https://business.google.com/locations", enabled: true }],
+    })).rejects.toThrow(/Google Maps → Share → Copy link/);
+    await expect(caller.update({
+      affiliateId: 4,
+      links: [{ platform: "facebook", url: "<iframe src=\"https://facebook.com/plugins/page.php\"></iframe>", enabled: true }],
+    })).rejects.toThrow(/Custom widget code/);
+    await expect(caller.update({
+      affiliateId: 4,
+      links: [{ platform: "instagram", url: "<script src=\"https://widgets.example/a.js\"></script>", enabled: true }],
+    })).rejects.toThrow(/Custom widget code/);
+
+    const saved = await caller.update({
+      affiliateId: 4,
+      links: [
+        { platform: "facebook", url: "fb.me/example", enabled: true },
+        { platform: "instagram", url: "@example", enabled: true },
+        { platform: "linkedin", url: "lnkd.in/abc123", enabled: true },
+        { platform: "yelp", url: "http://yelp.to/abc123", enabled: true },
+        { platform: "google_business", url: "share.google/abc123", enabled: true },
+        { platform: "tiktok", url: "", handle: "@shop", enabled: true },
+        { platform: "custom", label: "Website", url: "example.com/store", enabled: true },
+      ],
+    });
+    expect(saved.links).toEqual(expect.arrayContaining([
+      expect.objectContaining({ platform: "facebook", url: "https://fb.me/example" }),
+      expect.objectContaining({ platform: "instagram", url: "https://www.instagram.com/example", handle: "example" }),
+      expect.objectContaining({ platform: "linkedin", url: "https://lnkd.in/abc123" }),
+      expect.objectContaining({ platform: "yelp", url: "https://yelp.to/abc123" }),
+      expect.objectContaining({ platform: "google_business", url: "https://share.google/abc123" }),
+      expect.objectContaining({ platform: "tiktok", url: "https://www.tiktok.com/@shop", handle: "shop" }),
+      expect.objectContaining({ platform: "custom", url: "https://example.com/store", label: "Website" }),
+    ]));
+    expect(saved.links.every((link) => link.url.startsWith("https://") && link.url.trim().length > 0)).toBe(true);
+    expect(JSON.stringify(saved)).not.toMatch(/business\.google\.com|<script|<iframe|password|token/i);
+  });
 });

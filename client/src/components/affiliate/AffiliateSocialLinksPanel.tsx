@@ -64,7 +64,7 @@ export function AffiliateSocialLinksPanel({ affiliateId }: { affiliateId: number
       <div>
         <h3 className="font-semibold">My Social Links</h3>
         <p className="text-sm text-muted-foreground mt-1">
-          These icons appear on your public storefront header, footer, and mobile menu. They stay inside the affiliate portal until you turn them on.
+          These icons appear on your public storefront header, footer, and mobile menu. Paste a profile link, a mobile share link, or an @handle. You can leave off https://.
         </p>
         <p className="mt-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
           We only need your public profile link. Do not enter a social media password or login token.
@@ -114,9 +114,12 @@ export function AffiliateSocialLinksPanel({ affiliateId }: { affiliateId: number
               aria-label={`${SOCIAL_PLATFORM_LABELS[link.platform]} profile URL`}
               value={link.url}
               disabled={!canEdit}
-              placeholder="https://"
+              placeholder={link.platform === "google_business" ? "Google Maps share link" : link.platform === "custom" ? "https://example.com/your-page" : "Link or @handle"}
               onChange={(event) => updateLink(index, { url: event.target.value })}
             />
+            {link.platform === "google_business" ? (
+              <p className="text-xs text-muted-foreground">Use Google Maps → Share → Copy link. The business.google.com page is your private dashboard, so customers can't open it.</p>
+            ) : null}
             <Input
               aria-label={`${SOCIAL_PLATFORM_LABELS[link.platform]} handle`}
               value={link.handle ?? ""}
