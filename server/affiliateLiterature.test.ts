@@ -22,6 +22,9 @@ describe("affiliate literature library contracts", () => {
     expect(routerSource).toContain("MAX_FILE_BYTES = 24 * 1024 * 1024");
     expect(routerSource).toContain('application/pdf');
     expect(routerSource).toContain('video/mp4');
+    expect(routerSource).toContain('"image/png"');
+    expect(routerSource).toContain('"image/jpeg"');
+    expect(routerSource).toContain('"image/webp"');
     expect(routerSource).toContain("adminUpload");
     expect(routerSource).toContain("adminUpdate");
     expect(routerSource).toContain("adminDelete");
@@ -37,7 +40,8 @@ describe("affiliate literature library contracts", () => {
     expect(componentSource).toContain("Literature Library");
     expect(componentSource).toContain("AFFILIATE_LIBRARY_SWITCH_LABEL");
     expect(componentSource).toContain("Library contents");
-    expect(componentSource).toContain("accept=\".pdf,.docx,.xlsx,.pptx,.txt,application/pdf\"");
+    expect(componentSource).toContain("accept={LITERATURE_FILE_ACCEPT}");
+    expect(componentSource).toContain(".pdf,.docx,.xlsx,.pptx,.txt,.png,.jpg,.jpeg,.webp,application/pdf,image/png,image/jpeg,image/webp");
     expect(navigationSource).toContain('value: "affiliate-literature"');
     expect(navigationSource).toContain('<AffiliateLiteratureAdmin />');
   });

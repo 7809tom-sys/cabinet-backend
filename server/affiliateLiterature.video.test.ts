@@ -93,6 +93,9 @@ describe("literature video mime", () => {
     expect(canonicalLiteratureMime(" VIDEO/MP4 ; codecs=avc1 ")).toBe("video/mp4");
     expect(canonicalLiteratureMime("video/webm")).toBeNull();
     expect(canonicalLiteratureMime("application/octet-stream")).toBeNull();
+    // A blank or generic type is not promoted to video/mp4 from the file name.
+    expect(canonicalLiteratureMime("", "how-to.mp4")).toBeNull();
+    expect(canonicalLiteratureMime("application/octet-stream", "how-to.mp4")).toBeNull();
     expect(literatureSignedUrlSeconds("video/mp4")).toBe(LITERATURE_VIDEO_SIGNED_URL_SECONDS);
     expect(literatureSignedUrlSeconds("video/mp4;codecs=avc1.42E01E")).toBe(3600);
     expect(literatureSignedUrlSeconds("application/pdf")).toBeUndefined();
@@ -194,7 +197,7 @@ describe("affiliateLiterature.adminUpload video/mp4", () => {
       dataBase64: Buffer.from("webm").toString("base64"),
     })).rejects.toMatchObject({
       code: "BAD_REQUEST",
-      message: "Supported files: PDF, DOCX, XLSX, PPTX, TXT, or MP4.",
+      message: "Supported files: PDF, DOCX, XLSX, PPTX, TXT, MP4, PNG, JPEG, or WebP.",
     });
     expect(putMock).not.toHaveBeenCalled();
   });

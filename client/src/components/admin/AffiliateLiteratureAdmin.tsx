@@ -18,6 +18,19 @@ import {
 import { toLibraryDocument, useAffiliateLiteratureAdmin } from "@/lib/libraryAdminProcedures";
 
 const CATEGORIES = ["Internal", "Sales", "Marketing", "Pricing", "Training", "Legal", "General"] as const;
+const LITERATURE_FILE_ACCEPT = ".pdf,.docx,.xlsx,.pptx,.txt,.png,.jpg,.jpeg,.webp,application/pdf,image/png,image/jpeg,image/webp";
+
+/** Type sent with an upload. A blank browser type is read from an image name; every other blank file stays a PDF, which is what documents already did. */
+function literatureFileMime(file: File): string {
+  const declared = file.type.split(";")[0]?.trim().toLowerCase() ?? "";
+  if (declared === "image/jpg") return "image/jpeg";
+  if (declared) return file.type;
+  const ext = file.name.split(/[/\\]/).pop()?.split(".").pop()?.trim().toLowerCase() ?? "";
+  if (ext === "png") return "image/png";
+  if (ext === "jpg" || ext === "jpeg") return "image/jpeg";
+  if (ext === "webp") return "image/webp";
+  return "application/pdf";
+}
 
 function formatBytes(value: number | null) {
   if (!value) return "—";
@@ -115,7 +128,7 @@ export default function AffiliateLiteratureAdmin() {
       description: description.trim() || null,
       category,
       filename: selectedFile.name,
-      mimeType: selectedFile.type || "application/pdf",
+      mimeType: literatureFileMime(selectedFile),
       dataBase64,
       inAffiliateLibrary,
     });
@@ -139,7 +152,7 @@ export default function AffiliateLiteratureAdmin() {
           </div>
           <div className="space-y-3">
             <div className="space-y-1.5"><Label htmlFor="affiliate-literature-category">Category</Label><select id="affiliate-literature-category" className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm" value={category} onChange={(event) => setCategory(event.target.value as (typeof CATEGORIES)[number])}>{CATEGORIES.map((option) => <option key={option}>{option}</option>)}</select></div>
-            <div className="space-y-1.5"><Label htmlFor="affiliate-literature-file">Document</Label><Input id="affiliate-literature-file" ref={fileRef} type="file" accept=".pdf,.docx,.xlsx,.pptx,.txt,application/pdf" onChange={(event) => setSelectedFile(event.target.files?.[0] ?? null)} /></div>
+            <div className="space-y-1.5"><Label htmlFor="affiliate-literature-file">Document or image</Label><Input id="affiliate-literature-file" ref={fileRef} type="file" accept={LITERATURE_FILE_ACCEPT} onChange={(event) => setSelectedFile(event.target.files?.[0] ?? null)} /></div>
             <label htmlFor="affiliate-literature-new-affiliate-library" className="flex items-center justify-between gap-3 rounded-md border border-border px-3 py-2 text-sm">
               <span>
                 <span className="block font-medium">{AFFILIATE_LIBRARY_SWITCH_LABEL}</span>

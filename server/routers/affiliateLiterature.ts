@@ -27,19 +27,51 @@ export const LITERATURE_VIDEO_MIME = "video/mp4";
  * the storage helper's 15 minute default. 3600 is the longest that helper allows.
  */
 export const LITERATURE_VIDEO_SIGNED_URL_SECONDS = 60 * 60;
-const ALLOWED_MIME_TYPES = new Set([
+const LITERATURE_IMAGE_MIMES = ["image/png", "image/jpeg", "image/webp"] as const;
+const ALLOWED_MIME_TYPES = new Set<string>([
   "application/pdf",
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
   "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
   "application/vnd.openxmlformats-officedocument.presentationml.presentation",
   "text/plain",
   LITERATURE_VIDEO_MIME,
+  ...LITERATURE_IMAGE_MIMES,
 ]);
+/**
+ * A blank File.type, or the generic binary type some browsers send instead,
+ * is not a format. Images are recovered from the name. MP4 is not: a video
+ * is stored only when the type is video/mp4, parameters included.
+ */
+const IMAGE_EXTENSION_MIME: Record<string, string> = {
+  png: "image/png",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  webp: "image/webp",
+};
 
-/** MIME the library will store. Parameters (`video/mp4;codecs=...`) fold to the base type. */
-export function canonicalLiteratureMime(mimeType: string): string | null {
+function literatureExtension(filename: string | undefined): string {
+  const base = (filename ?? "").trim().split(/[/\\]/).pop() ?? "";
+  const dot = base.lastIndexOf(".");
+  if (dot <= 0 || dot === base.length - 1) return "";
+  return base.slice(dot + 1).toLowerCase();
+}
+
+/**
+ * MIME the library will store. Parameters (`video/mp4;codecs=...`) fold to the
+ * base type, the same way an MP4 upload is stored. `image/jpg` is stored as
+ * `image/jpeg`. A blank or generic binary type is read from a
+ * `.png` / `.jpg` / `.jpeg` / `.webp` name, because some browsers send no
+ * image type. A declared type that is not on the allow-list is never replaced
+ * by the filename.
+ */
+export function canonicalLiteratureMime(mimeType: string, filename?: string): string | null {
   const base = mimeType.split(";")[0]?.trim().toLowerCase() ?? "";
-  return ALLOWED_MIME_TYPES.has(base) ? base : null;
+  const normalized = base === "image/jpg" ? "image/jpeg" : base;
+  if (ALLOWED_MIME_TYPES.has(normalized)) return normalized;
+  const blank = normalized === "" || normalized === "application/octet-stream";
+  if (!blank) return null;
+  const inferred = IMAGE_EXTENSION_MIME[literatureExtension(filename)];
+  return inferred && ALLOWED_MIME_TYPES.has(inferred) ? inferred : null;
 }
 
 /**
@@ -128,7 +160,8 @@ export const affiliateLiteratureRouter = router({
       description: z.string().trim().max(2000).nullable().optional(),
       category: z.string().trim().min(1).max(64).default("General"),
       filename: z.string().trim().min(1).max(255),
-      mimeType: z.string().min(1).max(128),
+      // Empty is allowed: some browsers leave File.type blank for a PNG, JPEG, or WebP.
+      mimeType: z.string().max(128),
       dataBase64: z.string().min(1),
       /**
        * The admin page's "Affiliate library" checkbox. Off (the default) stores
@@ -138,9 +171,12 @@ export const affiliateLiteratureRouter = router({
       inAffiliateLibrary: z.boolean().default(false),
     }))
     .mutation(async ({ ctx, input }) => {
-      const mimeType = canonicalLiteratureMime(input.mimeType);
+      const mimeType = canonicalLiteratureMime(input.mimeType, input.filename);
       if (!mimeType) {
-        throw new TRPCError({ code: "BAD_REQUEST", message: "Supported files: PDF, DOCX, XLSX, PPTX, TXT, or MP4." });
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "Supported files: PDF, DOCX, XLSX, PPTX, TXT, MP4, PNG, JPEG, or WebP.",
+        });
       }
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable" });
