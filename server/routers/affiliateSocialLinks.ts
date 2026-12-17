@@ -17,8 +17,10 @@ const draftSchema = z.object({
   id: z.string().max(64).optional(),
   platform: z.enum(AFFILIATE_SOCIAL_PLATFORMS),
   label: z.string().max(40).optional(),
-  url: z.string().max(512).optional(),
-  handle: z.string().max(80).nullable().optional(),
+  // Wider than the stored 512-character link so a pasted widget snippet reaches
+  // the friendly embed error. sanitizeSocialLinkDrafts still rejects long URLs.
+  url: z.string().max(20_000).optional(),
+  handle: z.string().max(90).nullable().optional(),
   enabled: z.boolean().optional(),
 });
 

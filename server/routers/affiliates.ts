@@ -43,7 +43,7 @@ import { affiliateNonCompeteEnforcementNote } from "@shared/affiliateNonCompete"
 import { AFFILIATE_STOREFRONT_TEMPLATE_IDS, type AffiliateStorefrontTemplate } from "@shared/affiliateStorefrontTemplates";
 import { importAffiliateWebsiteDraft } from "../lib/affiliateWebsiteImport";
 import { assertAffiliateSocialEditor } from "../lib/affiliateSocialAccess";
-import { legacySocialColumns, mergeLegacySocialColumns, publicSocialLinks } from "@shared/affiliateSocialLinks";
+import { legacySocialColumns, mergeLegacySocialColumns, publicSocialLinks, validateSocialProfileUrl } from "@shared/affiliateSocialLinks";
 import { isReservedStorefrontSlug, storefrontSlugFromName } from "@shared/affiliateStorefrontName";
 import {
   checkStorefrontAvailability,
@@ -1150,6 +1150,12 @@ export const affiliatesRouter = router({
           delete set.instagramUrl;
         } else {
           await assertAffiliateSocialEditor(db, ctx.user, targetId);
+          for (const [platform, url] of [["facebook", nextFacebook], ["instagram", nextInstagram]] as const) {
+            if (typeof url === "string" && url.trim()) {
+              const checked = validateSocialProfileUrl(platform, url);
+              if (!checked.ok) throw new TRPCError({ code: "BAD_REQUEST", message: checked.message });
+            }
+          }
           const links = mergeLegacySocialColumns(current?.socialLinks, {
             facebookUrl: nextFacebook,
             instagramUrl: nextInstagram,

@@ -2014,11 +2014,11 @@ function CustomizeTab({
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-1.5">
             <Label htmlFor="fb">Facebook URL</Label>
-            <Input id="fb" value={form.facebookUrl} onChange={(e) => set("facebookUrl", e.target.value)} placeholder="https://facebook.com/…" className="font-mono text-sm" />
+            <Input id="fb" value={form.facebookUrl} onChange={(e) => set("facebookUrl", e.target.value)} placeholder="facebook.com/your-page or @yourpage" className="font-mono text-sm" />
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="ig">Instagram URL</Label>
-            <Input id="ig" value={form.instagramUrl} onChange={(e) => set("instagramUrl", e.target.value)} placeholder="https://instagram.com/…" className="font-mono text-sm" />
+            <Input id="ig" value={form.instagramUrl} onChange={(e) => set("instagramUrl", e.target.value)} placeholder="instagram.com/yourname or @yourname" className="font-mono text-sm" />
           </div>
         </div>
       </div>
