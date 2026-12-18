@@ -105,7 +105,10 @@ emails `CABINETDEALZ_ADMIN_EMAIL` (falling back to `ORDER_NOTIFY_EMAIL` or
 ## Database
 
 Run `docs/sql/0313_multi_unit_builder.tidb.sql` once in TiDB Cloud. It is not
-applied automatically. The migration seeds:
+applied automatically. If your SQL editor rejects the combined file or runs only
+one statement per click, use the 14 one-statement files in
+`docs/sql/0313_multi_unit_builder/` in numeric order instead (the folder's
+`README.md` has the run order and verification query). The migration seeds:
 
 - Milestone Cabinetry (factory, not yet live),
 - Cabo Cabinetry (factory, not yet live),

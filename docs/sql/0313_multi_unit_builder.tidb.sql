@@ -7,6 +7,10 @@
 -- "Table 'cabinet_dealz.multi_unit_partners' doesn't exist" because the tables
 -- above it have not been created yet.
 --
+-- If the SQL editor rejects this combined file as too large, or executes only
+-- one statement per Run, use the one-statement files in
+-- ./0313_multi_unit_builder/ (start with README.md there).
+--
 -- A builder designs each distinct floor plan once, gives it a unit count, and
 -- receives one rolled-up cabinet build order. Unit counts belong to floor plans
 -- only. Finish batches assign some of those units to a finish/style override;
