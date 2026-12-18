@@ -5676,3 +5676,320 @@ export const orderCountertopBilling = mysqlTable("order_countertop_billing", {
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 });
 export type OrderCountertopBilling = typeof orderCountertopBilling.$inferSelect;
+
+// ─── Multi-Unit Builder ───────────────────────────────────────────────────────
+// A builder designs each distinct floor plan once, says how many units use it,
+// and gets one rolled-up build order. Floor plans own unit counts; finish
+// batches only assign some of those units to an override. Quantities are always
+// keyed by the platform master cabinet code. Prices never live on these tables.
+
+export const multiUnitPartners = mysqlTable("multi_unit_partners", {
+  id: int("id").autoincrement().primaryKey(),
+  name: varchar("name", { length: 200 }).notNull(),
+  partnerType: mysqlEnum("partnerType", [
+    "factory",
+    "countertop_fabricator",
+    "hardware_supplier",
+    "pelican",
+    "other",
+  ]).default("factory").notNull(),
+  legalName: varchar("legalName", { length: 256 }),
+  contactName: varchar("contactName", { length: 200 }),
+  contactEmail: varchar("contactEmail", { length: 320 }),
+  phone: varchar("phone", { length: 64 }),
+  country: varchar("country", { length: 64 }),
+  isActive: boolean("isActive").default(true).notNull(),
+  /** Which factories are live for the first release is an owner decision. */
+  isLiveForQuotes: boolean("isLiveForQuotes").default(false).notNull(),
+  /** Internal only. Nullable because the final rate is negotiated per partner. */
+  commissionRateBps: int("commissionRateBps"),
+  minimumContainerLoads: int("minimumContainerLoads").default(1).notNull(),
+  flatPackCabinetsPerContainer: int("flatPackCabinetsPerContainer").default(700),
+  /** Never guessed. A factory supplies its assembled-cabinet capacity. */
+  assembledCabinetsPerContainer: int("assembledCabinetsPerContainer"),
+  notes: text("notes"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+});
+export type MultiUnitPartner = typeof multiUnitPartners.$inferSelect;
+export type InsertMultiUnitPartner = typeof multiUnitPartners.$inferInsert;
+
+export const multiUnitProjects = mysqlTable("multi_unit_projects", {
+  id: int("id").autoincrement().primaryKey(),
+  userId: int("userId").notNull(),
+  name: varchar("name", { length: 200 }).notNull(),
+  location: varchar("location", { length: 256 }),
+  projectType: mysqlEnum("projectType", ["apartment", "hotel", "mixed_use", "other"]).default("apartment").notNull(),
+  totalUnitCount: int("totalUnitCount").default(0).notNull(),
+  finishType: mysqlEnum("finishType", ["paint", "stain"]).default("paint").notNull(),
+  finishColorCode: varchar("finishColorCode", { length: 32 }),
+  finishColorName: varchar("finishColorName", { length: 128 }),
+  finishColorHex: varchar("finishColorHex", { length: 16 }),
+  woodSpecies: varchar("woodSpecies", { length: 128 }),
+  doorStyleId: int("doorStyleId"),
+  countertopProductId: varchar("countertopProductId", { length: 64 }),
+  countertopProductName: varchar("countertopProductName", { length: 256 }),
+  countertopProductCode: varchar("countertopProductCode", { length: 64 }),
+  backsplashProductId: varchar("backsplashProductId", { length: 64 }),
+  backsplashProductName: varchar("backsplashProductName", { length: 256 }),
+  backsplashProductCode: varchar("backsplashProductCode", { length: 64 }),
+  sinkProductId: varchar("sinkProductId", { length: 64 }),
+  sinkProductName: varchar("sinkProductName", { length: 256 }),
+  sinkProductCode: varchar("sinkProductCode", { length: 64 }),
+  faucetProductId: varchar("faucetProductId", { length: 64 }),
+  faucetProductName: varchar("faucetProductName", { length: 256 }),
+  faucetProductCode: varchar("faucetProductCode", { length: 64 }),
+  flooringProductId: varchar("flooringProductId", { length: 64 }),
+  flooringProductName: varchar("flooringProductName", { length: 256 }),
+  flooringProductCode: varchar("flooringProductCode", { length: 64 }),
+  hardwarePullId: varchar("hardwarePullId", { length: 64 }),
+  hardwarePullName: varchar("hardwarePullName", { length: 256 }),
+  hardwarePullSku: varchar("hardwarePullSku", { length: 128 }),
+  hardwareKnobId: varchar("hardwareKnobId", { length: 64 }),
+  hardwareKnobName: varchar("hardwareKnobName", { length: 256 }),
+  hardwareKnobSku: varchar("hardwareKnobSku", { length: 128 }),
+  cabinetAssembly: mysqlEnum("cabinetAssembly", ["flat_packed", "assembled"]).default("flat_packed").notNull(),
+  status: mysqlEnum("status", [
+    "designing",
+    "quote_requested",
+    "price_agreed",
+    "sample_in_production",
+    "sample_shipped",
+    "sample_approved",
+    "released_to_production",
+  ]).default("designing").notNull(),
+  sampleStatus: mysqlEnum("sampleStatus", [
+    "none",
+    "in_production",
+    "shipped",
+    "approved",
+    "rejected",
+  ]).default("none").notNull(),
+  awardedFactoryPartnerId: int("awardedFactoryPartnerId"),
+  priceAgreedAt: timestamp("priceAgreedAt"),
+  crmDealId: int("crmDealId"),
+  notes: text("notes"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => ({
+  userIdx: index("multi_unit_projects_user_idx").on(t.userId),
+  statusIdx: index("multi_unit_projects_status_idx").on(t.status),
+  crmIdx: index("multi_unit_projects_crm_idx").on(t.crmDealId),
+}));
+export type MultiUnitProject = typeof multiUnitProjects.$inferSelect;
+export type InsertMultiUnitProject = typeof multiUnitProjects.$inferInsert;
+
+export const multiUnitFloorPlans = mysqlTable("multi_unit_floor_plans", {
+  id: int("id").autoincrement().primaryKey(),
+  projectId: int("projectId").notNull(),
+  name: varchar("name", { length: 200 }).notNull(),
+  roomType: varchar("roomType", { length: 48 }).default("Kitchen").notNull(),
+  unitCount: int("unitCount").default(0).notNull(),
+  sortOrder: int("sortOrder").default(0).notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => ({
+  projectIdx: index("multi_unit_floor_plans_project_idx").on(t.projectId),
+}));
+export type MultiUnitFloorPlan = typeof multiUnitFloorPlans.$inferSelect;
+export type InsertMultiUnitFloorPlan = typeof multiUnitFloorPlans.$inferInsert;
+
+// A floor plan is one unit layout. It holds several room designs (kitchen,
+// bathroom, laundry, closets, vanities or hotel room furniture). Every room
+// shares the floor plan's unit count; the cabinet quantities from every room
+// multiply by that one count, so a 70-unit plan never counts units twice.
+export const multiUnitFloorPlanRooms = mysqlTable("multi_unit_floor_plan_rooms", {
+  id: int("id").autoincrement().primaryKey(),
+  floorPlanId: int("floorPlanId").notNull(),
+  name: varchar("name", { length: 160 }).notNull(),
+  roomType: varchar("roomType", { length: 48 }).notNull(),
+  kitchenDesignId: int("kitchenDesignId"),
+  designSnapshot: json("designSnapshot").$type<object>(),
+  takeoff: json("takeoff").$type<object>(),
+  designSavedAt: timestamp("designSavedAt"),
+  sortOrder: int("sortOrder").default(0).notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => ({
+  planIdx: index("multi_unit_floor_plan_rooms_plan_idx").on(t.floorPlanId),
+  designIdx: index("multi_unit_floor_plan_rooms_design_idx").on(t.kitchenDesignId),
+}));
+export type MultiUnitFloorPlanRoom = typeof multiUnitFloorPlanRooms.$inferSelect;
+export type InsertMultiUnitFloorPlanRoom = typeof multiUnitFloorPlanRooms.$inferInsert;
+
+export const multiUnitRoomItems = mysqlTable("multi_unit_room_items", {
+  id: int("id").autoincrement().primaryKey(),
+  roomId: int("roomId").notNull(),
+  floorPlanId: int("floorPlanId").notNull(),
+  masterCode: varchar("masterCode", { length: 64 }).notNull(),
+  description: text("description"),
+  quantity: int("quantity").default(0).notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, (t) => ({
+  roomIdx: index("multi_unit_room_items_room_idx").on(t.roomId),
+  planIdx: index("multi_unit_room_items_plan_idx").on(t.floorPlanId),
+  roomCodeUq: uniqueIndex("multi_unit_room_items_room_code_uq").on(t.roomId, t.masterCode),
+}));
+export type MultiUnitRoomItem = typeof multiUnitRoomItems.$inferSelect;
+export type InsertMultiUnitRoomItem = typeof multiUnitRoomItems.$inferInsert;
+
+export const multiUnitFinishBatches = mysqlTable("multi_unit_finish_batches", {
+  id: int("id").autoincrement().primaryKey(),
+  projectId: int("projectId").notNull(),
+  name: varchar("name", { length: 160 }).notNull(),
+  finishColorCode: varchar("finishColorCode", { length: 32 }),
+  finishName: varchar("finishName", { length: 128 }),
+  finishHex: varchar("finishHex", { length: 16 }),
+  doorStyleId: int("doorStyleId"),
+  countertopProductId: varchar("countertopProductId", { length: 64 }),
+  countertopProductName: varchar("countertopProductName", { length: 256 }),
+  countertopProductCode: varchar("countertopProductCode", { length: 64 }),
+  notes: text("notes"),
+  sortOrder: int("sortOrder").default(0).notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => ({
+  projectIdx: index("multi_unit_finish_batches_project_idx").on(t.projectId),
+}));
+export type MultiUnitFinishBatch = typeof multiUnitFinishBatches.$inferSelect;
+export type InsertMultiUnitFinishBatch = typeof multiUnitFinishBatches.$inferInsert;
+
+// Units stay on the floor plan. This table only says how many of those units a
+// batch uses; the rest of the plan uses the project finish.
+export const multiUnitBatchAllocations = mysqlTable("multi_unit_batch_allocations", {
+  id: int("id").autoincrement().primaryKey(),
+  batchId: int("batchId").notNull(),
+  floorPlanId: int("floorPlanId").notNull(),
+  units: int("units").default(0).notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, (t) => ({
+  batchIdx: index("multi_unit_batch_allocations_batch_idx").on(t.batchId),
+  batchPlanUq: uniqueIndex("multi_unit_batch_allocations_batch_plan_uq").on(t.batchId, t.floorPlanId),
+}));
+export type MultiUnitBatchAllocation = typeof multiUnitBatchAllocations.$inferSelect;
+export type InsertMultiUnitBatchAllocation = typeof multiUnitBatchAllocations.$inferInsert;
+
+export const multiUnitFactorySkuMap = mysqlTable("multi_unit_factory_sku_map", {
+  id: int("id").autoincrement().primaryKey(),
+  partnerId: int("partnerId").notNull(),
+  masterCode: varchar("masterCode", { length: 64 }).notNull(),
+  factorySku: varchar("factorySku", { length: 64 }).notNull(),
+  factoryDescription: varchar("factoryDescription", { length: 256 }),
+  isActive: boolean("isActive").default(true).notNull(),
+  notes: text("notes"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => ({
+  partnerIdx: index("multi_unit_factory_sku_map_partner_idx").on(t.partnerId),
+  partnerCodeUq: uniqueIndex("multi_unit_factory_sku_map_partner_code_uq").on(t.partnerId, t.masterCode),
+}));
+export type MultiUnitFactorySkuMap = typeof multiUnitFactorySkuMap.$inferSelect;
+export type InsertMultiUnitFactorySkuMap = typeof multiUnitFactorySkuMap.$inferInsert;
+
+export const multiUnitFactoryFinishMap = mysqlTable("multi_unit_factory_finish_map", {
+  id: int("id").autoincrement().primaryKey(),
+  partnerId: int("partnerId").notNull(),
+  finishType: mysqlEnum("finishType", ["paint", "stain"]).default("paint").notNull(),
+  finishColorCode: varchar("finishColorCode", { length: 32 }).notNull(),
+  finishColorName: varchar("finishColorName", { length: 128 }),
+  doorStyleId: int("doorStyleId"),
+  factoryFinishCode: varchar("factoryFinishCode", { length: 64 }),
+  factoryFinishName: varchar("factoryFinishName", { length: 160 }).notNull(),
+  approvalStatus: mysqlEnum("approvalStatus", ["draft", "approved", "rejected"]).default("draft").notNull(),
+  approvedByUserId: int("approvedByUserId"),
+  approvedAt: timestamp("approvedAt"),
+  notes: text("notes"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => ({
+  partnerIdx: index("multi_unit_factory_finish_map_partner_idx").on(t.partnerId),
+  partnerFinishIdx: index("multi_unit_factory_finish_map_partner_finish_idx").on(t.partnerId, t.finishType, t.finishColorCode),
+}));
+export type MultiUnitFactoryFinishMap = typeof multiUnitFactoryFinishMap.$inferSelect;
+export type InsertMultiUnitFactoryFinishMap = typeof multiUnitFactoryFinishMap.$inferInsert;
+
+export const multiUnitFactoryDoorStyleMap = mysqlTable("multi_unit_factory_door_style_map", {
+  id: int("id").autoincrement().primaryKey(),
+  partnerId: int("partnerId").notNull(),
+  doorStyleId: int("doorStyleId").notNull(),
+  factoryDoorStyleCode: varchar("factoryDoorStyleCode", { length: 64 }),
+  factoryDoorStyleName: varchar("factoryDoorStyleName", { length: 160 }).notNull(),
+  approvalStatus: mysqlEnum("approvalStatus", ["draft", "approved", "rejected"]).default("draft").notNull(),
+  approvedByUserId: int("approvedByUserId"),
+  approvedAt: timestamp("approvedAt"),
+  notes: text("notes"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => ({
+  partnerIdx: index("multi_unit_factory_door_style_map_partner_idx").on(t.partnerId),
+  partnerStyleUq: uniqueIndex("multi_unit_factory_door_style_map_partner_style_uq").on(t.partnerId, t.doorStyleId),
+}));
+export type MultiUnitFactoryDoorStyleMap = typeof multiUnitFactoryDoorStyleMap.$inferSelect;
+export type InsertMultiUnitFactoryDoorStyleMap = typeof multiUnitFactoryDoorStyleMap.$inferInsert;
+
+export const multiUnitQuoteRequests = mysqlTable("multi_unit_quote_requests", {
+  id: int("id").autoincrement().primaryKey(),
+  projectId: int("projectId").notNull(),
+  partnerId: int("partnerId").notNull(),
+  kind: mysqlEnum("kind", ["factory", "countertop", "hardware", "pelican"]).notNull(),
+  status: mysqlEnum("status", ["draft", "sent", "responded", "accepted", "declined", "cancelled"]).default("draft").notNull(),
+  sentAt: timestamp("sentAt"),
+  respondedAt: timestamp("respondedAt"),
+  quotedAmount: decimal("quotedAmount", { precision: 14, scale: 2 }),
+  quoteCurrency: varchar("quoteCurrency", { length: 8 }).default("USD").notNull(),
+  factoryMessage: text("factoryMessage"),
+  payload: json("payload").$type<object>(),
+  emailStatus: varchar("emailStatus", { length: 16 }),
+  emailError: varchar("emailError", { length: 512 }),
+  createdByUserId: int("createdByUserId"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => ({
+  projectIdx: index("multi_unit_quote_requests_project_idx").on(t.projectId),
+  partnerIdx: index("multi_unit_quote_requests_partner_idx").on(t.partnerId),
+}));
+export type MultiUnitQuoteRequest = typeof multiUnitQuoteRequests.$inferSelect;
+export type InsertMultiUnitQuoteRequest = typeof multiUnitQuoteRequests.$inferInsert;
+
+export const multiUnitSamples = mysqlTable("multi_unit_samples", {
+  id: int("id").autoincrement().primaryKey(),
+  projectId: int("projectId").notNull(),
+  partnerId: int("partnerId"),
+  round: int("round").default(1).notNull(),
+  status: mysqlEnum("status", ["in_production", "shipped", "approved", "rejected"]).default("in_production").notNull(),
+  doorStyleId: int("doorStyleId"),
+  finishType: mysqlEnum("finishType", ["paint", "stain"]).default("paint").notNull(),
+  finishColorCode: varchar("finishColorCode", { length: 32 }),
+  finishColorName: varchar("finishColorName", { length: 128 }),
+  factoryFinishName: varchar("factoryFinishName", { length: 160 }),
+  trackingNumber: varchar("trackingNumber", { length: 160 }),
+  carrier: varchar("carrier", { length: 80 }),
+  requestedAt: timestamp("requestedAt").defaultNow().notNull(),
+  shippedAt: timestamp("shippedAt"),
+  deliveredAt: timestamp("deliveredAt"),
+  approvedAt: timestamp("approvedAt"),
+  rejectedAt: timestamp("rejectedAt"),
+  rejectionReason: text("rejectionReason"),
+  dueAt: timestamp("dueAt"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => ({
+  projectIdx: index("multi_unit_samples_project_idx").on(t.projectId),
+}));
+export type MultiUnitSample = typeof multiUnitSamples.$inferSelect;
+export type InsertMultiUnitSample = typeof multiUnitSamples.$inferInsert;
+
+export const multiUnitCustomRequests = mysqlTable("multi_unit_custom_requests", {
+  id: int("id").autoincrement().primaryKey(),
+  projectId: int("projectId").notNull(),
+  userId: int("userId").notNull(),
+  description: text("description").notNull(),
+  status: mysqlEnum("status", ["open", "followed_up", "closed"]).default("open").notNull(),
+  crmActivityId: int("crmActivityId"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => ({
+  projectIdx: index("multi_unit_custom_requests_project_idx").on(t.projectId),
+}));
+export type MultiUnitCustomRequest = typeof multiUnitCustomRequests.$inferSelect;
+export type InsertMultiUnitCustomRequest = typeof multiUnitCustomRequests.$inferInsert;
