@@ -9,6 +9,18 @@
  * The same file is kept in cabinet-backend/shared and cabinet-frontend/shared.
  */
 
+/**
+ * Rollout gate. While true, only the Cabinet Deals admin role can open or use
+ * Multi-Unit Builder. Flip this one flag in both shared copies when the feature
+ * is ready for builder accounts. The entry links, Designer button, page gate
+ * and API all read this helper.
+ */
+export const MULTI_UNIT_BUILDER_ADMIN_ONLY = true;
+
+export function canUseMultiUnitBuilder(role: string | null | undefined): boolean {
+  return !MULTI_UNIT_BUILDER_ADMIN_ONLY || role === "admin";
+}
+
 export const MULTI_UNIT_PROJECT_STATUSES = [
   "designing",
   "quote_requested",
