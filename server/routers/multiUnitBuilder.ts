@@ -9,7 +9,7 @@
 import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
-import { adminProcedure, protectedProcedure, publicProcedure, router } from "../_core/trpc";
+import { adminProcedure, protectedProcedure as baseProtectedProcedure, publicProcedure, router } from "../_core/trpc";
 import {
   countertopQuotes,
   crmDeals,
@@ -43,6 +43,7 @@ import {
   MULTI_UNIT_FINISH_TYPES,
   MULTI_UNIT_PARTNER_TYPES,
   canApproveSample,
+  canUseMultiUnitBuilder,
   canEditBatches,
   canEditFloorPlans,
   canEditProjectFinishes,
@@ -211,6 +212,21 @@ async function findProjectRoom(
   return { room, plan };
 }
 
+/**
+ * Rollout gate: admin-only until MULTI_UNIT_BUILDER_ADMIN_ONLY is flipped.
+ * Keeping this at the procedure level means a non-admin cannot bypass the
+ * hidden nav/page button by calling the API directly.
+ */
+const multiUnitProtectedProcedure = baseProtectedProcedure.use(({ ctx, next }) => {
+  if (!canUseMultiUnitBuilder(ctx.user.role)) {
+    throw new TRPCError({
+      code: "FORBIDDEN",
+      message: "Multi-Unit Builder is admin-only during the current rollout.",
+    });
+  }
+  return next();
+});
+
 export const multiUnitBuilderRouter = router({
   /** The complete published paint and stain standards the builder picks from. */
   finishOptions: publicProcedure.query(() => ({
@@ -218,7 +234,7 @@ export const multiUnitBuilderRouter = router({
     stain: { standard: "minwax", label: "Minwax", colors: MINWAX_STAIN_COLORS },
   })),
 
-  listProjects: protectedProcedure.query(async ({ ctx }) => {
+  listProjects: multiUnitProtectedProcedure.query(async ({ ctx }) => {
     const db = await requireDb();
     const admin = isAdminUser(ctx.user);
     const projects = await db.select().from(multiUnitProjects)
@@ -266,7 +282,7 @@ export const multiUnitBuilderRouter = router({
     });
   }),
 
-  createProject: protectedProcedure
+  createProject: multiUnitProtectedProcedure
     .input(z.object({
       name: z.string().trim().min(2).max(200),
       location: nullableTrimmed(256),
@@ -292,7 +308,7 @@ export const multiUnitBuilderRouter = router({
       return { id, crmDealId };
     }),
 
-  getProject: protectedProcedure
+  getProject: multiUnitProtectedProcedure
     .input(z.object({ id: z.number().int().positive() }))
     .query(async ({ ctx, input }) => {
       const db = await requireDb();
@@ -559,7 +575,7 @@ export const multiUnitBuilderRouter = router({
       };
     }),
 
-  updateProjectInfo: protectedProcedure
+  updateProjectInfo: multiUnitProtectedProcedure
     .input(z.object({
       id: z.number().int().positive(),
       name: z.string().trim().min(2).max(200).optional(),
@@ -595,7 +611,7 @@ export const multiUnitBuilderRouter = router({
       return { ok: true };
     }),
 
-  deleteProject: protectedProcedure
+  deleteProject: multiUnitProtectedProcedure
     .input(z.object({ id: z.number().int().positive() }))
     .mutation(async ({ ctx, input }) => {
       const db = await requireDb();
@@ -626,7 +642,7 @@ export const multiUnitBuilderRouter = router({
       return { ok: true };
     }),
 
-  getDesignerContext: protectedProcedure
+  getDesignerContext: multiUnitProtectedProcedure
     .input(z.object({ projectId: z.number().int().positive(), roomId: z.number().int().positive() }))
     .query(async ({ ctx, input }) => {
       const db = await requireDb();
@@ -649,7 +665,7 @@ export const multiUnitBuilderRouter = router({
       };
     }),
 
-  addFloorPlan: protectedProcedure
+  addFloorPlan: multiUnitProtectedProcedure
     .input(z.object({
       projectId: z.number().int().positive(),
       name: z.string().trim().min(1).max(200),
@@ -684,7 +700,7 @@ export const multiUnitBuilderRouter = router({
       return { id: planId, rooms };
     }),
 
-  updateFloorPlan: protectedProcedure
+  updateFloorPlan: multiUnitProtectedProcedure
     .input(z.object({
       projectId: z.number().int().positive(),
       planId: z.number().int().positive(),
@@ -723,7 +739,7 @@ export const multiUnitBuilderRouter = router({
       return { ok: true };
     }),
 
-  deleteFloorPlan: protectedProcedure
+  deleteFloorPlan: multiUnitProtectedProcedure
     .input(z.object({ projectId: z.number().int().positive(), planId: z.number().int().positive() }))
     .mutation(async ({ ctx, input }) => {
       const db = await requireDb();
@@ -744,7 +760,7 @@ export const multiUnitBuilderRouter = router({
       return { ok: true };
     }),
 
-  addFloorPlanRoom: protectedProcedure
+  addFloorPlanRoom: multiUnitProtectedProcedure
     .input(z.object({
       projectId: z.number().int().positive(),
       planId: z.number().int().positive(),
@@ -771,7 +787,7 @@ export const multiUnitBuilderRouter = router({
       return { id: insertedId(result) };
     }),
 
-  updateFloorPlanRoom: protectedProcedure
+  updateFloorPlanRoom: multiUnitProtectedProcedure
     .input(z.object({
       projectId: z.number().int().positive(),
       roomId: z.number().int().positive(),
@@ -795,7 +811,7 @@ export const multiUnitBuilderRouter = router({
       return { ok: true };
     }),
 
-  deleteFloorPlanRoom: protectedProcedure
+  deleteFloorPlanRoom: multiUnitProtectedProcedure
     .input(z.object({ projectId: z.number().int().positive(), roomId: z.number().int().positive() }))
     .mutation(async ({ ctx, input }) => {
       const db = await requireDb();
@@ -818,7 +834,7 @@ export const multiUnitBuilderRouter = router({
       return { ok: true };
     }),
 
-  saveFloorPlanDesign: protectedProcedure
+  saveFloorPlanDesign: multiUnitProtectedProcedure
     .input(z.object({
       projectId: z.number().int().positive(),
       roomId: z.number().int().positive(),
@@ -938,7 +954,7 @@ export const multiUnitBuilderRouter = router({
       };
     }),
 
-  saveProjectSettings: protectedProcedure
+  saveProjectSettings: multiUnitProtectedProcedure
     .input(finishSettingsInput)
     .mutation(async ({ ctx, input }) => {
       const db = await requireDb();
@@ -1029,7 +1045,7 @@ export const multiUnitBuilderRouter = router({
       return { ok: true, finishColor, clearedBatchOverrides };
     }),
 
-  upsertFinishBatch: protectedProcedure
+  upsertFinishBatch: multiUnitProtectedProcedure
     .input(batchUpsertInput)
     .mutation(async ({ ctx, input }) => {
       const db = await requireDb();
@@ -1147,7 +1163,7 @@ export const multiUnitBuilderRouter = router({
       return { id: batchId };
     }),
 
-  deleteFinishBatch: protectedProcedure
+  deleteFinishBatch: multiUnitProtectedProcedure
     .input(z.object({ projectId: z.number().int().positive(), batchId: z.number().int().positive() }))
     .mutation(async ({ ctx, input }) => {
       const db = await requireDb();
@@ -1165,7 +1181,7 @@ export const multiUnitBuilderRouter = router({
       return { ok: true };
     }),
 
-  exportBuildList: protectedProcedure
+  exportBuildList: multiUnitProtectedProcedure
     .input(z.object({
       projectId: z.number().int().positive(),
       partnerId: z.number().int().positive().optional(),
@@ -1204,7 +1220,7 @@ export const multiUnitBuilderRouter = router({
       };
     }),
 
-  requestSomethingElse: protectedProcedure
+  requestSomethingElse: multiUnitProtectedProcedure
     .input(z.object({
       projectId: z.number().int().positive(),
       description: z.string().trim().min(3).max(2000),
@@ -1252,7 +1268,7 @@ export const multiUnitBuilderRouter = router({
       return { id: requestId, crmActivityId: activityId, staffEmailStatus: attempt.status };
     }),
 
-  submitQuoteRequests: protectedProcedure
+  submitQuoteRequests: multiUnitProtectedProcedure
     .input(z.object({
       projectId: z.number().int().positive(),
       factoryPartnerIds: z.array(z.number().int().positive()).min(1).max(20),
@@ -1607,7 +1623,7 @@ export const multiUnitBuilderRouter = router({
       };
     }),
 
-  approveSample: protectedProcedure
+  approveSample: multiUnitProtectedProcedure
     .input(z.object({ projectId: z.number().int().positive() }))
     .mutation(async ({ ctx, input }) => {
       const db = await requireDb();
@@ -1638,7 +1654,7 @@ export const multiUnitBuilderRouter = router({
       return { ok: true };
     }),
 
-  rejectSample: protectedProcedure
+  rejectSample: multiUnitProtectedProcedure
     .input(z.object({
       projectId: z.number().int().positive(),
       reason: z.string().trim().min(3).max(2000),

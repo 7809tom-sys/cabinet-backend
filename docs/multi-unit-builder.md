@@ -6,9 +6,16 @@ adds each distinct floor plan once, gives that plan a unit count, and opens each
 room design in the normal Designer. The builder receives one rolled-up build list
 and a container estimate.
 
+> **Current rollout:** `MULTI_UNIT_BUILDER_ADMIN_ONLY` is `true` in
+> `shared/multiUnitBuilder.ts` (both repos). Only the Cabinet Deals **admin** role
+> can open the pages, see the nav/Designer entry points, or call the
+> project/settings/quote/sample APIs. Flip that one flag in both shared copies
+> to open the mode to builder accounts. The flag lives in the shared file so the
+> nav links, Designer button, page gate and API cannot drift apart.
+
 ## First release flow
 
-1. A signed-in builder opens **Multi-Unit Builder** (top navigation → More, or
+1. A signed-in user opens **Multi-Unit Builder** (top navigation → More, or
    `/multi-unit-builder`) and creates a project: name, location, total units,
    apartment or hotel.
 2. The builder adds a floor plan (called a room type for hotels) and enters how

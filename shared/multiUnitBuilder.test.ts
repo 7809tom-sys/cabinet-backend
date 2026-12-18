@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { createCabinetResolver } from "../scripts/lib/cabinetResolver.mjs";
 import {
   buildMultiUnitBuildListCsv,
+  canUseMultiUnitBuilder,
   canReleaseToProduction,
   computeMultiUnitRollup,
   multiUnitFinishMappingKey,
@@ -68,6 +69,15 @@ describe("cabinetResolver", () => {
 
   it("keeps a real dimension difference apart", () => {
     expect(resolver.resolveCode("W-1530")).not.toBe(resolver.resolveCode("W-1230"));
+  });
+});
+
+describe("rollout gate", () => {
+  it("allows only the admin role while the rollout switch is on", () => {
+    expect(canUseMultiUnitBuilder("admin")).toBe(true);
+    expect(canUseMultiUnitBuilder("user")).toBe(false);
+    expect(canUseMultiUnitBuilder("designer")).toBe(false);
+    expect(canUseMultiUnitBuilder(null)).toBe(false);
   });
 });
 
