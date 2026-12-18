@@ -121,6 +121,7 @@ import { orderTrackingRouter } from "./routers/orderTracking";
 import { vendorEmailRouter } from "./routers/vendorEmail";
 import { aiDoorDescriptionRouter } from "./routers/aiDoorDescription";
 import { kitchenRulesRouter } from "./routers/kitchenRules";
+import { multiUnitBuilderRouter } from "./routers/multiUnitBuilder";
 import { loginTestAccount } from "./lib/loginTestAccount";
 import { testAccountsEnabled } from "./lib/testAccounts";
 
@@ -304,6 +305,7 @@ export const appRouter = router({
   vendorEmail: vendorEmailRouter,
   aiDoorDescription: aiDoorDescriptionRouter,
   kitchenRules: kitchenRulesRouter,
+  multiUnitBuilder: multiUnitBuilderRouter,
 });
 
 export type AppRouter = typeof appRouter;
