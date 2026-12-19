@@ -5719,7 +5719,7 @@ export const multiUnitProjects = mysqlTable("multi_unit_projects", {
   userId: int("userId").notNull(),
   name: varchar("name", { length: 200 }).notNull(),
   location: varchar("location", { length: 256 }),
-  projectType: mysqlEnum("projectType", ["apartment", "hotel", "mixed_use", "other"]).default("apartment").notNull(),
+  projectType: mysqlEnum("projectType", ["apartment", "hotel", "mixed_use", "other", "bathroom_builder"]).default("apartment").notNull(),
   totalUnitCount: int("totalUnitCount").default(0).notNull(),
   finishType: mysqlEnum("finishType", ["paint", "stain"]).default("paint").notNull(),
   finishColorCode: varchar("finishColorCode", { length: 32 }),

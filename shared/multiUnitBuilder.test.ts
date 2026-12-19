@@ -5,6 +5,7 @@ import {
   canUseMultiUnitBuilder,
   canReleaseToProduction,
   computeMultiUnitRollup,
+  defaultMultiUnitRoomsFor,
   multiUnitFinishMappingKey,
   type MultiUnitRollupInput,
   type MultiUnitProjectFinish,
@@ -78,6 +79,20 @@ describe("rollout gate", () => {
     expect(canUseMultiUnitBuilder("user")).toBe(false);
     expect(canUseMultiUnitBuilder("designer")).toBe(false);
     expect(canUseMultiUnitBuilder(null)).toBe(false);
+  });
+});
+
+describe("default room templates", () => {
+  it("starts a bathroom builder plan with the existing Bathroom Designer rooms", () => {
+    expect(defaultMultiUnitRoomsFor("bathroom_builder")).toEqual([
+      { name: "Bathroom", roomType: "Bathroom" },
+      { name: "Vanity", roomType: "Vanity" },
+    ]);
+  });
+
+  it("keeps the apartment and hotel room templates unchanged", () => {
+    expect(defaultMultiUnitRoomsFor("apartment").map((room) => room.roomType)).toEqual(["Kitchen", "Bathroom", "Laundry", "Closets"]);
+    expect(defaultMultiUnitRoomsFor("hotel").map((room) => room.roomType)).toEqual(["Bathroom", "Vanity", "Closets", "Room furniture"]);
   });
 });
 

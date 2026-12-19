@@ -73,6 +73,49 @@ export const MULTI_UNIT_ROOM_TYPES = [
   "Other",
 ] as const;
 
+export const MULTI_UNIT_PROJECT_TYPES = [
+  "apartment",
+  "hotel",
+  "mixed_use",
+  "other",
+  "bathroom_builder",
+] as const;
+
+export type MultiUnitProjectType = (typeof MULTI_UNIT_PROJECT_TYPES)[number];
+
+export type MultiUnitDefaultRoom = {
+  name: string;
+  roomType: string;
+};
+
+/**
+ * The room designs every new floor plan starts with. A Bathroom builder plan
+ * opens the existing Bathroom Designer for both of its seeded rooms; it does
+ * not introduce a second bathroom designer.
+ */
+export function defaultMultiUnitRoomsFor(projectType: string): MultiUnitDefaultRoom[] {
+  if (projectType === "hotel") {
+    return [
+      { name: "Bathroom", roomType: "Bathroom" },
+      { name: "Vanity", roomType: "Vanity" },
+      { name: "Closets", roomType: "Closets" },
+      { name: "Room furniture", roomType: "Room furniture" },
+    ];
+  }
+  if (projectType === "bathroom_builder") {
+    return [
+      { name: "Bathroom", roomType: "Bathroom" },
+      { name: "Vanity", roomType: "Vanity" },
+    ];
+  }
+  return [
+    { name: "Kitchen", roomType: "Kitchen" },
+    { name: "Bathroom", roomType: "Bathroom" },
+    { name: "Laundry", roomType: "Laundry" },
+    { name: "Closets", roomType: "Closets" },
+  ];
+}
+
 export const MULTI_UNIT_FINISH_TYPES = ["paint", "stain"] as const;
 export type MultiUnitFinishType = (typeof MULTI_UNIT_FINISH_TYPES)[number];
 export type MultiUnitFinishStandard = "sherwin-williams" | "minwax";
