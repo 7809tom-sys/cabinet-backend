@@ -17,7 +17,7 @@ const deals: (MondayDeal & { priority: CrmPriority; stage: CrmStage })[] = [
 const names = { 7: "Reaves Way Cabinet Shop" };
 const tableDeals: TableDeal[] = deals.map((deal) => ({
   ...deal,
-  ownerName: deal.ownerUserId === 1 ? "Cabinet Dealz" : "Reaves Way",
+  ownerName: deal.ownerUserId === 1 ? "Old Guys Cabinetry" : "Reaves Way",
   lastActivityAt: deal.updatedAt,
 }));
 const contacts: EmailContact[] = deals.map((deal) => ({
@@ -43,7 +43,7 @@ export default function CrmMondayPreview() {
   return (
     <main className="min-h-screen bg-slate-100 p-6">
       <header className="mb-4">
-        <p className="text-xs uppercase tracking-wide text-[#c9a227]">Cabinet Dealz</p>
+        <p className="text-xs uppercase tracking-wide text-[#c9a227]">Old Guys Cabinetry</p>
         <h1 className="text-2xl font-semibold text-[#1a2b4a]">Sales CRM</h1>
       </header>
       <div className="mb-4 flex gap-2">
@@ -66,7 +66,7 @@ export default function CrmMondayPreview() {
                 <div className="text-sm font-semibold text-[#1a2b4a]">{deal.contactName}</div>
                 <div className="text-xs text-slate-600">{deal.title}</div>
                 <div className="mt-2 flex items-center justify-between text-xs">
-                  <span>{deal.affiliateId == null ? "Cabinet Dealz" : names[deal.affiliateId as 7]}</span>
+                  <span>{deal.affiliateId == null ? "Old Guys Cabinetry" : names[deal.affiliateId as 7]}</span>
                   <span className="rounded-full bg-amber-100 px-2 py-0.5 text-amber-800">{deal.priority}</span>
                 </div>
               </article>

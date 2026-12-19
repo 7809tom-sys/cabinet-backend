@@ -1,7 +1,7 @@
 /**
  * Affiliate legal contracts and their e-signature records.
  *
- * Cabinetdealz affiliate membership requires signed contracts (the affiliate
+ * Old Guys Cabinetry affiliate membership requires signed contracts (the affiliate
  * agreement, the non-compete, and any addendum an admin publishes). This module
  * holds the parts both the server and a future admin/portal page must agree on:
  * storage prefixes, the DocuSeal signer tag, the document signing status, and

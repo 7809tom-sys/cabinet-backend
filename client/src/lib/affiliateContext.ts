@@ -42,7 +42,7 @@ export function affiliateSlugFromPath(pathname: string): string | null {
   }
 }
 
-/** Resolve a single branded CabinetDealz subdomain in the browser. */
+/** Resolve a single branded Old Guys Cabinetry subdomain in the browser. */
 export function affiliateSlugFromHostname(hostname: string | null | undefined): string | null {
   const host = (hostname ?? "").trim().toLowerCase().replace(/:\d+$/, "");
   const suffix = ".cabinetdealz.com";
@@ -53,7 +53,7 @@ export function affiliateSlugFromHostname(hostname: string | null | undefined): 
 
 /**
  * Canonical scope precedence: /store/:slug, then ?affiliate=, then a branded
- * hostname during proxy canonicalization, otherwise the Cabinet Dealz owner.
+ * hostname during proxy canonicalization, otherwise the Old Guys Cabinetry owner.
  */
 export function resolveStoreScope(input?: {
   pathname?: string | null;

@@ -50,7 +50,7 @@ describe("buildAttachedFillerPlacement", () => {
       fillerForCabinetUid: "b24",
       fillerNeedsReview: false,
     });
-    expect(result.fillers[0].description).toContain("field cut from this CabinetDealz stock board");
+    expect(result.fillers[0].description).toContain("field cut from this Old Guys Cabinetry stock board");
   });
 
   it("keeps independent physical stock identities for W3030 fillers on both sides", () => {

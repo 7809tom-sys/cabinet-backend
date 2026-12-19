@@ -76,7 +76,7 @@ export function SiteFooter() {
                 { label: "Become a Vendor / Supplier", href: "/become-a-vendor" },
                 { label: t("home_aud_affiliates_cta"), href: "/affiliate" },
                 { label: t("nav_admin"), href: "/admin" },
-                { label: "About Cabinet Dealz", href: "/about" },
+                { label: "About Old Guys Cabinetry", href: "/about" },
                 { label: "Contact Us", href: "/contact" },
               ].map((item) => (
                 <li key={item.label}>
@@ -109,7 +109,7 @@ export function SiteFooter() {
         </div>
 
         <div className="border-t border-white/10 pt-6 flex flex-col md:flex-row items-center justify-between gap-3 text-xs text-white/40">
-          <span>&copy; {new Date().getFullYear()} Cabinet Dealz. {t("footer_rights")}</span>
+          <span>&copy; {new Date().getFullYear()} Old Guys Cabinetry. {t("footer_rights")}</span>
           <span>{t("home_footer_members_only")}</span>
         </div>
       </div>

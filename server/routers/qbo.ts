@@ -59,7 +59,7 @@ function buildInvoicePayload(order: {
   notes: string | null;
   createdAt: Date;
 }) {
-  const customerName = order.originatorName || order.originatorEmail || "Cabinet Dealz Customer";
+  const customerName = order.originatorName || order.originatorEmail || "Old Guys Cabinetry Customer";
   const lines = order.lineItems ?? [];
   const subtotal = parseFloat(order.totalAmount ?? "0") || 0;
   const taxAmt = parseFloat(order.taxAmount ?? "0") || 0;

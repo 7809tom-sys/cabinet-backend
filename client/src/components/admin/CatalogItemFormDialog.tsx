@@ -341,7 +341,7 @@ export function CatalogItemFormDialog({ cabinetId, open, onOpenChange }: Catalog
             {isEdit ? `Edit Item${detail.data ? ` — ${detail.data.item.masterCode}` : ""}` : "Add Item"}
           </DialogTitle>
           <DialogDescription>
-            A master item defines CabinetDealz product identity, category, dimensions, and Designer geometry. Its supplier SKU and price remain a separate source record so catalog, checkout, and freight use the authoritative line.
+            A master item defines Old Guys Cabinetry product identity, category, dimensions, and Designer geometry. Its supplier SKU and price remain a separate source record so catalog, checkout, and freight use the authoritative line.
           </DialogDescription>
         </DialogHeader>
 
@@ -351,7 +351,7 @@ export function CatalogItemFormDialog({ cabinetId, open, onOpenChange }: Catalog
 
             <section className="rounded-lg border p-4">
               <h3 className="font-semibold">Product identity</h3>
-              <p className="mt-1 text-xs text-muted-foreground">SKU is the immutable master code used across CabinetDealz. Use the same code in imports and supplier mapping.</p>
+              <p className="mt-1 text-xs text-muted-foreground">SKU is the immutable master code used across Old Guys Cabinetry. Use the same code in imports and supplier mapping.</p>
               <div className="mt-4 grid gap-4 md:grid-cols-2">
                 <div className="space-y-1.5"><Label>Master SKU <span className="text-destructive">*</span></Label><Input className={`font-mono ${fieldClass("masterCode")}`} disabled={isEdit} value={draft.masterCode} onChange={(event) => set("masterCode", event.target.value.toUpperCase())} placeholder="e.g. B-24" />{error("masterCode")}{isEdit && <p className="text-xs text-muted-foreground">Master SKU is fixed after creation to preserve saved designs, carts, and orders.</p>}</div>
                 <div className="space-y-1.5"><Label>Product name / description <span className="text-destructive">*</span></Label><Input className={fieldClass("description")} value={draft.description} onChange={(event) => set("description", event.target.value)} placeholder="e.g. 24 in Single Door Base Cabinet" />{error("description")}</div>

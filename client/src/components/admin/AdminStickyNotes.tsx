@@ -109,7 +109,7 @@ export default function AdminStickyNotes() {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <div className="flex items-center gap-2"><StickyNote className="h-5 w-5 text-amber-700" /><h2 id="team-notes-title" className="font-serif text-2xl font-bold">Team Notes</h2></div>
-          <p className="mt-1 max-w-2xl text-sm text-muted-foreground">Private working notes for CabinetDealz administrators. Notes are not visible to customers, affiliates, vendors, designers, or sales representatives.</p>
+          <p className="mt-1 max-w-2xl text-sm text-muted-foreground">Private working notes for Old Guys Cabinetry administrators. Notes are not visible to customers, affiliates, vendors, designers, or sales representatives.</p>
         </div>
       </div>
 

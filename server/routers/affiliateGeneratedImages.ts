@@ -68,7 +68,7 @@ async function fetchStoredImage(imageUrl: string) {
 
 function fallbackLogo(storeName: string) {
   const text = storeName.trim().slice(0, 32).replace(/[<&>"']/g, "");
-  return Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="720" height="180" viewBox="0 0 720 180"><rect width="720" height="180" rx="22" fill="#ffffff" fill-opacity="0.92"/><text x="30" y="118" font-family="Arial,sans-serif" font-size="62" font-weight="700" fill="#14213d">${text || "Cabinet Dealz Affiliate"}</text></svg>`);
+  return Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="720" height="180" viewBox="0 0 720 180"><rect width="720" height="180" rx="22" fill="#ffffff" fill-opacity="0.92"/><text x="30" y="118" font-family="Arial,sans-serif" font-size="62" font-weight="700" fill="#14213d">${text || "Old Guys Cabinetry Affiliate"}</text></svg>`);
 }
 
 export const affiliateGeneratedImagesRouter = router({

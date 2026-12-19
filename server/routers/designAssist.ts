@@ -82,7 +82,7 @@ async function loadAssistTarget(
     throw new TRPCError({ code: "FORBIDDEN", message: "Open your own design from My Account. Assisted editing is for the store's designer." });
   }
   const storeName = design.affiliateId == null
-    ? "Cabinet Dealz"
+    ? "Old Guys Cabinetry"
     : (await db.select({ storeName: affiliates.storeName }).from(affiliates).where(eq(affiliates.id, design.affiliateId)).limit(1))[0]?.storeName ?? "your designer";
   return { db, design, storeName };
 }

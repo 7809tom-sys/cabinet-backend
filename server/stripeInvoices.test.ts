@@ -96,7 +96,7 @@ function chargeEvent(options: {
         invoice: options.invoice ?? null,
         receipt_email: options.receiptEmail ?? null,
         receipt_url: "https://pay.stripe.com/receipts/acct_test/ch_live_550",
-        description: "Cabinet Dealz order OR-1042",
+        description: "Old Guys Cabinetry order OR-1042",
         billing_details: { name: "Jordan Buyer", email: "buyer@example.com" },
         created: 1760972640,
         metadata: { order_number: "OR-1042", affiliate_id: "9", purpose: "order" },

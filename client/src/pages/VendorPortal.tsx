@@ -699,7 +699,7 @@ function SupplierProfileEditor({
           </div>
           <div className="space-y-1.5 md:col-span-2">
             <Label htmlFor="supplier-notes">Notes</Label>
-            <Textarea id="supplier-notes" rows={3} value={form.notes} onChange={(event) => setForm({ ...form, notes: event.target.value })} placeholder="Lead-time, ordering, or source notes for CabinetDealz." />
+            <Textarea id="supplier-notes" rows={3} value={form.notes} onChange={(event) => setForm({ ...form, notes: event.target.value })} placeholder="Lead-time, ordering, or source notes for Old Guys Cabinetry." />
           </div>
           <SupplierProfilePdfField
             id="supplier-catalog-pdf"
@@ -857,7 +857,7 @@ function SupplierProfilePage() {
 	            <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3">
 	              <div>
 	                <CardTitle>{approvedVendor.name}</CardTitle>
-	                <CardDescription className="mt-1">Keep your supplier profile current for Cabinet Dealz.</CardDescription>
+	                <CardDescription className="mt-1">Keep your supplier profile current for Old Guys Cabinetry.</CardDescription>
 	              </div>
 	              <SupplierProfileEditor vendor={approvedVendor} adminDistributorId={adminDistId} adminApprovedVendorLineId={adminApprovedVendorLineId} />
 	            </CardHeader>
@@ -1766,7 +1766,7 @@ function DoorStylesPage() {
 	      </div>
 	      <div className="rounded-lg border border-amber-200 bg-amber-50/70 p-3 text-sm text-amber-950">
 	        <p className="font-semibold">Sample-door measurements</p>
-	        <p className="mt-1 text-amber-900/80">Use <strong>Submit sample measurements</strong> on a Door Style card to record the supplied measurement sheet. Check every style made with that same profile; CabinetDealz measures the sample once before the verified dimensions become available to Designer.</p>
+	        <p className="mt-1 text-amber-900/80">Use <strong>Submit sample measurements</strong> on a Door Style card to record the supplied measurement sheet. Check every style made with that same profile; Old Guys Cabinetry measures the sample once before the verified dimensions become available to Designer.</p>
 	      </div>
 
 	      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
@@ -1906,7 +1906,7 @@ const EMPTY_MEASUREMENT_FIELDS: MeasurementFields = {
   doorGap: "", faceFrameWidth: "",
 };
 
-/** Mirrors the owner-supplied CabinetDealz Sample Door Measuring Sheet. */
+/** Mirrors the owner-supplied Old Guys Cabinetry Sample Door Measuring Sheet. */
 function VendorDoorMeasurementDialog({
 	  style,
 	  styles,
@@ -2017,7 +2017,7 @@ function VendorDoorMeasurementDialog({
 	    onSuccess: () => {
 	      utils.distributorPortal.myLine.invalidate();
 	      void utils.distributorPortal.doorMeasurementDraft.invalidate(draftInput);
-      toast.success("Sample-door measurements submitted for CabinetDealz verification.");
+      toast.success("Sample-door measurements submitted for Old Guys Cabinetry verification.");
       onClose();
     },
     onError: (error) => toast.error(error.message),
@@ -2124,7 +2124,7 @@ function VendorDoorMeasurementDialog({
       <div className="min-h-0 flex-1 space-y-5 overflow-y-auto py-2 pr-2">
 	        <div data-testid="interactive-door-measuring-sheet" className="rounded-lg border border-amber-200 bg-amber-50/70 p-3 text-sm">
 	          <p className="font-semibold">{style.distributorName} · {style.ourName} · {style.styleCode}</p>
-	          <p className="mt-1 text-muted-foreground">Fill out one sheet per door profile. Every entry below is carried into the door-specification review record. Designer geometry changes only after CabinetDealz verifies the physical sample.</p>
+	          <p className="mt-1 text-muted-foreground">Fill out one sheet per door profile. Every entry below is carried into the door-specification review record. Designer geometry changes only after Old Guys Cabinetry verifies the physical sample.</p>
 	          <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
 	            <span className="rounded-full bg-white px-2.5 py-1 font-medium text-amber-900">Required frame measurements: {completedRequiredMeasurements}/4</span>
 	            {completedRequiredMeasurements === 4 ? <span className="inline-flex items-center gap-1 text-emerald-700"><CheckCircle2 className="h-3.5 w-3.5" />Ready for review</span> : <span className="text-amber-900/80">Enter top, bottom, left, and right frame measurements to submit.</span>}
@@ -2138,7 +2138,7 @@ function VendorDoorMeasurementDialog({
           <div className="space-y-1"><Label className="text-xs">Color / finish</Label><Input value={colorFinish} onChange={(event) => setColorFinish(event.target.value)} placeholder="e.g. Natural maple" /></div>
         </div>
         <section className="space-y-2 rounded-lg border border-sky-200 bg-sky-50/50 p-3">
-          <div><Label className="text-sm font-semibold">Apply this same measured profile to checked door styles</Label><p className="text-xs text-muted-foreground">Check only styles made with this same physical door profile. CabinetDealz will verify the delivered sample once before these values can render any checked style in Designer.</p></div>
+          <div><Label className="text-sm font-semibold">Apply this same measured profile to checked door styles</Label><p className="text-xs text-muted-foreground">Check only styles made with this same physical door profile. Old Guys Cabinetry will verify the delivered sample once before these values can render any checked style in Designer.</p></div>
           <div className="grid gap-2 sm:grid-cols-2">
             {styles.map((candidate) => <label key={candidate.id} className="flex items-center gap-2 rounded border border-sky-100 bg-background px-2.5 py-2 text-sm">
               <input type="checkbox" checked={appliesToStyleIds.includes(candidate.id)} disabled={candidate.id === style.id} onChange={(event) => toggleStyle(candidate.id, event.target.checked)} />
@@ -2165,7 +2165,7 @@ function VendorDoorMeasurementDialog({
 	        <section data-testid="door-specification-preview" className="space-y-3 rounded-lg border border-emerald-200 bg-emerald-50/50 p-3">
 	          <div>
 	            <h3 className="font-semibold text-emerald-950">Live door specification preview</h3>
-	            <p className="text-xs text-emerald-900/75">This is the specification CabinetDealz will review from your completed sheet. It updates as you type.</p>
+	            <p className="text-xs text-emerald-900/75">This is the specification Old Guys Cabinetry will review from your completed sheet. It updates as you type.</p>
 	          </div>
 	          <div className="grid gap-2 text-xs sm:grid-cols-3">
 	            <div><span className="text-muted-foreground">Door profile</span><p className="font-medium">{doorStyle === "Other" ? doorStyleOther || "Other" : doorStyle}</p></div>
@@ -2234,7 +2234,7 @@ function VendorDoorMeasurementDialog({
 	      <DialogFooter className="shrink-0 border-t border-border pt-3">
 	        <Button variant="outline" onClick={onClose} disabled={submit.isPending}>Cancel</Button>
 	        <Button variant="secondary" onClick={saveDraftNow} disabled={saveDraft.isPending || submit.isPending}>{saveDraft.isPending ? "Saving draft…" : "Save Draft"}</Button>
-	        <Button onClick={submitMeasurements} disabled={submit.isPending || saveDraft.isPending} className="bg-amber-600 text-white hover:bg-amber-700">{submit.isPending ? "Submitting…" : "Submit for CabinetDealz verification"}</Button>
+	        <Button onClick={submitMeasurements} disabled={submit.isPending || saveDraft.isPending} className="bg-amber-600 text-white hover:bg-amber-700">{submit.isPending ? "Submitting…" : "Submit for Old Guys Cabinetry verification"}</Button>
 	      </DialogFooter>
     </DialogContent>
   </Dialog>;
@@ -4142,7 +4142,7 @@ function IntegrationsPage() {
             <Label>Allow this Custom Shipping API on customer quotes</Label>
           </div>
         )}
-        <div className="rounded-md border border-amber-200 bg-amber-50/60 p-3 text-xs text-amber-950">Credentials are encrypted before storage. Cabinet Dealz will not display or export secret values.</div>
+        <div className="rounded-md border border-amber-200 bg-amber-50/60 p-3 text-xs text-amber-950">Credentials are encrypted before storage. Old Guys Cabinetry will not display or export secret values.</div>
         {existing?.lastError && <div className="rounded-md border border-red-200 bg-red-50 p-3 text-xs text-red-800"><span className="font-semibold">Last test error:</span> {existing.lastError}</div>}
         <div className="flex flex-col gap-2 sm:flex-row"><Button className="flex-1" onClick={saveSelected} disabled={save.isPending}>{save.isPending ? "Saving…" : "Save integration settings"}</Button><Button variant="outline" className="flex-1" onClick={() => testConnection.mutate({ ...(adminDistId ? { distributorId: adminDistId } : {}), integrationId: existing?.id ?? 0 })} disabled={!existing?.id || testConnection.isPending}>{testConnection.isPending ? "Testing…" : "Test connection"}</Button></div>
         {existing?.id && <div className="rounded-md border bg-muted/30 p-3"><div className="flex items-center justify-between gap-2"><p className="text-sm font-semibold">Recent connection attempts</p>{existing.lastVerifiedAt && <span className="text-xs text-muted-foreground">Last passed {new Date(existing.lastVerifiedAt).toLocaleString()}</span>}</div>{history.isLoading ? <p className="mt-2 text-xs text-muted-foreground">Loading history…</p> : history.data?.length ? <div className="mt-2 space-y-2">{history.data.map((attempt) => <div key={attempt.id} className="flex items-start justify-between gap-3 text-xs"><div><Badge variant={attempt.status === "success" ? "default" : "destructive"}>{attempt.status}</Badge><span className="ml-2 text-muted-foreground">{attempt.message}</span></div><span className="shrink-0 text-muted-foreground">{new Date(attempt.createdAt).toLocaleString()} · {attempt.responseMs ?? "—"} ms</span></div>)}</div> : <p className="mt-2 text-xs text-muted-foreground">No connection tests recorded yet.</p>}</div>}
@@ -4187,7 +4187,7 @@ function PaymentsPage() {
                 <h4 className="text-sm font-medium">How split payments work:</h4>
                 <ol className="text-sm text-muted-foreground space-y-1 list-decimal list-inside">
                   <li>Customer places an order through an affiliate storefront</li>
-                  <li>Payment is collected by Cabinet Dealz via Stripe</li>
+                  <li>Payment is collected by Old Guys Cabinetry via Stripe</li>
                   <li>Your fulfillment cost is automatically transferred to your Stripe account</li>
                   <li>Affiliate commission and broker fee are deducted</li>
                 </ol>
@@ -4195,7 +4195,7 @@ function PaymentsPage() {
               <Button
                 className="w-full"
                 onClick={() => {
-                  toast.info("Stripe Connect onboarding will be available once Cabinet Dealz activates Stripe integration.");
+                  toast.info("Stripe Connect onboarding will be available once Old Guys Cabinetry activates Stripe integration.");
                 }}
               >
                 <CreditCard className="h-4 w-4 mr-2" />
@@ -4306,11 +4306,11 @@ function VendorLoginForm() {
           <CardTitle className="text-2xl font-bold">Vendor Portal</CardTitle>
           {inviteVendor && mode === "register" ? (
             <p className="text-muted-foreground text-sm mt-1">
-              You have a private setup link for <strong>{inviteVendor}</strong>. Choose the supplier login email and password below; the link works even if no email has been preloaded by Cabinet Dealz.
+              You have a private setup link for <strong>{inviteVendor}</strong>. Choose the supplier login email and password below; the link works even if no email has been preloaded by Old Guys Cabinetry.
             </p>
           ) : mode === "register" ? (
             <p className="text-muted-foreground text-sm mt-1">
-              Use the contact email saved on your approved vendor record, or ask Cabinet Dealz for a private supplier setup link.
+              Use the contact email saved on your approved vendor record, or ask Old Guys Cabinetry for a private supplier setup link.
             </p>
           ) : (
             <p className="text-muted-foreground text-sm mt-1">
@@ -4394,7 +4394,7 @@ function VendorLoginForm() {
                   New approved vendor? Create your password
                 </button>
                 <p className="text-xs text-muted-foreground">
-                  If your contact email is not on the Approved Vendor record, ask Cabinet Dealz for the private one-time setup link for your company.
+                  If your contact email is not on the Approved Vendor record, ask Old Guys Cabinetry for the private one-time setup link for your company.
                 </p>
               </div>
             ) : (
@@ -4411,7 +4411,7 @@ function VendorLoginForm() {
                 </button>
                 {!inviteVendor && (
                   <p className="text-xs text-muted-foreground">
-                    Use the approved contact email, or use the private one-time setup link provided by Cabinet Dealz. Either route opens only your supplier portal.
+                    Use the approved contact email, or use the private one-time setup link provided by Old Guys Cabinetry. Either route opens only your supplier portal.
                   </p>
                 )}
               </div>

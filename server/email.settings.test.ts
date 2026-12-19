@@ -12,7 +12,7 @@ const smtpRow: EmailSettingsRow = {
 
 describe("email readiness", () => {
   it("is ready when Resend is configured", () => {
-    const ready = { RESEND_API_KEY: "re_test_key", ORDER_EMAIL_FROM: "Cabinet Dealz <orders@cabinetdealz.com>" } as NodeJS.ProcessEnv;
+    const ready = { RESEND_API_KEY: "re_test_key", ORDER_EMAIL_FROM: "Old Guys Cabinetry <orders@cabinetdealz.com>" } as NodeJS.ProcessEnv;
     expect(resendConfigured(ready)).toBe(true);
     expect(isEmailConfigured(ready)).toBe(true);
   });

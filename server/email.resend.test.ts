@@ -10,7 +10,7 @@ vi.mock("nodemailer", () => ({
 import { deliverCrmMessage } from "./lib/crmOutboundMail";
 import { isEmailConfigured, resendConfigured, sendEmail, sendViaResend, type EmailSettingsRow } from "./email";
 
-const env = { RESEND_API_KEY: "re_test_key", ORDER_EMAIL_FROM: "Cabinet Dealz <orders@cabinetdealz.com>" };
+const env = { RESEND_API_KEY: "re_test_key", ORDER_EMAIL_FROM: "Old Guys Cabinetry <orders@cabinetdealz.com>" };
 
 afterEach(() => {
   sendMail.mockClear();
@@ -82,8 +82,8 @@ describe("Resend email transport", () => {
     const body = JSON.parse(String(init.body));
     expect(body.from).toBe(env.ORDER_EMAIL_FROM);
     const branded = vi.fn(async () => new Response(JSON.stringify({ id: "email_brand" }), { status: 200 }));
-    await sendViaResend({ to: "a@example.com", subject: "s", text: "t", from: "Cabinetdealz <orders@cabinetdealz.com>" }, env, branded as unknown as typeof fetch);
-    expect(JSON.parse(String((branded.mock.calls[0] as [string, RequestInit])[1].body)).from).toBe("Cabinetdealz <orders@cabinetdealz.com>");
+    await sendViaResend({ to: "a@example.com", subject: "s", text: "t", from: "Old Guys Cabinetry <orders@cabinetdealz.com>" }, env, branded as unknown as typeof fetch);
+    expect(JSON.parse(String((branded.mock.calls[0] as [string, RequestInit])[1].body)).from).toBe("Old Guys Cabinetry <orders@cabinetdealz.com>");
     expect(body.to).toEqual(["orders@mill.com"]);
     expect(body.reply_to).toBe("hello@shop.test");
     expect(body.attachments[0].content).toBe(Buffer.from("a,b").toString("base64"));
@@ -236,7 +236,7 @@ describe("CRM delivery through Resend", () => {
     const fetchImpl = vi.fn();
     vi.stubGlobal("fetch", fetchImpl);
     const log = vi.spyOn(console, "log").mockImplementation(() => {});
-    const sent = await deliverCrmMessage(platformPlan({ from: "Cabinet Dealz" }), {
+    const sent = await deliverCrmMessage(platformPlan({ from: "Old Guys Cabinetry" }), {
       to: "customer@example.com",
       subject: "Invoice",
       text: "Attached",
@@ -256,7 +256,7 @@ describe("CRM delivery through Resend", () => {
     const fetchImpl = vi.fn();
     vi.stubGlobal("fetch", fetchImpl);
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
-    await expect(deliverCrmMessage(platformPlan({ from: "Cabinet Dealz" }), {
+    await expect(deliverCrmMessage(platformPlan({ from: "Old Guys Cabinetry" }), {
       to: "customer@example.com",
       subject: "Invoice",
       text: "Attached",

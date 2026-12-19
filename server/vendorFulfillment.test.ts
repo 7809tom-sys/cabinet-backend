@@ -107,7 +107,7 @@ describe.skipIf(!shouldRunDatabaseTest())("vendorFulfillment queue and shipping 
       const pelQueue = (await pel.queue({ scope: "pelican" })).find((o) => o.orderId === orderId);
       const skyQueue = (await sky.queue({ scope: `dist:${SKYLINE}` })).find((o) => o.orderId === orderId);
       expect(pelQueue?.stage).toBe("upcoming");
-      expect(pelQueue?.stageLabel).toBe("Waiting for Cabinet Dealz to release this order");
+      expect(pelQueue?.stageLabel).toBe("Waiting for Old Guys Cabinetry to release this order");
       expect(pelQueue?.items.map((i) => i.sku)).toEqual(["Apollo 3cm"]);
       expect(skyQueue?.items.map((i) => i.sku)).toEqual(["B30"]);
       expect((await hw.queue({ scope: `dist:${HARDWARE}` })).some((o) => o.orderId === orderId)).toBe(false);

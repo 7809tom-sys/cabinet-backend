@@ -225,7 +225,7 @@ function affiliateFromHeader(sender: AffiliateSmtpSender): string {
 /**
  * Deliver through the affiliate's own mailbox. Any connection or authentication
  * problem is returned verbatim so the affiliate can fix it; a bad mailbox never
- * silently sends as Cabinet Dealz.
+ * silently sends as Old Guys Cabinetry.
  */
 export async function sendViaAffiliateSmtp(
   sender: AffiliateSmtpSender,

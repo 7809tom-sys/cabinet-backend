@@ -470,7 +470,7 @@ export default function CabinetDetail({ masterCode }: Props) {
     { cabinetId: masterCabinet?.id ?? 0, distributorId: selectedRow?.distributorId ?? 0 },
     { enabled: Boolean(masterCabinet?.id && selectedRow?.distributorId) },
   );
-  // Cabinetdealz copy for this distributor, then the shared master, then the
+  // Old Guys Cabinetry copy for this distributor, then the shared master, then the
   // distributor's supplier description, then the master code. The supplier
   // string stays a source record: this read never writes it back.
   const displayedDescription = resolveProductPageDescription({

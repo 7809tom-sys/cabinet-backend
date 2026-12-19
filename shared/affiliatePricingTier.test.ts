@@ -20,7 +20,7 @@ describe("resolveAffiliateTierCost", () => {
     expect(cost).toEqual({ affiliateCostCents: 11_000, source: "platform_default" });
   });
 
-  it("multiplies Cabinetdealz cost by the assigned tier", () => {
+  it("multiplies Old Guys Cabinetry cost by the assigned tier", () => {
     const cost = resolveAffiliateTierCost({
       yourCostCents: 10_000,
       listPriceCents: 40_000,
@@ -62,7 +62,7 @@ describe("resolveAffiliateTierCost", () => {
       platformAffiliateMarkupBps: 500,
       tier: { basis: "cost_multiplier", basisPoints: 5_000 },
     });
-    // $100 cost, $200 reference. Cabinetdealz keeps 40% of the $100 spread.
+    // $100 cost, $200 reference. Old Guys Cabinetry keeps 40% of the $100 spread.
     expect(cost).toEqual({ affiliateCostCents: 14_000, source: "attach_split" });
   });
 
@@ -95,7 +95,7 @@ describe("affiliate tier drafts", () => {
       basisPoints: 10_000,
       volumeThresholdCents: null,
       examplePlaceholder: true,
-    })).toBe("×1.00 of Cabinetdealz cost · example placeholder");
+    })).toBe("×1.00 of Old Guys Cabinetry cost · example placeholder");
     expect(unassignedAffiliateTier().assigned).toBe(false);
   });
 });

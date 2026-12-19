@@ -3,10 +3,10 @@
 // Each distributor (supply line) can be shown to members in one of three ways:
 //   - "neutral"  → white-labeled behind a generic label (e.g. "Line A"). Supplier identity hidden.
 //   - "branded"  → the real supplier brand is shown (for distributors who want to promote themselves).
-//   - "series"   → re-branded under a Cabinet Dealz series name (e.g. "Cabinet Dealz Elegant Series")
+//   - "series"   → re-branded under a Old Guys Cabinetry series name (e.g. "Old Guys Cabinetry Elegant Series")
 //                  with an optional price markup applied on top of the base pricing.
 //
-// This keeps Cabinet Dealz as the primary brand while never leaking a hidden supplier's name.
+// This keeps Old Guys Cabinetry as the primary brand while never leaking a hidden supplier's name.
 
 export type DisplayMode = "neutral" | "branded" | "series";
 

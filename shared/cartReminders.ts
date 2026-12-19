@@ -89,7 +89,7 @@ export function cartReminderSubtotal(lines: readonly CartReminderLine[]): number
   return cents / 100;
 }
 
-/** "house" for the CabinetDealz site, "affiliate:<id>" for a store. */
+/** "house" for the Old Guys Cabinetry site, "affiliate:<id>" for a store. */
 export function cartReminderScopeKey(affiliateId: number | null): string {
   return affiliateId == null ? "house" : `affiliate:${affiliateId}`;
 }

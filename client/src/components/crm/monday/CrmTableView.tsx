@@ -103,7 +103,7 @@ function CrmTableRow({
         </span>
       </td>
       {showAffiliate && (
-        <td className="px-3 py-2 text-xs">{deal.affiliateId == null ? "Cabinet Dealz" : affiliateNames?.[deal.affiliateId] ?? `#${deal.affiliateId}`}</td>
+        <td className="px-3 py-2 text-xs">{deal.affiliateId == null ? "Old Guys Cabinetry" : affiliateNames?.[deal.affiliateId] ?? `#${deal.affiliateId}`}</td>
       )}
       <td className="px-3 py-2">
         <input

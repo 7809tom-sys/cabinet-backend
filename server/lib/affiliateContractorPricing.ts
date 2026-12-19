@@ -95,9 +95,9 @@ async function storeAffiliateTier(db: PriceDb, affiliateId: number): Promise<Aff
  * affiliate-submitted approval, keyed by its submitter.
  *
  * Null when the contractor has no affiliate store, or that store has no markup
- * row. Null keeps today's site contractor tier: Cabinet Dealz cost times
+ * row. Null keeps today's site contractor tier: Old Guys Cabinetry cost times
  * pricing_settings.contractorMarkupBps. A saved markup is applied over that
- * store's affiliate cost, not over Cabinet Dealz cost.
+ * store's affiliate cost, not over Old Guys Cabinetry cost.
  * A missing table, before docs/sql/0238 is applied, keeps the site default.
  */
 export async function affiliateContractorCostContextForContractorUser(

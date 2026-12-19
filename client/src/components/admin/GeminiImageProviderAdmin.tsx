@@ -47,7 +47,7 @@ export default function GeminiImageProviderAdmin() {
             {ready ? <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600" /> : <TriangleAlert className="mt-0.5 h-5 w-5 shrink-0 text-amber-700" />}
             <div>
               <p className="font-semibold">{ready ? "Gemini Nano Banana image model is available" : configured ? "Gemini credentials are saved, but image-model access needs attention" : "Gemini key has not been configured"}</p>
-              <p className="mt-1 text-xs leading-relaxed">{ready ? "Connection access was confirmed server-side. Customer image generation remains limited to CabinetDealz’s approved exact-plan workflow." : "Use the secure GEMINI_API_KEY setting, then select Test connection. No key value or provider account detail is shown here."}</p>
+              <p className="mt-1 text-xs leading-relaxed">{ready ? "Connection access was confirmed server-side. Customer image generation remains limited to Old Guys Cabinetry’s approved exact-plan workflow." : "Use the secure GEMINI_API_KEY setting, then select Test connection. No key value or provider account detail is shown here."}</p>
             </div>
           </div>
 

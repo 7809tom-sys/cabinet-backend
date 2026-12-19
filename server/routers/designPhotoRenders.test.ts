@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 describe("design photo render safeguards", () => {
   it("treats the captured Designer scene as a locked plan and camera reference", () => {
     const prompt = exactPlanPrompt("12 exact placed items. Countertop: Calacatta Oro.");
-    expect(prompt).toContain("exact locked CabinetDealz Designer plan and camera composition");
+    expect(prompt).toContain("exact locked Old Guys Cabinetry Designer plan and camera composition");
     expect(prompt).toContain("not a screenshot, wireframe, illustration, or a copy of the reference pixels");
     expect(prompt).toContain("do not add, remove, move, rotate, resize, substitute, merge, hide, or invent");
     expect(prompt).toContain("Do not change the camera angle, crop, viewpoint, or room dimensions");
@@ -49,7 +49,7 @@ describe("design photo render safeguards", () => {
     expect(() => photoRenderProvenanceSchema.parse({ ...provenance, materials: provenance.materials.slice(0, 3) })).toThrow();
   });
 
-  it("upgrades approved CabinetDealz material-storage paths before validation and still rejects untrusted hosts", () => {
+  it("upgrades approved Old Guys Cabinetry material-storage paths before validation and still rejects untrusted hosts", () => {
     expect(normalizePhotoQualityMaterialUrl("/manus-storage/desert_clay_11_81_interlocking_mosaic_0aa381c4.webp"))
       .toBe("https://www.cabinetdealz.com/manus-storage/desert_clay_11_81_interlocking_mosaic_0aa381c4.webp");
     expect(normalizePhotoQualityMaterialUrl("https://3000-preview.manus.space/manus-storage/astoria.webp"))
@@ -83,7 +83,7 @@ describe("design photo render safeguards", () => {
       materials: provenance.materials.map((material, index) => index === 2
         ? { ...material, materialImageUrl: "https://untrusted.example/floor.webp" }
         : material),
-    })).toThrow("Material references must be CabinetDealz or manufacturer image URLs.");
+    })).toThrow("Material references must be Old Guys Cabinetry or manufacturer image URLs.");
   });
 
   it("never looks up a cabinet door-style ID in the Pelican products table when the cabinet has no swatch", async () => {
@@ -390,7 +390,7 @@ describe("DL Cabinetry Wix door samples", () => {
       "http://static.wixstatic.com/media/036bd4_90049ee3006a4f14a297b76cfe211385~mv2.png",
       "https://static.wixstatic.com.evil.example/media/036bd4_x.png",
     ]) {
-      expect(() => materialUrlSchema.parse(rejected)).toThrow("Material references must be CabinetDealz or manufacturer image URLs.");
+      expect(() => materialUrlSchema.parse(rejected)).toThrow("Material references must be Old Guys Cabinetry or manufacturer image URLs.");
     }
   });
 

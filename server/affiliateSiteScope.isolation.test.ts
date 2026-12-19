@@ -139,7 +139,7 @@ describe("affiliate customers and order tracking stay on one store", () => {
       "guest-2@shop.test",
       "guest-3@shop.test",
     ]);
-    expect(everyone.customers.find((customer) => customer.affiliateId == null)?.ownerStoreName).toBe("Cabinet Dealz (direct)");
+    expect(everyone.customers.find((customer) => customer.affiliateId == null)?.ownerStoreName).toBe("Old Guys Cabinetry (direct)");
   });
 
   it("keeps a plain affiliate off another store and off house orders", async () => {

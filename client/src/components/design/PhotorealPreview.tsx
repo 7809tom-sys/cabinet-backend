@@ -189,7 +189,7 @@ export function PhotorealPreview({
     if (!imageUrl) return;
     const a = document.createElement("a");
     a.href = imageUrl;
-    a.download = `cabinet-dealz-preview-${Date.now()}.png`;
+    a.download = `old-guys-cabinetry-preview-${Date.now()}.png`;
     a.target = "_blank";
     a.rel = "noopener noreferrer";
     document.body.appendChild(a);

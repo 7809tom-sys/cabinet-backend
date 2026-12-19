@@ -56,7 +56,7 @@ function sourceLabel(source: GeneratedImageSource, method: string | null) {
 }
 
 /**
- * Internal-only review library for images generated from a locked CabinetDealz
+ * Internal-only review library for images generated from a locked Old Guys Cabinetry
  * design. This does not make an image public. Publication requires the separate
  * carousel action below, which creates or activates a door-style room scene.
  */

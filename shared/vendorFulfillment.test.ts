@@ -101,7 +101,7 @@ describe("when a vendor may ship", () => {
   });
 
   it("does not blame an affiliate that does not exist", () => {
-    expect(upcomingStageLabel("affiliate_review", { hasAffiliate: false })).toBe("Waiting for Cabinet Dealz to release this order");
+    expect(upcomingStageLabel("affiliate_review", { hasAffiliate: false })).toBe("Waiting for Old Guys Cabinetry to release this order");
     expect(upcomingStageLabel("affiliate_review", { hasAffiliate: true })).toBe("Waiting for affiliate approval");
     expect(upcomingStageLabel("distributor_inventory_check", { hasAffiliate: false })).toMatch(/inventory/);
   });

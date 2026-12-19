@@ -11,7 +11,7 @@ export type ContractorOrderStoreDecision =
 /**
  * A contractor buys through the store that approved them, never through a
  * different store's checkout. A house order (storeScope "owner") is attributed
- * to the approving store instead of staying a CabinetDealz direct order.
+ * to the approving store instead of staying a Old Guys Cabinetry direct order.
  *
  * Null means this checkout is not a contractor with an approving store and the
  * caller keeps its existing attribution.

@@ -186,7 +186,7 @@ async function resolveMyAffiliateId(ctx: Ctx): Promise<number | null> {
 }
 
 // A deal-ownership scope. Three kinds:
-//  - house       : the distributor / Cabinet Dealz sales team. Sees every deal
+//  - house       : the distributor / Old Guys Cabinetry sales team. Sees every deal
 //                  while affiliate ownership remains available for attribution.
 //  - affiliate   : a paid storefront affiliate — sees only their affiliate deals.
 //  - contractor  : a lightweight self-serve contractor — sees only the deals

@@ -28,7 +28,7 @@ export type AttachedFillerPlacementResult =
 
 /**
  * Builds one atomic, regular-Designer cabinet + attached-filler proposal.
- * Every physical strip resolves to an existing CabinetDealz catalog board; an
+ * Every physical strip resolves to an existing Old Guys Cabinetry catalog board; an
  * installed short strip is a field cut, never an invented short SKU or price.
  */
 export function buildAttachedFillerPlacement({
@@ -77,7 +77,7 @@ export function buildAttachedFillerPlacement({
     if (!stock) {
       return {
         ok: false,
-        reason: `No active CabinetDealz ${plan.placement} filler stock can cover the selected ${piece.widthIn} inch ${piece.side} field cut.`,
+        reason: `No active Old Guys Cabinetry ${plan.placement} filler stock can cover the selected ${piece.widthIn} inch ${piece.side} field cut.`,
       };
     }
     const stockDepth = Number(stock.depth) || (plan.placement === "wall" ? 12 : 24);
@@ -90,7 +90,7 @@ export function buildAttachedFillerPlacement({
       uid: makeUid(),
       cabinetId: stock.id,
       masterCode: stock.masterCode,
-      description: `${fittedCatalogFillerDescription(stock, piece.widthIn)} — attached ${piece.side} field cut from this CabinetDealz stock board`,
+      description: `${fittedCatalogFillerDescription(stock, piece.widthIn)} — attached ${piece.side} field cut from this Old Guys Cabinetry stock board`,
       category: stock.category ?? "Filler",
       subCategory: stock.subCategory ?? "Filler",
       placement: plan.placement,

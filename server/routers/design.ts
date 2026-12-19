@@ -128,7 +128,7 @@ function sameDesignScope(left: number | null, right: number | null): boolean {
 }
 
 function designScopeLabel(affiliate: { storeName: string } | null): string {
-  return affiliate?.storeName ?? "Cabinet Dealz owner";
+  return affiliate?.storeName ?? "Old Guys Cabinetry owner";
 }
 
 async function resolveDesignPriceAliases<T extends { masterCode: string }>(
@@ -263,7 +263,7 @@ async function linkDesignToCrmDeal(a: {
         stage: "new",
         priority: "medium",
         source: "storefront",
-        notes: affiliateId != null ? `Design saved from ${a.affiliateName ?? "affiliate"} designer.` : "Design saved from the Cabinet Dealz designer.",
+        notes: affiliateId != null ? `Design saved from ${a.affiliateName ?? "affiliate"} designer.` : "Design saved from the Old Guys Cabinetry designer.",
         ...customerFields,
       });
       dealId = (dealRes as unknown as [{ insertId: number }])[0].insertId;
@@ -1249,7 +1249,7 @@ export const designRouter = router({
         })
         // NOTE: yourCost is required so sellPriceForTier can compute the
         // tier price. A contractor with a saved store markup uses the affiliate's
-        // cost; everyone else uses Cabinet Dealz cost × the tier multiplier.
+        // cost; everyone else uses Old Guys Cabinetry cost × the tier multiplier.
         .from(distributorSkus)
         .innerJoin(distributors, eq(distributors.id, distributorSkus.distributorId))
         .innerJoin(cabinets, eq(cabinets.id, distributorSkus.cabinetId))
@@ -1258,7 +1258,7 @@ export const designRouter = router({
       // Best (cheapest contractor) row per requested pair. An authorized legacy
       // alias may resolve to a different canonical cabinet id in the query, but
       // it must return under the requested id for the saved design's price map.
-      // Affiliate storefronts choose the lowest Cabinetdealz cost so the later
+      // Affiliate storefronts choose the lowest Old Guys Cabinetry cost so the later
       // tier price matches the owner estimator.
       const affiliatePricing = await loadAffiliateStorefrontPricing(input.affiliateSlug);
       const best = new Map<string, { requestedCabinetId: number; row: (typeof rows)[number]; exact: boolean }>();
@@ -2586,7 +2586,7 @@ export const designRouter = router({
       const insertId = (result as unknown as [{ insertId: number }])[0].insertId;
 
       // Auto-create a deal inside the design owner's CRM. Affiliate launches
-      // never create a Cabinet Dealz house deal. Best-effort:
+      // never create a Old Guys Cabinetry house deal. Best-effort:
       // never block lead capture if deal creation fails. The dealId is stored
       // back on the lead so repeat launches reuse the same deal (D2 de-dupe).
       let dealId: number | null = null;
@@ -3753,7 +3753,7 @@ Return an empty actions array ONLY if the user asked a pure question with no wal
           styleId: z.number(),
           distributorId: z.number().nullable().optional(),
         })).max(200),
-        /** Public affiliate slug; absent for CabinetDealz-owned carts. */
+        /** Public affiliate slug; absent for Old Guys Cabinetry-owned carts. */
         affiliateSlug: z.string().trim().min(1).max(64).optional(),
       })
     )
@@ -3864,7 +3864,7 @@ Return an empty actions array ONLY if the user asked a pure question with no wal
                   // viewer. resolvePricingFor may select the contractor column
                   // for an approved contractor; leaving that column empty makes
                   // the contractor fallback use this sale instead of a
-                  // Cabinetdealz trade price.
+                  // Old Guys Cabinetry trade price.
                   listPrice: null,
                   adjustedListPrice: null,
                   wholesalePrice: null,

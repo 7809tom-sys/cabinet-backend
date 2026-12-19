@@ -68,7 +68,7 @@ describe("customer manual AI render handoff", () => {
     const source = readFileSync(new URL("./InteractiveRoom3D.tsx", import.meta.url), "utf8");
     expect(source).toContain("prepareManualAiHandoff.useMutation");
     expect(source).toContain("manualAiHandoffMutation.mutateAsync");
-    expect(source).toContain("selected CabinetDealz and Pelican product references");
+    expect(source).toContain("selected Old Guys Cabinetry and Pelican product references");
     expect(source).toContain("Send plan to render team");
     expect(source).toContain("if (!isPhotoQualityTest)");
     expect(source).toContain("photoRenderMutation.mutateAsync");
@@ -2292,7 +2292,7 @@ describe("interactive 3D room scene helpers", () => {
     }
   });
 
-  it("uses an exact unlit material for supplied CabinetDealz door samples", () => {
+  it("uses an exact unlit material for supplied Old Guys Cabinetry door samples", () => {
     expect(threeDUsesExactDoorSampleMaterial(true)).toBe(true);
     expect(threeDUsesExactDoorSampleMaterial(false)).toBe(false);
   });

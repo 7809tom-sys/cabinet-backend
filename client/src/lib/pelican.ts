@@ -108,7 +108,7 @@ export type PelicanDepartment = {
 };
 
 /**
- * Original CabinetDealz browse structure informed by Pelican's public site.
+ * Original Old Guys Cabinetry browse structure informed by Pelican's public site.
  * Product families link to the existing raw-category API plus an optional raw
  * subcategory filter, keeping imported category values fully intact.
  */

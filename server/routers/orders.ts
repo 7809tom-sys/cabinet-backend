@@ -426,7 +426,7 @@ async function createOrderPaymentLink(
   })) {
     throw new TRPCError({
       code: "FORBIDDEN",
-      message: "Only this store's owner or a CabinetDealz admin can send a payment link for this order.",
+      message: "Only this store's owner or a Old Guys Cabinetry admin can send a payment link for this order.",
     });
   }
   if (order.paidAt) {
@@ -999,9 +999,9 @@ export const ordersRouter = router({
         );
 
       // Checkout must use the identical protected cost-plus-markup calculation
-      // as the affiliate storefront—not the generic CabinetDealz homeowner
+      // as the affiliate storefront—not the generic Old Guys Cabinetry homeowner
       // tier plus a second markup. An unknown or disabled affiliate scope gets
-      // no price rather than silently falling back to a CabinetDealz price.
+      // no price rather than silently falling back to a Old Guys Cabinetry price.
       const requestedAffiliateScope = Boolean(input.affiliateSlug?.trim());
       const affiliatePricing = requestedAffiliateScope
         ? await loadAffiliateStorefrontPricing(input.affiliateSlug)
@@ -1519,7 +1519,7 @@ export const ordersRouter = router({
           });
         }
       }
-      // Vendor promotions are an additional discount on the CabinetDealz sell
+      // Vendor promotions are an additional discount on the Old Guys Cabinetry sell
       // price. Affiliate storefront prices stay on their protected markup path.
       if (!affiliatePricing) {
         const promoCabinetIds = Array.from(new Set(normalizedLines
@@ -2724,7 +2724,7 @@ export const ordersRouter = router({
         if (!db) return [];
         const access = await resolveAffiliateAccess(db, ctx.user);
         if (!access?.isOwner) {
-          throw new TRPCError({ code: "FORBIDDEN", message: "Only a store owner or a CabinetDealz admin can choose a Stripe coupon." });
+          throw new TRPCError({ code: "FORBIDDEN", message: "Only a store owner or a Old Guys Cabinetry admin can choose a Stripe coupon." });
         }
       }
       return listPaymentLinkCoupons(stripeCoupons);
@@ -3252,7 +3252,7 @@ export const ordersRouter = router({
 
       const csv = csvLines.join("\n");
       const date = new Date().toISOString().slice(0, 10);
-      return { csv, filename: `cabinet-dealz-qbo-${date}.csv`, count: rows.length };
+      return { csv, filename: `old-guys-cabinetry-qbo-${date}.csv`, count: rows.length };
     }),
 
   // adminDeleteAll: clear all orders, optionally only those matching a status

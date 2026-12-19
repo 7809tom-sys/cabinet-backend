@@ -1,5 +1,5 @@
 /**
- * Stripe webhook handler for Cabinet Dealz.
+ * Stripe webhook handler for Old Guys Cabinetry.
  * Registered BEFORE express.json() so the raw request body is available for
  * Stripe signature verification.
  */

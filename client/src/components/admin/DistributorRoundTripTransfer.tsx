@@ -143,7 +143,7 @@ export function DistributorRoundTripTransfer() {
     const file = event.target.files?.[0];
     if (!file) return;
     if (!file.name.toLowerCase().endsWith(".csv")) {
-      toast.error("Choose the CabinetDealz distributor connections CSV file.");
+      toast.error("Choose the Old Guys Cabinetry distributor connections CSV file.");
       return;
     }
     if (file.size > 2_000_000) {

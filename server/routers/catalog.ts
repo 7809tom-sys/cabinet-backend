@@ -124,7 +124,7 @@ function isTrimItem(r: {
 }
 
 // ─── Supplier-identity scrubbing ───────────────────────────────────────────────
-// Cabinet Dealz never exposes the underlying supplier. These helpers strip any
+// Old Guys Cabinetry never exposes the underlying supplier. These helpers strip any
 // supplier-identifying columns from rows before they leave a public procedure,
 // so the door-style-first UI can present purely by style.
 function scrubCabinet<T extends Record<string, unknown>>(row: T): Omit<T, "descriptionSource"> {
@@ -2628,7 +2628,7 @@ export const cabinetsRouter = router({
     XLSX.utils.book_append_sheet(wb, ws, "Cabinets");
     const buf = XLSX.write(wb, { type: "base64", bookType: "xlsx" });
     const date = new Date().toISOString().slice(0, 10);
-    return { xlsx: buf as string, filename: `cabinet-dealz-cabinets-${date}.xlsx`, count: rows.length };
+    return { xlsx: buf as string, filename: `old-guys-cabinetry-cabinets-${date}.xlsx`, count: rows.length };
   }),
 
   // ── Admin: Cabinet spreadsheet import ────────────────────────────────────
@@ -4675,10 +4675,10 @@ export const pricingRouter = router({
       const ps = await getPricingSettingsForViewer(ctx.user);
       const affiliatePricing = await loadAffiliateStorefrontPricing(input.affiliateSlug);
       // A detail page reached from an unavailable/disabled affiliate scope must
-      // never fall back to CabinetDealz's generic homeowner/list price.
+      // never fall back to Old Guys Cabinetry's generic homeowner/list price.
       if (input.affiliateSlug && !affiliatePricing) return [];
       // The Administration fee stack sets the real amount an affiliate owes
-      // Cabinet Dealz. Administration retains the raw supplier cost as My Cost;
+      // Old Guys Cabinetry. Administration retains the raw supplier cost as My Cost;
       // an affiliate owner receives only a separately named, adjusted Affiliate
       // Cost. Never send the raw supplier cost to an affiliate storefront.
       const isAffiliateOwnerViewingOwnStore = canSeePrivateCost && !isAdmin;
@@ -4874,7 +4874,7 @@ export const pricingRouter = router({
           const publicPrices = affiliatePricing
             ? {
                 // An affiliate page shows its actual sale price, not a public
-                // CabinetDealz price or a list-price comparison.
+                // Old Guys Cabinetry price or a list-price comparison.
                 listPrice: null,
                 adjustedListPrice: null,
                 wholesalePrice: null,
@@ -4959,7 +4959,7 @@ export const pricingRouter = router({
     }),
 
   // ─── Platform fee system (price ladder + order fee stack) ────────────────
-  // Single source of truth for the Cabinet Dealz fee stack: ladder markups +
+  // Single source of truth for the Old Guys Cabinetry fee stack: ladder markups +
   // damage / tech / card fees. All values basis points except techFeeCapCents.
   adminGetFeeSettings: adminProcedure.query(async () => {
     return await getPlatformPricingSettings();
@@ -5897,7 +5897,7 @@ export const pricingRouter = router({
       if (input.distributorId) parts.push(`dist${input.distributorId}`);
       if (input.styleId) parts.push(`style${input.styleId}`);
       const suffix = parts.length > 0 ? parts.join("-") : "full";
-      const filename = `cabinet-dealz-export-${suffix}-${date}.xlsx`;
+      const filename = `old-guys-cabinetry-export-${suffix}-${date}.xlsx`;
       return { xlsx, filename, counts };
     }),
 

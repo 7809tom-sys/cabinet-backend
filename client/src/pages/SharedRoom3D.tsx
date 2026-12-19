@@ -48,7 +48,7 @@ export default function SharedRoom3D({ token }: { token: string }) {
     <div className="mx-auto max-w-6xl px-4 py-8 sm:py-12">
       <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#a87f33]">Shared Cabinet Dealz design</p>
+          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#a87f33]">Shared Old Guys Cabinetry design</p>
           <h1 className="mt-1 text-3xl font-semibold tracking-tight">Interactive 3D Room</h1>
           <p className="mt-2 max-w-2xl text-sm text-muted-foreground">Explore the design in 3D. This view is read-only and its presentation material choices do not change the original catalog order.</p>
         </div>

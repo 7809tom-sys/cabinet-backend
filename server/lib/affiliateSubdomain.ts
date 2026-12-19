@@ -1,5 +1,5 @@
 /**
- * Resolve a single-level CabinetDealz affiliate subdomain from the host that a
+ * Resolve a single-level Old Guys Cabinetry affiliate subdomain from the host that a
  * browser requested. The deployment proxy may pass this through X-Forwarded-Host
  * while the ordinary Host header names an internal Manus domain.
  */

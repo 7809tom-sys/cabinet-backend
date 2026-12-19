@@ -59,7 +59,7 @@ export default function StripePaymentSettingsAdmin() {
       },
       {
         label: "Live webhook signing secret",
-        detail: "Stripe must send checkout.session.completed to the CabinetDealz webhook before an order is confirmed paid.",
+        detail: "Stripe must send checkout.session.completed to the Old Guys Cabinetry webhook before an order is confirmed paid.",
         complete: data.webhookConfigured && data.environment === "production",
       },
       {
@@ -149,10 +149,10 @@ export default function StripePaymentSettingsAdmin() {
           <div className="rounded-lg border border-sky-200 bg-sky-50 p-4 text-sm text-sky-950">
             <p className="font-medium">Secure credential policy</p>
             <p className="mt-1">
-              This Admin page intentionally does not accept or display Stripe secret keys. Store the live secret key, publishable key, and webhook signing secret through the protected project Payment/Secrets form so they never enter browser code or the CabinetDealz database.
+              This Admin page intentionally does not accept or display Stripe secret keys. Store the live secret key, publishable key, and webhook signing secret through the protected project Payment/Secrets form so they never enter browser code or the Old Guys Cabinetry database.
             </p>
             <p className="mt-2 text-xs text-sky-800">
-              Active credential source: <strong>{data.credentialSource === "protected_live_override" ? "protected CabinetDealz live entries" : "managed Stripe sandbox"}</strong>.
+              Active credential source: <strong>{data.credentialSource === "protected_live_override" ? "protected Old Guys Cabinetry live entries" : "managed Stripe sandbox"}</strong>.
             </p>
           </div>
           {data.validationMessage && (
@@ -193,7 +193,7 @@ export default function StripePaymentSettingsAdmin() {
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-lg"><Landmark className="h-5 w-5" /> Hosted Checkout activity</CardTitle>
-            <CardDescription>Recent CabinetDealz Checkout sessions. Stripe remains the source of truth for card and payout details.</CardDescription>
+            <CardDescription>Recent Old Guys Cabinetry Checkout sessions. Stripe remains the source of truth for card and payout details.</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="grid grid-cols-3 gap-2 text-center">

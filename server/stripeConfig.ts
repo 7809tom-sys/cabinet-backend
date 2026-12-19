@@ -33,7 +33,7 @@ const managedKeys = (values: EnvironmentValues) => ({
 
 /**
  * Resolves Stripe credentials without returning them to a client. A direct key
- * entry is used only when at least one protected CabinetDealz live-key field is
+ * entry is used only when at least one protected Old Guys Cabinetry live-key field is
  * present; this avoids silently mixing a newly supplied live secret with the
  * platform-managed test sandbox. Incomplete or non-live direct fields disable
  * Checkout and report a safe status message instead of falling back to test.
@@ -60,10 +60,10 @@ export function resolveStripeCredentials(values: EnvironmentValues = process.env
     validationMessage = !secretKeyConfigured || !publishableKeyConfigured || !webhookSecretConfigured
       ? "Enter all three protected live Stripe values before Checkout can switch to live mode."
       : !directKeysAreLive
-        ? "Protected CabinetDealz Stripe entries must use matching sk_live_ and pk_live_ keys."
+        ? "Protected Old Guys Cabinetry Stripe entries must use matching sk_live_ and pk_live_ keys."
         : "The protected live Stripe webhook signing secret must begin with whsec_.";
   } else if (source === "managed_sandbox" && environment === "test") {
-    validationMessage = "CabinetDealz is using its managed Stripe test sandbox.";
+    validationMessage = "Old Guys Cabinetry is using its managed Stripe test sandbox.";
   }
 
   return {

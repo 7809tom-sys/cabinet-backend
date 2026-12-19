@@ -5,7 +5,7 @@
 //                  = distributor_skus.yourCost × 1.10 × 1.40
 //                  = business cost × 1.54
 //
-// "Business cost" is distributor_skus.yourCost: what Cabinetdealz pays the
+// "Business cost" is distributor_skus.yourCost: what Old Guys Cabinetry pays the
 // supplier/distributor for that exact SKU (list × the line's landed-cost
 // multiplier). The fee step produces the affiliate's cost; the markup step
 // produces the customer price. Each step is rounded to whole cents

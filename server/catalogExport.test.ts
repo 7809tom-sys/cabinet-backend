@@ -27,7 +27,7 @@ describe("distributorAdmin.catalogExport", () => {
     const caller = appRouter.createCaller(adminCtx);
     const { csv, filename, count } = await caller.distributorAdmin.catalogExport();
 
-    expect(filename).toMatch(/^cabinet-dealz-master-catalog-\d{4}-\d{2}-\d{2}\.csv$/);
+    expect(filename).toMatch(/^old-guys-cabinetry-master-catalog-\d{4}-\d{2}-\d{2}\.csv$/);
     const lines = csv.trim().split("\n");
     expect(lines[0]).toBe(CATALOG_EXPORT_HEADERS.join(","));
     // header + count rows. A field may legitimately contain an embedded newline

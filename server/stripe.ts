@@ -1,5 +1,5 @@
 /**
- * Stripe integration helpers for Cabinet Dealz.
+ * Stripe integration helpers for Old Guys Cabinetry.
  * Checkout sessions are created server-side; the frontend opens the Stripe-hosted
  * checkout page in a new tab. Webhooks update order payment status.
  */

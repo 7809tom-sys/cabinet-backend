@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 
 // getLoginUrl reads window.location at call time, so it must work on localhost,
 // a preview host AND a custom domain without code changes. All sign-in happens
-// on the CabinetDealz /signin page via Supabase Auth.
+// on the Old Guys Cabinetry /signin page via Supabase Auth.
 
 const ORIGIN = "https://cabinetdeals.com";
 
@@ -25,12 +25,12 @@ describe("getLoginUrl", () => {
     return mod.getLoginUrl;
   }
 
-  it("keeps ordinary sign-in on the CabinetDealz route", async () => {
+  it("keeps ordinary sign-in on the Old Guys Cabinetry route", async () => {
     const getLoginUrl = await load();
     expect(getLoginUrl()).toBe("/signin");
   });
 
-  it("preserves a safe current CabinetDealz page as the post-login return path", async () => {
+  it("preserves a safe current Old Guys Cabinetry page as the post-login return path", async () => {
     vi.stubGlobal("window", { location: { origin: ORIGIN, pathname: "/admin", search: "?tab=cabinet-attention", hash: "" } });
     const getLoginUrl = await load();
     expect(getLoginUrl()).toBe("/signin?returnTo=%2Fadmin%3Ftab%3Dcabinet-attention");

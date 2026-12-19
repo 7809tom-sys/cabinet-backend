@@ -328,7 +328,7 @@ export function isBulkSeededIdentity(parts: {
   return false;
 }
 
-/** Mike James, including the CabinetDealz Yahoo design-example mailbox. */
+/** Mike James, including the Old Guys Cabinetry Yahoo design-example mailbox. */
 export function isDesignExampleIdentity(name: string | null | undefined, email?: string | null): boolean {
   const n = norm(name);
   const e = norm(email);
