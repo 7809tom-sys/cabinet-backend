@@ -100,9 +100,9 @@ export const emailSettingsRouter = router({
       }
       const result = await sendEmail({
         to: input.toEmail,
-        subject: "Cabinet Dealz — email test",
-        text: "Your Resend connection is working. This is a test email from Cabinet Dealz.",
-        html: "<p>Your Resend connection is working.</p><p>This is a test email from <strong>Cabinet Dealz</strong>.</p>",
+        subject: "Old Guys Cabinetry — email test",
+        text: "Your Resend connection is working. This is a test email from Old Guys Cabinetry.",
+        html: "<p>Your Resend connection is working.</p><p>This is a test email from <strong>Old Guys Cabinetry</strong>.</p>",
       });
       if (!result.success) {
         return { ok: false, error: "The test email could not be sent. Check Resend configuration and try again." };

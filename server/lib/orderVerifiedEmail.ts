@@ -23,7 +23,7 @@ const LOG = "[Order Verified Email]";
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 /** Store name shown when the order did not come through an affiliate storefront. */
-export const HOUSE_CUSTOMER_BRAND = "CabinetDealz";
+export const HOUSE_CUSTOMER_BRAND = "Old Guys Cabinetry";
 
 export type VerifiedEmailOrder = {
   id: number;

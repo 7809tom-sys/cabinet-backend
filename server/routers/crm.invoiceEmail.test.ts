@@ -381,7 +381,7 @@ describe("crm invoice email flow", () => {
     expect(sent.ok).toBe(true);
     expect(sent.invoiceNumber).toMatch(/^CRM-501-\d{8}$/);
     const message = expectPdfAttachment("ana.lead@example.com", sent.invoiceNumber);
-    expect(message.body.subject).toBe(`Cabinet Dealz invoice ${sent.invoiceNumber}`);
+    expect(message.body.subject).toBe(`Old Guys Cabinetry invoice ${sent.invoiceNumber}`);
     expect(String(message.body.text)).toContain("is attached");
     expect(world.deal.contactEmail).toBe("ana.lead@example.com");
     expect(world.tables.get(crmEmailLog)).toEqual([
@@ -389,7 +389,7 @@ describe("crm invoice email flow", () => {
         dealId: 501,
         toEmail: "ana.lead@example.com",
         fromEmail: TEST_FROM,
-        subject: `Cabinet Dealz invoice ${sent.invoiceNumber}`,
+        subject: `Old Guys Cabinetry invoice ${sent.invoiceNumber}`,
       }),
     ]);
     expect(world.tables.get(crmActivities)?.[0]).toEqual(expect.objectContaining({

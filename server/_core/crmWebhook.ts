@@ -56,13 +56,13 @@ async function resolveDealer(
       return {
         affiliateId,
         referralCode: args.referralCode ?? a.referralCode ?? null,
-        dealerName: a.storeName || "Cabinet Dealz",
+        dealerName: a.storeName || "Old Guys Cabinetry",
       };
     }
   } catch {
     // fall through to a minimal ref
   }
-  return { affiliateId, referralCode: args.referralCode ?? null, dealerName: "Cabinet Dealz" };
+  return { affiliateId, referralCode: args.referralCode ?? null, dealerName: "Old Guys Cabinetry" };
 }
 
 /**

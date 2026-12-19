@@ -118,7 +118,7 @@ export function cartReminderBlockers(env: CartReminderEnv, settings: CartReminde
   const blockers: string[] = [];
   if (!settings.enabled) blockers.push("The cart reminder switch is off.");
   if (!settings.testMode && !env.mailingAddress.trim()) {
-    blockers.push("OUTREACH_MAILING_ADDRESS is not set on the server, so CabinetDealz's own shoppers are not reminded. The law requires a postal address in this kind of email. Affiliate stores use their own address.");
+    blockers.push("OUTREACH_MAILING_ADDRESS is not set on the server, so Old Guys Cabinetry's own shoppers are not reminded. The law requires a postal address in this kind of email. Affiliate stores use their own address.");
   }
   if (settings.testMode && !env.ownerEmail.trim()) blockers.push("Test mode has no address to send to. Set OWNER_EMAIL on the server.");
   return blockers;

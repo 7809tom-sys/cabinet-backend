@@ -9,7 +9,7 @@
 
 A CRM is a system for tracking every person you are selling to — where they are in the buying process, what you last said to them, and what your next step is. Without a CRM, leads fall through the cracks. With a CRM, every lead has a next action and a follow-up date.
 
-The Cabinet Dealz CRM is built directly into your affiliate dashboard. You do not need any external software. Every lead you add is visible only to you.
+The Old Guys Cabinetry CRM is built directly into your affiliate dashboard. You do not need any external software. Every lead you add is visible only to you.
 
 ---
 
@@ -152,4 +152,4 @@ Affiliates who follow the full system — including consistent CRM use — repor
 
 ---
 
-*Cabinet Dealz Affiliate Program — cabinetdealz.com*
+*Old Guys Cabinetry Affiliate Program — cabinetdealz.com*

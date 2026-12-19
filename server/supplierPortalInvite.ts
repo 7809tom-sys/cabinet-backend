@@ -26,11 +26,11 @@ export function buildSupplierPortalInvite(options: {
   const name = options.recipientName?.trim() || "there";
   const vendor = options.vendorName.trim() || "your company";
   const recipient = options.recipientEmail.trim();
-  const subject = `Cabinet Dealz Supplier Portal — set up ${vendor}`;
+  const subject = `Old Guys Cabinetry Supplier Portal — set up ${vendor}`;
   const text = [
     `Hello ${name},`,
     "",
-    `Cabinet Dealz has opened a Supplier Portal for ${vendor}.`,
+    `Old Guys Cabinetry has opened a Supplier Portal for ${vendor}.`,
     "",
     "Use this private, one-time link to choose your supplier login email and password:",
     setupUrl,
@@ -41,7 +41,7 @@ export function buildSupplierPortalInvite(options: {
   ].join("\n");
   const html = [
     `<p>Hello ${htmlEscape(name)},</p>`,
-    `<p>Cabinet Dealz has opened a <strong>Supplier Portal</strong> for <strong>${htmlEscape(vendor)}</strong>.</p>`,
+    `<p>Old Guys Cabinetry has opened a <strong>Supplier Portal</strong> for <strong>${htmlEscape(vendor)}</strong>.</p>`,
     `<p><a href="${htmlEscape(setupUrl)}">Set up your supplier login</a></p>`,
     "<p>This private, one-time link lets you choose your supplier login email and password. After signing in, you can update your own supplier profile, catalog and specification-book resources, and the catalog tools assigned to your supply line.</p>",
     `<p>This invitation was sent to ${htmlEscape(recipient)}. If you were not expecting it, you may ignore this email.</p>`,

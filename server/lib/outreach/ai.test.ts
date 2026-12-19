@@ -12,7 +12,7 @@ const facts: OutreachContactFacts = {
   savedDesignCount: 0,
   previousSubjects: [],
 };
-const goodBody = "Hi Jane,\n\nIt has been a while since your last project with us, and I wanted to say hello. CabinetDealz now has an online kitchen designer where you can try door styles and colors.\n\nIf a kitchen or bath project is on your mind, just reply and let me know.";
+const goodBody = "Hi Jane,\n\nIt has been a while since your last project with us, and I wanted to say hello. Old Guys Cabinetry now has an online kitchen designer where you can try door styles and colors.\n\nIf a kitchen or bath project is on your mind, just reply and let me know.";
 const opts = { blockedNames: [...BUILT_IN_BLOCKED_NAMES], factsText: "Jane Concord NH 1998-03-07 New Hampshire legacy", offerText: "" };
 
 describe("outreach AI prompt", () => {
@@ -33,7 +33,7 @@ describe("outreach AI prompt", () => {
 
 describe("draft safety gate", () => {
   it("accepts a plain, factual draft", () => {
-    expect(checkOutreachDraft({ subject: "Checking in from CabinetDealz", body: goodBody }, opts)).toEqual({ ok: true });
+    expect(checkOutreachDraft({ subject: "Checking in from Old Guys Cabinetry", body: goodBody }, opts)).toEqual({ ok: true });
   });
 
   it.each([
@@ -66,7 +66,7 @@ describe("draftOutreachEmail", () => {
   const base = { facts, step: DEFAULT_OUTREACH_SEQUENCE[0], stepIndex: 0, senderName: "Tom at CabinetDealz", blockedNames: [...BUILT_IN_BLOCKED_NAMES], now: new Date("2026-11-23T12:00:00Z") };
 
   it("uses a mocked AI draft that passes the gate", async () => {
-    const llm = vi.fn().mockResolvedValue({ choices: [{ message: { content: JSON.stringify({ subject: "Checking in from CabinetDealz", body: goodBody }) } }] });
+    const llm = vi.fn().mockResolvedValue({ choices: [{ message: { content: JSON.stringify({ subject: "Checking in from Old Guys Cabinetry", body: goodBody }) } }] });
     const result = await draftOutreachEmail({ ...base, llm });
     expect(result.source).toBe("ai");
     expect(llm).toHaveBeenCalledTimes(1);

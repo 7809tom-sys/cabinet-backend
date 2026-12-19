@@ -505,7 +505,7 @@ async function createOrderPaymentLink(
       .from(affiliates)
       .where(eq(affiliates.id, order.affiliateId))
       .limit(1);
-  const brand = store?.storeName?.trim() || "CabinetDealz";
+  const brand = store?.storeName?.trim() || "Old Guys Cabinetry";
   const items = paymentLinkInvoiceItems(order.lineItems as OrderLineItem[] | null);
   let designPdf: Buffer | null = null;
   let designName: string | null = null;
@@ -2890,7 +2890,7 @@ export const ordersRouter = router({
           collection_method: "send_invoice",
           days_until_due: input.daysUntilDue,
           auto_advance: false,
-          description: `Cabinet Dealz order ${order.requestNumber}`,
+          description: `Old Guys Cabinetry order ${order.requestNumber}`,
           metadata: { orderId: String(order.id), orderNumber: order.requestNumber, purpose: "order_invoice" },
         } as Stripe.InvoiceCreateParams);
 
@@ -3203,7 +3203,7 @@ export const ordersRouter = router({
         const subtotal = parseFloat(row.totalAmount ?? "0") || 0;
         const taxAmt = parseFloat(row.taxAmount ?? "0") || 0;
         const grandTotal = subtotal + taxAmt;
-        const memo = `Cabinet Dealz Order ${row.requestNumber} — ${row.styleName || ""} ${row.tier}`;
+        const memo = `Old Guys Cabinetry Order ${row.requestNumber} — ${row.styleName || ""} ${row.tier}`;
 
         if (lines.length === 0) {
           // Order with no line items — single summary row

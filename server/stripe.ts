@@ -226,7 +226,7 @@ export async function createCountertopBalanceSession(input: {
     discounts.push({ coupon: coupon.id });
   }
   const receiptEmail = input.customerEmail?.trim() || "";
-  const description = `Cabinet Dealz order ${input.orderNumber} — countertop`;
+  const description = `Old Guys Cabinetry order ${input.orderNumber} — countertop`;
   const session = await stripe.checkout.sessions.create({
     mode: "payment",
     customer_email: receiptEmail || undefined,

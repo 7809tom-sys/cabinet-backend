@@ -17,7 +17,7 @@ import { INVOICE_RESTOCKING_FEE_TERMS } from "./orderInvoicePdf";
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 /** Store name shown when the order did not come through an affiliate storefront. */
-export const HOUSE_PAYMENT_BRAND = "CabinetDealz";
+export const HOUSE_PAYMENT_BRAND = "Old Guys Cabinetry";
 
 export type PaymentLinkEmailOrder = {
   id: number;

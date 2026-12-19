@@ -1,5 +1,5 @@
 # Kitchen Design Fundamentals
-## A Practical Guide for Cabinet Dealz Affiliates and Their Customers
+## A Practical Guide for Old Guys Cabinetry Affiliates and Their Customers
 
 > Understanding the basics of kitchen design helps you guide customers confidently, avoid costly mistakes, and close more sales. Share this guide with every customer before they start planning.
 
@@ -11,7 +11,7 @@ Accurate measurements are the foundation of every successful cabinet order. Mist
 
 ### What You Need
 - A metal tape measure (cloth tapes stretch and give inaccurate readings)
-- Graph paper or the Cabinet Dealz 2D design tool
+- Graph paper or the Old Guys Cabinetry 2D design tool
 - A pencil and notepad
 
 ### What to Measure
@@ -145,7 +145,7 @@ Corners are the most challenging part of any kitchen layout. There are four main
 
 ---
 
-## Part 8: Using the Cabinet Dealz Design Tool
+## Part 8: Using the Old Guys Cabinetry Design Tool
 
 The 2D design tool at cabinetdealz.com lets you plan a kitchen layout visually before ordering.
 
@@ -181,4 +181,4 @@ A complete, accurate order avoids delays, returns, and unhappy customers.
 
 ---
 
-*Cabinet Dealz Affiliate Program — cabinetdealz.com*
+*Old Guys Cabinetry Affiliate Program — cabinetdealz.com*

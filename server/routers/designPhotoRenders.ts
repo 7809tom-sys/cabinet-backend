@@ -43,7 +43,7 @@ async function sendCustomerImageReadyEmail(
   const planUrl = `https://www.cabinetdealz.com/design?load=${request.kitchenDesignId}&preview=3d`;
   const text = `Hello,\n\nYour kitchen image is ready. Open your saved kitchen plan to view it: ${planUrl}\n\nThis image is linked to the verified plan you submitted.`;
   const html = `<p>Hello,</p><p><strong>Your kitchen image is ready.</strong></p><p><a href="${planUrl}">Open your saved kitchen plan and view the image</a></p><p>This image is linked to the verified plan you submitted.</p>`;
-  const subject = "Your CabinetDealz kitchen image is ready";
+  const subject = "Your Old Guys Cabinetry kitchen image is ready";
   try {
     if (request.crmDealId) {
       const [deal] = await db.select({ id: crmDeals.id, affiliateId: crmDeals.affiliateId }).from(crmDeals).where(eq(crmDeals.id, request.crmDealId)).limit(1);
@@ -55,7 +55,7 @@ async function sendCustomerImageReadyEmail(
           subject,
           text,
           html,
-          sentByName: "Cabinet Dealz",
+          sentByName: "Old Guys Cabinetry",
           activityBody: `Design image ready email sent to ${request.email}.`,
         });
         await db.update(designImageRequests).set({ imageReadyEmailSentAt: new Date() }).where(eq(designImageRequests.id, request.id));
@@ -77,7 +77,7 @@ async function sendCustomerImageReadyEmail(
       subject,
       text,
       html,
-      sentByName: "Cabinet Dealz",
+      sentByName: "Old Guys Cabinetry",
       activityBody: `Design image ready email sent to ${request.email}.`,
     });
     await db.update(designImageRequests).set({ imageReadyEmailSentAt: new Date() }).where(eq(designImageRequests.id, request.id));
@@ -1192,8 +1192,8 @@ export const designPhotoRendersRouter = router({
           to: recipients[0]!,
           cc: recipients.slice(1),
           subject: `Manual AI kitchen render ready — saved plan #${design.id}`,
-          text: `A verified CabinetDealz customer requested a manual AI kitchen render.\n\nSaved plan: ${planUrl}\nReference board: ${storedBoard.url}\n\nUse the attached JPEG as one reference image. Then upload the finished image in Administration → Operations → Manual AI Renders.\n\nAI instruction:\n${prompt}`,
-          html: `<p><strong>A verified CabinetDealz customer requested a manual AI kitchen render.</strong></p><p><a href="${planUrl}">Open the exact saved kitchen plan</a></p><p>The attached reference board contains the locked plan plus the selected CabinetDealz and Pelican product references. Use it as one reference image in the AI generator, then upload the finished image through <strong>Administration → Operations → Manual AI Renders</strong>.</p><p><strong>AI instruction</strong></p><pre style="white-space:pre-wrap;font-family:Arial,sans-serif">${xmlEscape(prompt)}</pre>`,
+          text: `A verified Old Guys Cabinetry customer requested a manual AI kitchen render.\n\nSaved plan: ${planUrl}\nReference board: ${storedBoard.url}\n\nUse the attached JPEG as one reference image. Then upload the finished image in Administration → Operations → Manual AI Renders.\n\nAI instruction:\n${prompt}`,
+          html: `<p><strong>A verified Old Guys Cabinetry customer requested a manual AI kitchen render.</strong></p><p><a href="${planUrl}">Open the exact saved kitchen plan</a></p><p>The attached reference board contains the locked plan plus the selected CabinetDealz and Pelican product references. Use it as one reference image in the AI generator, then upload the finished image through <strong>Administration → Operations → Manual AI Renders</strong>.</p><p><strong>AI instruction</strong></p><pre style="white-space:pre-wrap;font-family:Arial,sans-serif">${xmlEscape(prompt)}</pre>`,
           attachments: [
             { filename: `cabinetdealz-plan-${design.id}-ai-reference.jpg`, content: boardBytes, contentType: "image/jpeg" },
             { filename: `cabinetdealz-plan-${design.id}-ai-instructions.txt`, content: prompt, contentType: "text/plain" },

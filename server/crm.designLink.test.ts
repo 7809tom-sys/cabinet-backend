@@ -51,7 +51,7 @@ name: "Spec Design — CRM Link",
 	  expect(linkable).toEqual(expect.arrayContaining([expect.objectContaining({
 	    id: design.id,
 	    creatorScope: "owner",
-	    creatorStoreName: "Cabinet Dealz",
+	    creatorStoreName: "Old Guys Cabinetry",
 	    designUrl: `/design?load=${design.id}&preview=3d&crmDeal=${dealId}`,
 	  })]));
 
@@ -64,7 +64,7 @@ name: "Spec Design — CRM Link",
       const link = detail.linkedDesigns.find((l) => l.designId === design.id);
       expect(link).toBeTruthy();
       expect(link?.designName).toBe("Spec Design — CRM Link");
-	  expect(link?.creatorStoreName).toBe("Cabinet Dealz");
+	  expect(link?.creatorStoreName).toBe("Old Guys Cabinetry");
 	  expect(link?.designUrl).toBe(`/design?load=${design.id}&preview=3d&crmDeal=${dealId}`);
 	  expect(detail.activities.some((activity) => activity.body === "Saved design linked: Spec Design — CRM Link.")).toBe(true);
 

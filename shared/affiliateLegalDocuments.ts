@@ -181,7 +181,7 @@ export function canStartSigning(input: {
   if (input.currentVersionId == null) return { ok: false, reason: "This document has no published version yet." };
   if (input.alreadySigned) return { ok: false, reason: "You have already signed this version." };
   if (input.templateId == null) {
-    return { ok: false, reason: "This contract is not ready for signing yet. Contact Cabinet Dealz support." };
+    return { ok: false, reason: "This contract is not ready for signing yet. Contact Old Guys Cabinetry support." };
   }
   return { ok: true };
 }

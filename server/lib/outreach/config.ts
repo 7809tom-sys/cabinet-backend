@@ -27,7 +27,7 @@ export function readOutreachEnv(env: NodeJS.ProcessEnv = process.env): OutreachE
   return {
     envEnabled: (env.OUTREACH_ENABLED ?? "").trim().toLowerCase() === "true",
     mailingAddress: (env.OUTREACH_MAILING_ADDRESS ?? "").trim(),
-    businessName: (env.OUTREACH_BUSINESS_NAME ?? "").trim() || "CabinetDealz",
+    businessName: (env.OUTREACH_BUSINESS_NAME ?? "").trim() || "Old Guys Cabinetry",
     publicBaseUrl: /^https:\/\//i.test(base) ? base : "https://www.cabinetdealz.com",
     replyTo: (env.OUTREACH_REPLY_TO ?? "").trim(),
     ownerEmail: (env.OWNER_EMAIL ?? "").trim() || "7809tom@gmail.com",

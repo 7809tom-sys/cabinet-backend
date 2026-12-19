@@ -1,12 +1,12 @@
-# Cabinet Dealz Affiliate White-Label & Subdomain Setup Guide
-**Author:** Cabinet Dealz Master Admin / Manus AI  
+# Old Guys Cabinetry Affiliate White-Label & Subdomain Setup Guide
+**Author:** Old Guys Cabinetry Master Admin / Manus AI  
 **Example Affiliate:** First Class Flooring (`first-class-flooring.cabinetdealz.com`)
 
 ---
 
 ## Executive Overview
 
-The Cabinet Dealz platform operates on a multi-tier Parent/Child architecture that empowers partners (affiliates) to launch fully white-labeled, branded storefronts under their own subdomains (e.g., `first-class-flooring.cabinetdealz.com`). This comprehensive guide details the precise three-step procedure required to provision, configure, and launch a new affiliate partner from scratch, using **First Class Flooring** as our primary reference implementation.
+The Old Guys Cabinetry platform operates on a multi-tier Parent/Child architecture that empowers partners (affiliates) to launch fully white-labeled, branded storefronts under their own subdomains (e.g., `first-class-flooring.cabinetdealz.com`). This comprehensive guide details the precise three-step procedure required to provision, configure, and launch a new affiliate partner from scratch, using **First Class Flooring** as our primary reference implementation.
 
 By adhering to this white-label framework, master administrators maintain centralized control over product catalogs, global pricing rules, and top-down telemetry, while affiliate partners enjoy isolated CRM pipelines, dedicated team management (salespeople and designers), and an unbranded checkout experience.
 
@@ -29,7 +29,7 @@ The complete deployment of a new affiliate storefront encompasses three distinct
 The first phase in establishing a white-label affiliate is registering their entity within the Master Admin dashboard. This action initializes their database records, auto-generates their unique URL slug, and configures their initial branding parameters.
 
 ### 1.1 Accessing the Affiliates Administration Interface
-Log into the Cabinet Dealz platform using a Master Admin account. In the top-right navigation bar, click on the **Admin Panel** link, then navigate to the **Affiliates** tab.
+Log into the Old Guys Cabinetry platform using a Master Admin account. In the top-right navigation bar, click on the **Admin Panel** link, then navigate to the **Affiliates** tab.
 
 ### 1.2 Creating a New Affiliate Partner
 Click the **"Add Affiliate"** button to open the provisioning modal. Complete the required fields with the partner's legal business name and contact information:
@@ -49,7 +49,7 @@ This slug immediately establishes their dedicated subdomain endpoint:
 $$\text{Storefront URL: } \texttt{https://first-class-flooring.cabinetdealz.com}$$
 
 ### 1.4 Configuring White-Label Brand Overrides
-Within the affiliate edit panel, configure the partner's unique brand presentation to ensure zero Cabinet Dealz branding bleed:
+Within the affiliate edit panel, configure the partner's unique brand presentation to ensure zero Old Guys Cabinetry branding bleed:
 * **Custom Store Name:** `First Class Flooring Design Center`
 * **Logo URL:** Upload or provide the affiliate's high-resolution vector logo.
 * **Style Name Overrides:** Map master catalog families to the affiliate's proprietary marketing names (e.g., mapping master style *Aston Green* to affiliate style *Emerald Haven*).
@@ -102,7 +102,7 @@ The final operational phase links the newly propagated subdomain directly to the
 ### 3.3 Testing the End-to-End White-Label Flow
 Open a fresh incognito browser session and navigate directly to `https://first-class-flooring.cabinetdealz.com`. Verify the following architectural invariants:
 1. **Subdomain Detection:** The server-side routing middleware detects the `first-class-flooring` prefix and serves the branded storefront without manual path redirects.
-2. **Branding Isolation:** The header displays the First Class Flooring logo and custom store name. Cabinet Dealz branding is completely absent.
+2. **Branding Isolation:** The header displays the First Class Flooring logo and custom store name. Old Guys Cabinetry branding is completely absent.
 3. **Product Catalog Sync:** Master catalog items, pricing structures, and high-resolution images (`catalogImageUrl`) load seamlessly from the centralized master repository.
 4. **Checkout Integrity:** Adding items to the cart and proceeding to checkout maintains the affiliate's branded header, ensuring a seamless customer experience.
 
@@ -112,7 +112,7 @@ Open a fresh incognito browser session and navigate directly to `https://first-c
 
 To maintain operational clarity and data security, the platform enforces strict One-Way Directional Visibility and Role-Based Access Control (RBAC):
 
-| Feature / Data Domain | Cabinet Dealz Master Admin | Affiliate Partner Portal | Affiliate Sales / Designer |
+| Feature / Data Domain | Old Guys Cabinetry Master Admin | Affiliate Partner Portal | Affiliate Sales / Designer |
 | :--- | :--- | :--- | :--- |
 | **Master CRM & Wholesale Leads** | Full Access (Read/Write) | **ZERO Access** (Invisible) | **ZERO Access** (Invisible) |
 | **Affiliate CRM Leads & Deals** | Full Read & Management View | Assigned Leads Only | Assigned Leads Only |

@@ -275,7 +275,7 @@ export const paymentsRouter = router({
           amountCents,
           opaqueData: input.opaqueData,
           invoiceNumber: order.requestNumber,
-          description: `Cabinet Dealz order ${order.requestNumber}`,
+          description: `Old Guys Cabinetry order ${order.requestNumber}`,
           customer: {
             name: input.payer?.name ?? order.originatorName ?? undefined,
             email: input.payer?.email ?? order.originatorEmail ?? undefined,

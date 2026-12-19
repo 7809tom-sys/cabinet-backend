@@ -19,7 +19,7 @@ import { affiliates } from "../../drizzle/schema";
 import { getDb } from "../db";
 import { isMissingSchemaError } from "./orderSchemaGuard";
 
-export const HOUSE_STORE_NAME = "Cabinet Dealz";
+export const HOUSE_STORE_NAME = "Old Guys Cabinetry";
 export const PLATFORM_ROOT_DOMAIN = "cabinetdealz.com";
 
 export type HostAffiliateRow = {
