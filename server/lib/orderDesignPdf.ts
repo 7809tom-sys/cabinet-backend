@@ -117,7 +117,7 @@ function sizeLabel(cabinet: DesignPdfCabinet): string {
 }
 
 export async function createOrderDesignPdf(input: OrderDesignPdfInput): Promise<Buffer> {
-  const brand = input.brand?.trim() || "CabinetDealz";
+  const brand = input.brand?.trim() || "Old Guys Cabinetry";
   const doc = new PDFDocument({
     size: "LETTER",
     margin: 48,

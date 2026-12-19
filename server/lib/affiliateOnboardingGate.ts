@@ -77,7 +77,7 @@ export type OnboardingGateResult = {
 export function onboardingBlockerMessage(blocker: OnboardingGateBlocker): string {
   switch (blocker) {
     case "store_inactive":
-      return "This store is inactive. Contact Cabinet Dealz to reactivate it before publishing your website.";
+      return "This store is inactive. Contact Old Guys Cabinetry to reactivate it before publishing your website.";
     case "membership_inactive":
       return "Your affiliate membership is not active. Pay the annual membership to publish your website.";
     case "membership_expired":

@@ -32,9 +32,9 @@ const LOG = "[PelicanSlabQuote]";
 
 export const PELICAN_QUOTE_EMAIL_ENV = "PELICAN_QUOTE_EMAIL" as const;
 
-/** Cabinet Dealz contact block printed in the email (same as the PO letterhead). */
+/** Old Guys Cabinetry contact block printed in the email (same as the PO letterhead). */
 export const SLAB_QUOTE_CONTACT_LINES = [
-  "Cabinet Dealz",
+  "Old Guys Cabinetry",
   "470 N Tamiami Trail, Osprey, FL 34229",
   "(941) 899-3288",
   "sales@cabinetdealz.com",
@@ -205,7 +205,7 @@ export function buildPelicanSlabQuoteEmail(
   const lines: string[] = [
     "Hello,",
     "",
-    "Cabinet Dealz received a new Pelican quartz slab quote request for delivery in Florida. The customer's details and the slab quote are below. Please reply with availability, lead time and your delivery date for this reference.",
+    "Old Guys Cabinetry received a new Pelican quartz slab quote request for delivery in Florida. The customer's details and the slab quote are below. Please reply with availability, lead time and your delivery date for this reference.",
     "",
     `Reference: ${request.requestNumber}`,
     `Date: ${date}`,

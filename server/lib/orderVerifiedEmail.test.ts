@@ -44,6 +44,7 @@ describe("verified email copy", () => {
       "Hi Ada Lovelace,",
       "Your order #CD-1042 has been verified by Harbor Kitchen Studio. Look for further information soon with your shipping details.",
       "Any questions, feel free to contact Harbor Kitchen Studio at (941) 555-0142.",
+      "Track your shipment and report any damage on your invoice: https://cabinetdealz.com/invoice",
       "Thank you for your order.\nHarbor Kitchen Studio",
     ]);
   });
@@ -69,11 +70,11 @@ describe("verified email copy", () => {
     expect(message!.text).not.toMatch(/contact Harbor Kitchen Studio at/);
   });
 
-  it("signs as CabinetDealz when the order came through no affiliate", () => {
+  it("signs as Old Guys Cabinetry when the order came through no affiliate", () => {
     const message = composeOrderVerifiedEmail({ order: { ...order, affiliateId: null } });
-    expect(message!.text).toContain("has been verified by CabinetDealz.");
-    expect(message!.text).toContain("contact CabinetDealz.");
-    expect(message!.text.endsWith("Thank you for your order.\nCabinetDealz")).toBe(true);
+    expect(message!.text).toContain("has been verified by Old Guys Cabinetry.");
+    expect(message!.text).toContain("contact Old Guys Cabinetry.");
+    expect(message!.text.endsWith("Thank you for your order.\nOld Guys Cabinetry")).toBe(true);
     expect(verifiedEmailBrand(null)).toBe(HOUSE_CUSTOMER_BRAND);
     expect(verifiedEmailBrand("  ")).toBe(HOUSE_CUSTOMER_BRAND);
   });

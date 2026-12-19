@@ -62,7 +62,7 @@ export const vendorRouter = router({
       // failures are swallowed so the applicant still gets a success response.
       try {
         await notifyOwner({
-          title: "New Cabinet Dealz vendor application",
+          title: "New Old Guys Cabinetry vendor application",
           content: `${input.companyName} (${input.contactName}, ${input.email}) applied to become a vendor partner.${
             input.categories && input.categories.length
               ? ` Categories: ${input.categories.join(", ")}.`

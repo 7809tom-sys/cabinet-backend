@@ -42,7 +42,7 @@ export function formatInvoiceUsd(cents: number): string {
 }
 
 export async function createOrderInvoicePdf(input: OrderInvoicePdfInput): Promise<Buffer> {
-  const brand = input.brand?.trim() || "CabinetDealz";
+  const brand = input.brand?.trim() || "Old Guys Cabinetry";
   const doc = new PDFDocument({
     size: "LETTER",
     margin: 48,

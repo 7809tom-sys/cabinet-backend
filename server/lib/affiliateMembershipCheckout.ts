@@ -81,7 +81,7 @@ export async function createMembershipCheckoutSession(
   const option = membershipPlanOption(plan);
   const metadata = membershipCheckoutMetadata(input);
   const productName =
-    plan === "annual" ? "Cabinet Dealz affiliate membership — annual" : "Cabinet Dealz affiliate membership — monthly";
+    plan === "annual" ? "Old Guys Cabinetry affiliate membership — annual" : "Old Guys Cabinetry affiliate membership — monthly";
 
   const lineItem: Stripe.Checkout.SessionCreateParams.LineItem = {
     price_data: {
@@ -124,7 +124,7 @@ export async function createMembershipCheckoutSession(
           // cancel button until the minimum ends.
           subscription_data: {
             metadata,
-            description: "Cabinet Dealz affiliate membership — monthly",
+            description: "Old Guys Cabinetry affiliate membership — monthly",
           },
         }
       : {
@@ -135,15 +135,15 @@ export async function createMembershipCheckoutSession(
             ? {
                 payment_intent_data: {
                   receipt_email: input.customerEmail,
-                  description: "Cabinet Dealz affiliate membership — annual",
+                  description: "Old Guys Cabinetry affiliate membership — annual",
                   metadata,
                 },
                 invoice_creation: {
                   enabled: true as const,
                   invoice_data: {
-                    description: "Cabinet Dealz affiliate membership — annual",
+                    description: "Old Guys Cabinetry affiliate membership — annual",
                     metadata,
-                    footer: "Thank you for being a Cabinet Dealz affiliate.",
+                    footer: "Thank you for being an Old Guys Cabinetry affiliate.",
                   },
                 },
               }

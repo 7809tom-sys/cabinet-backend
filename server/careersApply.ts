@@ -302,7 +302,7 @@ export function registerCareersApply(app: Express) {
       void sendEmail({
         to: careersNotifyEmail(),
         replyTo: email,
-        subject: `[Cabinet Dealz] New career application: ${fullName}`,
+        subject: `[Old Guys Cabinetry] New career application: ${fullName}`,
         text: lines,
         html: `<h3>New career application: ${esc(fullName)}</h3><div style="white-space:pre-wrap">${esc(lines)}</div>`,
       }).catch(() => undefined);

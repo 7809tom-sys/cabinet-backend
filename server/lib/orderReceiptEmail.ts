@@ -129,7 +129,7 @@ export function composeOrderReceipt(
     // the customer types the number they were given rather than landing on a dead link.
     "Track your shipment or report any damage: https://cabinetdealz.com/invoice",
     "",
-    "Cabinet Dealz",
+    "Old Guys Cabinetry",
   ].filter((line): line is string => line != null);
   const text = textLines.join("\n");
   const itemRows = lines.map((line) => {
@@ -158,7 +158,7 @@ export function composeOrderReceipt(
   return {
     to,
     bcc,
-    subject: `Your Cabinet Dealz receipt — ${requestNumber}`,
+    subject: `Your Old Guys Cabinetry receipt — ${requestNumber}`,
     text,
     html,
     customerEmailed: !customerEmailMissing,

@@ -123,7 +123,7 @@ export function isDesignerAccessMetadata(metadata: Record<string, string> | null
 }
 
 export function designerAccessProductName(plan: DesignerAccessPlan): string {
-  return `Cabinet Dealz — ${plan.name}`;
+  return `Old Guys Cabinetry — ${plan.name}`;
 }
 
 export function buildDesignerAccessCheckoutParams(input: {

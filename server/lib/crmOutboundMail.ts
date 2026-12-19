@@ -38,7 +38,7 @@ export async function loadCrmOutboundPlan(db: Database, dealAffiliateId: number 
     return {
       plan: resolveCrmOutbound({
         dealAffiliateId: null,
-        storeName: "Cabinet Dealz",
+        storeName: "Old Guys Cabinetry",
         publicEmail: null,
         affiliate: null,
         platform: platformRow ?? null,

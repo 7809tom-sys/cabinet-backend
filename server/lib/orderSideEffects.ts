@@ -594,7 +594,7 @@ async function logAutomaticDistributorEmail(
       dealId,
       distributorId: portion.distributorId,
       toEmail: portion.orderEmail,
-      fromEmail: fromEmail || "Cabinet Dealz",
+      fromEmail: fromEmail || "Old Guys Cabinetry",
       subject: message.subject,
       body: message.text,
       sentByName: "Automatic distributor PO",

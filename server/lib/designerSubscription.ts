@@ -56,7 +56,7 @@ export function isDesignerSubscriptionMetadata(metadata: Record<string, string> 
 }
 
 export function designerSubscriptionProductName(tier: DesignerSubscriptionTier): string {
-  return `Cabinet Dealz ${DESIGNER_SUBSCRIPTION_TIERS[tier].name} — yearly`;
+  return `Old Guys Cabinetry ${DESIGNER_SUBSCRIPTION_TIERS[tier].name} — yearly`;
 }
 
 export function buildDesignerSubscriptionCheckoutParams(input: {

@@ -1,5 +1,5 @@
 # 10 Steps to a Sale
-## Your Cabinet Dealz Affiliate Sales Playbook
+## Your Old Guys Cabinetry Affiliate Sales Playbook
 
 > Affiliates who follow this 10-step system consistently report a **35% increase in sales** compared to those who rely on word-of-mouth alone. These steps are not theory — they are the proven actions that turn conversations into commissions.
 
@@ -154,4 +154,4 @@ Your storefront is live. Your tools are ready. Now go find your next customer.
 
 ---
 
-*Cabinet Dealz Affiliate Program — cabinetdealz.com*
+*Old Guys Cabinetry Affiliate Program — cabinetdealz.com*

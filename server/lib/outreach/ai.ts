@@ -13,12 +13,12 @@ export const BUILT_IN_BLOCKED_NAMES = [
   "Pelican",
 ] as const;
 
-export const OUTREACH_SYSTEM_PROMPT = `You write short follow-up emails for CabinetDealz, a kitchen and bath cabinet business. Each email goes to a past or prospective customer and is written in a warm, natural, personal tone, in the first person, from {{SENDER_NAME}}.
+export const OUTREACH_SYSTEM_PROMPT = `You write short follow-up emails for Old Guys Cabinetry, a kitchen and bath cabinet business. Each email goes to a past or prospective customer and is written in a warm, natural, personal tone, in the first person, from {{SENDER_NAME}}.
 
 Hard rules. Breaking any of them makes the email unusable:
 1. Use only the facts given under CONTACT FACTS and STEP. Never invent history, products, projects, prices, discounts, promotions, statistics, numbers, deadlines, reviews or testimonials.
 2. Do not mention any price, dollar amount, percentage, discount, sale or financing. If STEP includes an OFFER, you may mention that offer using its exact wording. If there is no OFFER, mention no offer at all.
-3. Never name any supplier, manufacturer, distributor or cabinet brand. The only business you name is CabinetDealz.
+3. Never name any supplier, manufacturer, distributor or cabinet brand. The only business you name is Old Guys Cabinetry.
 4. Never claim or suggest that you are a human, that a person typed this by hand, or that the message is not automated. Do not discuss how the email was written.
 5. Do not include links, web addresses, email addresses, phone numbers, a signature or a sign-off. The system adds the signature, the link and the legal footer.
 6. Subject line: honest and plain, under 70 characters, no "Re:" or "Fwd:", no all-caps words, no false urgency.
@@ -125,7 +125,7 @@ export function checkOutreachDraft(
 
   if (subject.length < 3 || subject.length > 120) problems.push("subject length");
   if (/^\s*(re|fw|fwd)\s*:/i.test(subject)) problems.push("subject pretends to be a reply or forward");
-  if (/\b[A-Z]{5,}\b/.test(subject.replace(/CABINETDEALZ/g, ""))) problems.push("all-caps subject word");
+  if (/\b[A-Z]{5,}\b/.test(subject.replace(/CABINETDEALZ/g, "").replace(/OLD GUYS CABINETRY/g, ""))) problems.push("all-caps subject word");
   if (body.length < 120 || body.length > 1600) problems.push("body length");
   if (/https?:\/\/|www\.|\b[a-z0-9-]+\.(com|net|org|io|co)\b/i.test(all)) problems.push("contains a link");
   if (/[^\s@]+@[^\s@]+\.[^\s@]+/.test(all)) problems.push("contains an email address");
@@ -160,8 +160,8 @@ export function fallbackDraft(step: OutreachStep, stepIndex: number, facts: Outr
   const offer = step.offerText ? `\n\nRight now we're offering ${step.offerText}.` : "";
   if (stepIndex === 0) {
     return {
-      subject: "Checking in from CabinetDealz",
-      body: `${hello}\n\nIt has been a while, and I wanted to reach out. CabinetDealz now has an online kitchen designer where you can lay out a kitchen, try door styles and colors, and see it in 3D before you decide anything.${offer}\n\nIf you have a kitchen, bath or cabinet project on your mind, I'd be glad to help. Just reply to this email with any question.`,
+      subject: "Checking in from Old Guys Cabinetry",
+      body: `${hello}\n\nIt has been a while, and I wanted to reach out. Old Guys Cabinetry now has an online kitchen designer where you can lay out a kitchen, try door styles and colors, and see it in 3D before you decide anything.${offer}\n\nIf you have a kitchen, bath or cabinet project on your mind, I'd be glad to help. Just reply to this email with any question.`,
     };
   }
   if (stepIndex === 1) {
@@ -171,7 +171,7 @@ export function fallbackDraft(step: OutreachStep, stepIndex: number, facts: Outr
     };
   }
   return {
-    subject: `A quick ${seasonFor(now)} check-in from CabinetDealz`,
+    subject: `A quick ${seasonFor(now)} check-in from Old Guys Cabinetry`,
     body: `${hello}\n\nWith the season changing, a lot of people start thinking about home projects. If new cabinets are on your mind, you can start a design online whenever it suits you, and I'm glad to help along the way.${offer}\n\nReply any time with a question.`,
   };
 }

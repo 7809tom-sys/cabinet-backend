@@ -23,12 +23,27 @@ const MARK_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="128" height="12
   </text>
 </svg>`;
 
+const OFFICIAL_LOGO_CANDIDATES = [
+  "assets/old-guys-cabinetry-logo.jpg",
+];
+
 let logoPromise: Promise<Buffer | null> | undefined;
 
 export function loadCabinetDealzLogo(): Promise<Buffer | null> {
   logoPromise ??= import("sharp")
-    .then(({ default: sharp }) => sharp(Buffer.from(MARK_SVG)).resize(192, 192).png().toBuffer())
-    .then((png) => png)
+    .then(async ({ default: sharp }) => {
+      const { readFile } = await import("node:fs/promises");
+      const { resolve } = await import("node:path");
+      for (const candidate of OFFICIAL_LOGO_CANDIDATES) {
+        try {
+          const bytes = await readFile(resolve(process.cwd(), candidate));
+          return await sharp(bytes).resize(192, 192, { fit: "inside" }).png().toBuffer();
+        } catch {
+          // Try the next candidate, then fall back to the compact mark.
+        }
+      }
+      return sharp(Buffer.from(MARK_SVG)).resize(192, 192).png().toBuffer();
+    })
     .catch(() => null);
   return logoPromise;
 }
@@ -73,7 +88,7 @@ function drawFooter(doc: Pdf) {
   doc.save();
   doc.font("Helvetica").fontSize(8).fillColor("#8b95a7");
   doc.text(
-    "Cabinet Dealz   ·   470 N Tamiami Trail, Osprey, FL 34229   ·   (941) 899-3288   ·   sales@cabinetdealz.com",
+    "Old Guys Cabinetry   ·   470 N Tamiami Trail, Osprey, FL 34229   ·   (941) 899-3288   ·   sales@cabinetdealz.com",
     40,
     746,
     { width: 532, align: "center", lineBreak: false, height: 12 },
@@ -94,7 +109,7 @@ export async function createDistributorPoPdf(document: DistributorPoDocument): P
     compress: false,
     info: {
       Title: `Purchase Order ${document.orderNumber}`,
-      Author: "Cabinet Dealz",
+      Author: "Old Guys Cabinetry",
       Subject: `Purchase order for ${document.distributorName}`,
     },
   });

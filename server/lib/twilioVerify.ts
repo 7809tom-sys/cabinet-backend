@@ -52,7 +52,7 @@ function twilioAuthorizationHeader(): string {
 
 async function twilioVerifyRequest(path: "Verifications" | "VerificationCheck", body: Record<string, string>): Promise<TwilioVerificationResponse> {
   if (!isTwilioVerifyConfigured()) {
-    throw new Error("Phone verification is not configured yet. Please contact Cabinet Dealz for assistance.");
+    throw new Error("Phone verification is not configured yet. Please contact Old Guys Cabinetry for assistance.");
   }
 
   const response = await fetch(

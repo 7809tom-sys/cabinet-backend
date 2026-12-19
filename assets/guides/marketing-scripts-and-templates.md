@@ -1,5 +1,5 @@
 # Marketing Scripts & Templates
-## Ready-to-Use Content for Cabinet Dealz Affiliates
+## Ready-to-Use Content for Old Guys Cabinetry Affiliates
 
 > Copy, customize with your store name and link, and use immediately. These templates are designed to generate leads, drive traffic to your storefront, and keep your pipeline full.
 
@@ -151,4 +151,4 @@
 
 ---
 
-*Cabinet Dealz Affiliate Program — cabinetdealz.com*
+*Old Guys Cabinetry Affiliate Program — cabinetdealz.com*

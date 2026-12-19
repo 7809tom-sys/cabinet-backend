@@ -7,11 +7,11 @@ export function buildAffiliateSetupInvite(options: {
   const setupUrl = `${base}/affiliate/setup?token=${encodeURIComponent(options.setupToken)}`;
   return {
     setupUrl,
-    subject: `Set up your ${options.affiliateName} Cabinet Dealz account`,
+    subject: `Set up your ${options.affiliateName} Old Guys Cabinetry account`,
     text: [
       "Hello,",
       "",
-      `Your Cabinet Dealz affiliate account for ${options.affiliateName} is ready.`,
+      `Your Old Guys Cabinetry affiliate account for ${options.affiliateName} is ready.`,
       "",
       `Set your password using this one-time link: ${setupUrl}`,
       "This link expires after 24 hours and can only be used once.",

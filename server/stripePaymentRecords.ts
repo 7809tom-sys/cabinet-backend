@@ -210,7 +210,7 @@ export function buildHostedCheckoutPaymentFields(input: {
 } {
   const receiptEmail = input.customerEmail?.trim() || "";
   if (!receiptEmail) return {};
-  const description = `Cabinet Dealz order ${input.orderNumber}`;
+  const description = `Old Guys Cabinetry order ${input.orderNumber}`;
   return {
     payment_intent_data: {
       receipt_email: receiptEmail,
@@ -222,7 +222,7 @@ export function buildHostedCheckoutPaymentFields(input: {
       invoice_data: {
         description,
         metadata: input.metadata,
-        footer: "Thank you for your Cabinet Dealz order.",
+        footer: "Thank you for your Old Guys Cabinetry order.",
       },
     },
   };

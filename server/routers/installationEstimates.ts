@@ -351,7 +351,7 @@ export const installationEstimatesRouter = router({
           .from(affiliates).where(eq(affiliates.id, estimate.affiliateId)).limit(1)
         : [undefined];
       // Homeowner view: prices only. No markup, unit rates or internal ids.
-      return { estimate: customerInstallationDocument(estimate), affiliate: affiliate ?? { storeName: "CabinetDealz", logoUrl: null, primaryColor: null, publicEmail: null, publicPhone: null } };
+      return { estimate: customerInstallationDocument(estimate), affiliate: affiliate ?? { storeName: "Old Guys Cabinetry", logoUrl: null, primaryColor: null, publicEmail: null, publicPhone: null } };
     }),
 
   // The material-order confirmation can only reveal a separate installation

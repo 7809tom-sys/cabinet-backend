@@ -1,7 +1,7 @@
 # Custom Domain Setup Guide for Affiliates
 
 ## Overview
-Affiliates can point their own custom domain (e.g., reaveswaycabinets.com) to their Cabinet Dealz storefront instead of using the default reaves-way-cabinet-shop.cabinetdealz.com subdomain.
+Affiliates can point their own custom domain (e.g., reaveswaycabinets.com) to their Old Guys Cabinetry storefront instead of using the default reaves-way-cabinet-shop.cabinetdealz.com subdomain.
 
 ## Step-by-Step Setup
 
@@ -26,7 +26,7 @@ Go to your domain registrar's DNS management panel and add/update these records:
 **Option B: Using A Record (if CNAME not available)**
 - Type: A
 - Name: @
-- Value: 76.76.19.165 (Cabinet Dealz server IP)
+- Value: 76.76.19.165 (Old Guys Cabinetry server IP)
 - TTL: 3600
 
 ### Step 4: Wait for DNS Propagation
@@ -36,12 +36,12 @@ Go to your domain registrar's DNS management panel and add/update these records:
 
 ### Step 5: Test Your Domain
 - Visit your custom domain in a browser
-- You should see your storefront (not the main Cabinet Dealz site)
+- You should see your storefront (not the main Old Guys Cabinetry site)
 - Check that your logo, colors, and branding appear correctly
 
 ## Troubleshooting
 
-**Issue: Custom domain shows main Cabinet Dealz site**
+**Issue: Custom domain shows main Old Guys Cabinetry site**
 - Wait 24-48 hours for DNS propagation
 - Check your DNS records are correct
 - Clear your browser cache (Ctrl+Shift+Delete)
@@ -52,7 +52,7 @@ Go to your domain registrar's DNS management panel and add/update these records:
 - Try a different DNS record type (CNAME vs A)
 
 **Issue: SSL certificate warning**
-- Cabinet Dealz handles SSL automatically
+- Old Guys Cabinetry handles SSL automatically
 - If you see a warning, wait a few hours and refresh
 - The certificate should provision automatically
 
