@@ -63,7 +63,7 @@ describe("draft safety gate", () => {
 });
 
 describe("draftOutreachEmail", () => {
-  const base = { facts, step: DEFAULT_OUTREACH_SEQUENCE[0], stepIndex: 0, senderName: "Tom at CabinetDealz", blockedNames: [...BUILT_IN_BLOCKED_NAMES], now: new Date("2026-11-23T12:00:00Z") };
+  const base = { facts, step: DEFAULT_OUTREACH_SEQUENCE[0], stepIndex: 0, senderName: "Tom at Old Guys Cabinetry", blockedNames: [...BUILT_IN_BLOCKED_NAMES], now: new Date("2026-11-23T12:00:00Z") };
 
   it("uses a mocked AI draft that passes the gate", async () => {
     const llm = vi.fn().mockResolvedValue({ choices: [{ message: { content: JSON.stringify({ subject: "Checking in from Old Guys Cabinetry", body: goodBody }) } }] });
@@ -71,7 +71,7 @@ describe("draftOutreachEmail", () => {
     expect(result.source).toBe("ai");
     expect(llm).toHaveBeenCalledTimes(1);
     const system = llm.mock.calls[0][0].messages[0].content as string;
-    expect(system).toContain("from Tom at CabinetDealz");
+    expect(system).toContain("from Tom at Old Guys Cabinetry");
   });
 
   it("retries once, then falls back to the fixed template when the AI breaks a rule", async () => {

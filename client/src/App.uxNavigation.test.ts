@@ -15,7 +15,7 @@ describe("public navigation and update notification", () => {
   it("registers the About page and exposes a working navigation route", () => {
     expect(appSource).toContain('const About = lazy(() => import("@/pages/About"))');
     expect(appSource).toContain('<Route path="/about">');
-    expect(footerSource).toContain('{ label: "About Cabinet Dealz", href: "/about" }');
+    expect(footerSource).toContain('{ label: "About Old Guys Cabinetry", href: "/about" }');
   });
 
   it("exposes a public vendor and supplier application route in the footer", () => {

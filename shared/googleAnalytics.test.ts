@@ -12,7 +12,7 @@ describe("Google Analytics configuration", () => {
     expect(normalizeGa4MeasurementId("G-PSW1MY7HB4<script>")).toBeNull();
   });
 
-  it("tracks every real Cabinet Dealz or affiliate host while excluding local and temporary preview hosts", () => {
+  it("tracks every real Old Guys Cabinetry or affiliate host while excluding local and temporary preview hosts", () => {
     expect(shouldTrackGoogleAnalytics({ measurementId: "G-PSW1MY7HB4", hostname: "www.cabinetdealz.com" })).toBe(true);
     expect(shouldTrackGoogleAnalytics({ measurementId: "G-PSW1MY7HB4", hostname: "sales-demo.cabinetdealz.com" })).toBe(true);
     expect(shouldTrackGoogleAnalytics({ measurementId: "G-PSW1MY7HB4", hostname: "reaves-way-cabinet-shop.cabinetdealz.com" })).toBe(true);

@@ -712,7 +712,7 @@ export const storefrontRouter = router({
         : catalogRows.sort((a, b) =>
             `${a.category ?? ""}:${a.masterCode}`.localeCompare(`${b.category ?? ""}:${b.masterCode}`, undefined, { numeric: true }));
 
-      // CabinetDealz keeps its source-backed homeowner policy. An affiliate
+      // Old Guys Cabinetry keeps its source-backed homeowner policy. An affiliate
       // storefront instead uses protected affiliate cost plus that affiliate's
       // saved markup—never the generic homeowner/list price.
       const ps = await getPricingSettings();
@@ -970,7 +970,7 @@ export const storefrontRouter = router({
       const g = rows[0];
       if (!g) return null;
       // A glass-door swap is still priced as an affiliate sale on affiliate
-      // storefronts, never as a generic CabinetDealz homeowner/list price.
+      // storefronts, never as a generic Old Guys Cabinetry homeowner/list price.
       const psG = await getPricingSettings();
       const { wholesalePrice, adjustedListPrice, yourCost, retailPriceBasis, ...rest } = g;
       const sourceCostCents = yourCost == null ? null : Math.round(Number(yourCost) * 100);

@@ -59,11 +59,11 @@ const PLANNING_FAQS = [
   },
   {
     question: "Can I see it before I buy?",
-    answer: "Yes. You can inspect the layout in 3D and work with your local CabinetDealz store on a photo-quality presentation before anything is ordered.",
+    answer: "Yes. You can inspect the layout in 3D and work with your local Old Guys Cabinetry store on a photo-quality presentation before anything is ordered.",
   },
   {
     question: "Should I do this myself or work with a designer?",
-    answer: "Both work well. Build the first plan yourself in minutes, then let your local CabinetDealz store review it with you before ordering to catch anything that may need adjustment.",
+    answer: "Both work well. Build the first plan yourself in minutes, then let your local Old Guys Cabinetry store review it with you before ordering to catch anything that may need adjustment.",
   },
 ] as const;
 
@@ -97,7 +97,7 @@ function publicOrigin(): string {
 export default function KitchenPlanningGuide() {
   const origin = publicOrigin();
   const title = "Kitchen Planning Guide";
-  const description = "Plan your kitchen with practical answers about measurements, layouts, work triangles, clearances, corners, storage, and the next steps in the CabinetDealz designer.";
+  const description = "Plan your kitchen with practical answers about measurements, layouts, work triangles, clearances, corners, storage, and the next steps in the Old Guys Cabinetry designer.";
   const jsonLd = useMemo(
     () => buildKitchenDiscoveryJsonLd({
       origin,

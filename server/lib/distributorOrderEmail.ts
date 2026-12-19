@@ -279,7 +279,7 @@ export type DistributorOrderDocumentInput = {
   deliveryMethod?: "ship" | "pickup" | null;
   /** Warehouse / remit lines under the distributor name. */
   vendorLines?: string[];
-  /** Buyer. Defaults to Cabinet Dealz when the order has no affiliate. */
+  /** Buyer. Defaults to Old Guys Cabinetry when the order has no affiliate. */
   billTo?: PoParty | null;
   charges?: PoCharge[];
   paymentTerms?: string | null;

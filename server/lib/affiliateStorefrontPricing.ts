@@ -184,7 +184,7 @@ export async function assertAffiliateMarkupsMeetFloor(
     const minimumBps = minimumMarkupBpsForFloor(costMultiplierBps);
     throw new TRPCError({
       code: "BAD_REQUEST",
-      message: `A ${failing / 100}% markup would price below Cabinetdealz cost × ${(10000 + AFFILIATE_FLOOR_BPS) / 10000}. The lowest markup for this store is ${minimumBps / 100}%.`,
+      message: `A ${failing / 100}% markup would price below Old Guys Cabinetry cost × ${(10000 + AFFILIATE_FLOOR_BPS) / 10000}. The lowest markup for this store is ${minimumBps / 100}%.`,
     });
   }
 }

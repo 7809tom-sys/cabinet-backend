@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 const source = readFileSync(new URL("./vendors.ts", import.meta.url), "utf8");
 
 describe("approved vendor portal email invitation", () => {
-  it("uses Cabinet Dealz email settings and refuses to activate a token before successful delivery", () => {
+  it("uses Old Guys Cabinetry email settings and refuses to activate a token before successful delivery", () => {
     expect(source).toContain("emailPortalInvite: adminProcedure");
     expect(source).toContain("resendConfigured()");
     expect(source).toContain("sendEmail({");

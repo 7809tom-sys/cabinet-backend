@@ -32,7 +32,7 @@ export function isAffiliateContractorMarkupPercent(value: number): boolean {
 }
 
 /**
- * Site contractorMarkupBps is a multiplier on Cabinet Dealz cost (12900 = ×1.29).
+ * Site contractorMarkupBps is a multiplier on Old Guys Cabinetry cost (12900 = ×1.29).
  * Express that same multiplier as percent over that cost, rounded to 2 decimals.
  * It is the fallback when an affiliate has not saved a contractor markup.
  */
@@ -45,7 +45,7 @@ export function siteContractorMarkupPercent(contractorMarkupBps: number): number
 /**
  * Multiplier basis points for a saved markup: 10000 + markup bps, with the
  * same 0%..+1000% cap as other tier markups. Live prices apply this to the
- * submitting store's affiliate cost, not to Cabinet Dealz cost.
+ * submitting store's affiliate cost, not to Old Guys Cabinetry cost.
  */
 export function contractorMultiplierBpsFromMarkup(markupBps: number): number {
   return clampBps(NEUTRAL_BPS + markupBps);
@@ -67,7 +67,7 @@ export function pricingSettingsWithAffiliateContractorMarkup<T extends TierMarku
 
 /**
  * Contractor sell price over the affiliate's cost.
- * With no tier, that cost is the site default: Cabinet Dealz business cost × 1.10.
+ * With no tier, that cost is the site default: Old Guys Cabinetry business cost × 1.10.
  */
 export function affiliateContractorSellPrice(
   row: CostBaseRow,

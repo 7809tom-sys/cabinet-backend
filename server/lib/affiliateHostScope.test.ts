@@ -48,7 +48,7 @@ describe("affiliate host scope — host parsing", () => {
     expect(firstHostValue(undefined)).toBeNull();
   });
 
-  it("only accepts a CabinetDealz origin as the storefront page", () => {
+  it("only accepts a Old Guys Cabinetry origin as the storefront page", () => {
     expect(originHost("https://store-a.cabinetdealz.com")).toBe("store-a.cabinetdealz.com");
     expect(originHost("https://www.cabinetdealz.com")).toBe("www.cabinetdealz.com");
     expect(originHost("https://evil.com")).toBeNull();
@@ -150,7 +150,7 @@ describe("affiliate host scope — resolution", () => {
 
   it("lets the browser Origin outrank a forwarded host a client tried to inject", async () => {
     // Origin is browser-set and cannot be overridden by page script; the
-    // forwarded header is ignored whenever a CabinetDealz Origin exists.
+    // forwarded header is ignored whenever a Old Guys Cabinetry Origin exists.
     const scope = await resolveHostStoreScope(
       requestHostCandidates(request({
         origin: "https://store-a.cabinetdealz.com",

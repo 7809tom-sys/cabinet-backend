@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 const source = readFileSync(new URL("./CabinetDetail.tsx", import.meta.url), "utf8");
 
 describe("CabinetDetail description priority", () => {
-  it("presents Cabinetdealz copy before the supplier description and derives public SEO copy from that choice", () => {
+  it("presents Old Guys Cabinetry copy before the supplier description and derives public SEO copy from that choice", () => {
     const display = source.indexOf("const displayedDescription = resolveProductPageDescription({");
     const seo = source.indexOf("catalogPublicCopy(displayedDescription, canonicalMasterCode)");
     expect(display).toBeGreaterThan(-1);
@@ -15,7 +15,7 @@ describe("CabinetDetail description priority", () => {
     expect(source).not.toContain("selectedRow?.supplierDescription?.trim() || masterCabinet?.description");
   });
 
-  it("reopens the editor on the saved Cabinetdealz text and still stores that text on the distributor rule", () => {
+  it("reopens the editor on the saved Old Guys Cabinetry text and still stores that text on the distributor rule", () => {
     expect(source).toContain("setEditDescription(editableDescription)");
     expect(source).toContain("const editableDescription = resolveEditableProductDescription({");
     const save = source.slice(source.indexOf("function buildDistributorConfigRule"), source.indexOf("function submitForSelectedDistributors"));

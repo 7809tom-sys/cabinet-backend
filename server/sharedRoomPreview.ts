@@ -42,7 +42,7 @@ export function sharedRoomPreviewDocument(input: {
   thumbnailUrl?: string | null;
 }): string {
   const destinationUrl = escapeHtml(input.destinationUrl);
-  const base = `<!doctype html><html lang="en"><head><title>Shared 3D Kitchen View | CabinetDealz</title></head><body><main><p>Opening the shared CabinetDealz 3D kitchen view.</p><p><a href="${destinationUrl}">Open shared 3D view</a></p></main></body></html>`;
+  const base = `<!doctype html><html lang="en"><head><title>Shared 3D Kitchen View | Old Guys Cabinetry</title></head><body><main><p>Opening the shared Old Guys Cabinetry 3D kitchen view.</p><p><a href="${destinationUrl}">Open shared 3D view</a></p></main></body></html>`;
   const headed = injectSharedThreeDViewHead(base, {
     canonicalUrl: input.canonicalUrl,
     thumbnailUrl: input.thumbnailUrl,

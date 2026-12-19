@@ -443,7 +443,7 @@ function ScopedDesignTool({ affiliateSlug: affiliateSlugProp }: { affiliateSlug?
   );
   const affiliateSlug = affiliateSlugForStoreScope(storeScope);
   const cartDestination = cartPathForStoreScope(storeScope);
-  // Continuous walls are an internal CabinetDealz testing tool for now. Affiliate
+  // Continuous walls are an internal Old Guys Cabinetry testing tool for now. Affiliate
   // stores retain the standard room-shape Designer and see the release notice.
   const continuousWallsEnabled = !affiliateSlug;
   const continuousWallsComingSoonMessage = affiliateSlug
@@ -979,7 +979,7 @@ function ScopedDesignTool({ affiliateSlug: affiliateSlugProp }: { affiliateSlug?
       toast.error("Floor Plan PDF export failed — please try again.");
       return;
     }
-    printWindow.document.write(`<!doctype html><html><head><title>CabinetDealz Floor Plan</title><style>@page{size:landscape;margin:.35in}html,body{margin:0;background:#fff}img{display:block;width:100%;height:auto;object-fit:contain}</style></head><body><img src="${image}" alt="Dimensioned CabinetDealz Floor Plan" /></body></html>`);
+    printWindow.document.write(`<!doctype html><html><head><title>Old Guys Cabinetry Floor Plan</title><style>@page{size:landscape;margin:.35in}html,body{margin:0;background:#fff}img{display:block;width:100%;height:auto;object-fit:contain}</style></head><body><img src="${image}" alt="Dimensioned Old Guys Cabinetry Floor Plan" /></body></html>`);
     printWindow.document.close();
     printWindow.onload = () => {
       printWindow.focus();
@@ -18604,7 +18604,7 @@ function ScopedDesignTool({ affiliateSlug: affiliateSlugProp }: { affiliateSlug?
               </div>
 		            </section>}
             {/* Range/oven corner clearance is now a WARNING ONLY. Per product
-                decision, Cabinet Dealz does not auto-insert or auto-shift
+                decision, Old Guys Cabinetry does not auto-insert or auto-shift
                 cabinets — the designer places the clearance filler manually
                 with the Filler tool wherever they want it. */}
             {(() => {
@@ -20484,7 +20484,7 @@ function ScopedDesignTool({ affiliateSlug: affiliateSlugProp }: { affiliateSlug?
                   <DialogHeader>
                     <DialogTitle>Choose attached fillers</DialogTitle>
                     <DialogDescription>
-                      Choose optional ⅛″–6″ fillers before placing {attachedFillerPrompt.cabinet.masterCode}. Only the sides that meet a real wall or adjoining cabinet are offered. Each installed strip uses existing CabinetDealz filler stock and its authorized price.
+                      Choose optional ⅛″–6″ fillers before placing {attachedFillerPrompt.cabinet.masterCode}. Only the sides that meet a real wall or adjoining cabinet are offered. Each installed strip uses existing Old Guys Cabinetry filler stock and its authorized price.
                     </DialogDescription>
                   </DialogHeader>
                   <div className="space-y-3">
@@ -20598,7 +20598,7 @@ function ScopedDesignTool({ affiliateSlug: affiliateSlugProp }: { affiliateSlug?
 		          <DialogTitle>Choose filler placement — {formatEighthInches(smallGapFillerPrompt?.remaining ?? 0)}</DialogTitle>
 	        <DialogDescription>
 	          {optimalSmallGapFillerDefinition
-	            ? `${optimalSmallGapFillerDefinition.masterCode} is the narrowest active catalog filler that covers this opening. Choose the left edge, right edge, or an even split below; CabinetDealz cuts and inserts the selected size at that exact zero-overlap seam.`
+	            ? `${optimalSmallGapFillerDefinition.masterCode} is the narrowest active catalog filler that covers this opening. Choose the left edge, right edge, or an even split below; Old Guys Cabinetry cuts and inserts the selected size at that exact zero-overlap seam.`
 	            : "No active catalog filler is available for this opening."}
 	        </DialogDescription>
 	      </DialogHeader>
@@ -20855,7 +20855,7 @@ function ScopedDesignTool({ affiliateSlug: affiliateSlugProp }: { affiliateSlug?
           <DialogHeader className="border-b bg-gradient-to-br from-primary/10 via-background to-amber-50 px-5 py-5">
             <div className="mb-2 flex h-10 w-10 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-sm"><Sparkles className="h-5 w-5" /></div>
             <DialogTitle className="font-serif text-xl">Place your first cabinet</DialogTitle>
-            <DialogDescription>Three simple steps. CabinetDealz keeps cabinet edges touching—not overlapping.</DialogDescription>
+            <DialogDescription>Three simple steps. Old Guys Cabinetry keeps cabinet edges touching—not overlapping.</DialogDescription>
           </DialogHeader>
           <div className="space-y-3 px-5 py-4">
             <div className="flex gap-3 rounded-xl border border-primary/20 bg-primary/5 p-3">

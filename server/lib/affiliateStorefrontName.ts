@@ -214,7 +214,7 @@ export async function claimStorefrontName(
       ok: false,
       reason: "already_claimed",
       message:
-        "Your website name is already set. Ask Cabinet Dealz if it needs to change; affiliates cannot rename their own storefront.",
+        "Your website name is already set. Ask Old Guys Cabinetry if it needs to change; affiliates cannot rename their own storefront.",
       gate,
     };
   }
@@ -257,7 +257,7 @@ export async function claimStorefrontName(
         ok: false,
         reason: "already_claimed",
         message:
-          "Your website name is already set. Ask Cabinet Dealz if it needs to change; affiliates cannot rename their own storefront.",
+          "Your website name is already set. Ask Old Guys Cabinetry if it needs to change; affiliates cannot rename their own storefront.",
         gate,
       };
     }

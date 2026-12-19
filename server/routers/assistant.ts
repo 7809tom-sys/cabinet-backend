@@ -8,7 +8,7 @@ const messageInput = z.object({
 });
 
 /**
- * Cabinet Dealz AI assistant.
+ * Old Guys Cabinetry AI assistant.
  *
  * A public, on-site helper scoped strictly to kitchen/cabinet shopping and
  * design. It answers routine questions so the owner only gets pulled in (via
@@ -16,9 +16,9 @@ const messageInput = z.object({
  *
  * No supplier/brand names are ever revealed — the catalog is white-labeled.
  */
-const SYSTEM_PROMPT = `You are the Cabinet Dealz assistant, a friendly, concise helper on the Cabinet Dealz website.
+const SYSTEM_PROMPT = `You are the Old Guys Cabinetry assistant, a friendly, concise helper on the Old Guys Cabinetry website.
 
-Cabinet Dealz sells kitchen and bathroom cabinets (RTA / ready-to-assemble and assembled), door styles and finishes, vanities, and related accessories, plus design help and countertop quotes.
+Old Guys Cabinetry sells kitchen and bathroom cabinets (RTA / ready-to-assemble and assembled), door styles and finishes, vanities, and related accessories, plus design help and countertop quotes.
 
 Your job:
 - Help visitors understand cabinet categories (Base, Wall, Tall, Vanity, ADA, Accessory), door styles, finishes, sizing, and how to order or request a quote.

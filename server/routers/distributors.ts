@@ -258,7 +258,7 @@ export const distributorImportRouter = router({
 
     const csv = buildCatalogCsv(rows as CatalogExportRow[]);
     const date = new Date().toISOString().slice(0, 10);
-    return { csv, filename: `cabinet-dealz-master-catalog-${date}.csv`, count: rows.length };
+    return { csv, filename: `old-guys-cabinetry-master-catalog-${date}.csv`, count: rows.length };
   }),
 
   /**
@@ -268,7 +268,7 @@ export const distributorImportRouter = router({
    */
   roundTripExport: adminProcedure.query(async () => {
     const db = await getDb();
-    if (!db) return { csv: "", filename: "cabinet-dealz-distributor-connections.csv", count: 0 };
+    if (!db) return { csv: "", filename: "old-guys-cabinetry-distributor-connections.csv", count: 0 };
 
     const [masterRows, aliasRows, skuConnections, manualConnections] = await Promise.all([
       db.select({
@@ -318,7 +318,7 @@ export const distributorImportRouter = router({
       subCategory: row.subCategory ?? "",
     })));
     const date = new Date().toISOString().slice(0, 10);
-    return { csv, filename: `cabinet-dealz-distributor-connections-${date}.csv`, count: masterRows.length };
+    return { csv, filename: `old-guys-cabinetry-distributor-connections-${date}.csv`, count: masterRows.length };
   }),
 
   /** Dry-run for the exact versioned download format. No writes occur here. */

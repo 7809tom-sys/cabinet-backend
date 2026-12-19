@@ -312,7 +312,7 @@ async function sendWithConfiguredMail(db: Database, order: typeof orderRequests.
       html: message.html ?? "",
       sentByName: "Order receipt",
       activityBody: `Paid-order receipt emailed to ${customer}.`,
-      // A customer invoice/receipt also goes to Cabinet Dealz, even when the
+      // A customer invoice/receipt also goes to Old Guys Cabinetry, even when the
       // affiliate's own mailbox carried the message.
       invoice: true,
     });

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { canonicalPublicOrigin } from "./publicOrigin";
 
 describe("canonical public origin", () => {
-  it("prefers the original CabinetDealz affiliate host over a deployment host", () => {
+  it("prefers the original Old Guys Cabinetry affiliate host over a deployment host", () => {
     expect(canonicalPublicOrigin({
       protocol: "https",
       hostCandidates: [

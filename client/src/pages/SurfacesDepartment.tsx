@@ -19,8 +19,8 @@ export default function SurfacesDepartment({ departmentSlug, affiliateSlug }: { 
 
   useSeo({
     title: department
-      ? `${department.title} — Surfaces & Fixtures | Cabinet Dealz`
-      : "Surfaces & Fixtures | Cabinet Dealz",
+      ? `${department.title} — Surfaces & Fixtures | Old Guys Cabinetry`
+      : "Surfaces & Fixtures | Old Guys Cabinetry",
     description: department?.description,
   });
 

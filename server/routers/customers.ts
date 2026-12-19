@@ -327,7 +327,7 @@ export const customersRouter = router({
   becomeContractor: protectedProcedure.mutation(async () => {
     throw new TRPCError({
       code: "FORBIDDEN",
-      message: "Contractor access is approved by CabinetDealz. Apply from the contractor page.",
+      message: "Contractor access is approved by Old Guys Cabinetry. Apply from the contractor page.",
     });
   }),
 });

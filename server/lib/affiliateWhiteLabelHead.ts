@@ -135,7 +135,7 @@ function injectAffiliateNoscript(
 /**
  * Replaces the platform head before a white-label affiliate SPA is delivered.
  * This prevents a pre-JavaScript tab, bookmark, crawler, or share preview from
- * seeing Cabinet Dealz text or imagery while the client retrieves storefront data.
+ * seeing Old Guys Cabinetry text or imagery while the client retrieves storefront data.
  */
 export function injectAffiliateWhiteLabelHead(
   html: string,
@@ -185,7 +185,7 @@ export function injectAffiliateWhiteLabelHead(
   out = replaceOrInsertIcon(out, "icon", favicon);
   out = replaceOrInsertIcon(out, "apple-touch-icon", favicon);
   // The shared platform PWA manifest carries the platform name. An affiliate
-  // should not install a browser app that exposes Cabinet Dealz branding.
+  // should not install a browser app that exposes Old Guys Cabinetry branding.
   out = out.replace(/<link\s+rel=["']manifest["'][^>]*>\s*/i, "");
   if (canonicalUrl && indexable) {
     out = replaceAffiliateSeoJsonLd(out, [

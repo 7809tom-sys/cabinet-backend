@@ -19,7 +19,7 @@ const PAGE_BOTTOM = 720;
 const MARK_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 64 64">
   <rect width="64" height="64" rx="14" fill="#0f1f3d"/>
   <text x="50%" y="54%" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, sans-serif" font-weight="700" font-size="30">
-    <tspan fill="#ffffff">C</tspan><tspan fill="#d9a441">D</tspan>
+    <tspan fill="#ffffff">O</tspan><tspan fill="#d9a441">G</tspan>
   </text>
 </svg>`;
 
@@ -79,8 +79,8 @@ function drawMark(doc: Pdf, x: number, y: number, size: number) {
   doc.save();
   doc.roundedRect(x, y, size, size, size * 0.22).fill("#0f1f3d");
   doc.font("Helvetica-Bold").fontSize(size * 0.42);
-  doc.fillColor("#ffffff").text("C", x + size * 0.1, y + size * 0.28, { lineBreak: false, width: size * 0.38 });
-  doc.fillColor("#d9a441").text("D", x + size * 0.46, y + size * 0.28, { lineBreak: false, width: size * 0.4 });
+  doc.fillColor("#ffffff").text("O", x + size * 0.1, y + size * 0.28, { lineBreak: false, width: size * 0.38 });
+  doc.fillColor("#d9a441").text("G", x + size * 0.46, y + size * 0.28, { lineBreak: false, width: size * 0.4 });
   doc.restore();
 }
 

@@ -2,18 +2,18 @@ import { describe, expect, it } from "vitest";
 import { injectAffiliateWhiteLabelHead } from "./affiliateWhiteLabelHead";
 
 const platformHead = `<!doctype html><html><head>
-  <title>Cabinet Dealz — Professional Cabinet Platform</title>
-  <meta name="description" content="Cabinet Dealz platform description" />
+  <title>Old Guys Cabinetry — Professional Cabinet Platform</title>
+  <meta name="description" content="Old Guys Cabinetry platform description" />
   <meta name="theme-color" content="#0f1f3d" />
   <link rel="icon" href="/favicon.svg" />
   <link rel="apple-touch-icon" href="/favicon.svg" />
   <link rel="manifest" href="/manifest.json" />
-  <meta property="og:site_name" content="Cabinet Dealz" />
-  <meta property="og:title" content="Cabinet Dealz" />
-  <meta property="og:description" content="Cabinet Dealz platform description" />
+  <meta property="og:site_name" content="Old Guys Cabinetry" />
+  <meta property="og:title" content="Old Guys Cabinetry" />
+  <meta property="og:description" content="Old Guys Cabinetry platform description" />
   <meta property="og:image" content="https://cdn.example/cabinet-dealz.png" />
-  <meta name="twitter:title" content="Cabinet Dealz" />
-  <meta name="twitter:description" content="Cabinet Dealz platform description" />
+  <meta name="twitter:title" content="Old Guys Cabinetry" />
+  <meta name="twitter:description" content="Old Guys Cabinetry platform description" />
   <meta name="twitter:image" content="https://cdn.example/cabinet-dealz.png" />
 </head><body></body></html>`;
 
@@ -57,7 +57,7 @@ describe("affiliate white-label HTML head", () => {
     expect(html).toContain('"sameAs":["https://www.facebook.com/reaves-way-cabinet-shop"]');
     expect(html).not.toContain("not-a-profile");
     expect(html).toContain('rel="icon" href="https://cdn.example/reaves-way-logo.png"');
-    expect(html).not.toContain("Cabinet Dealz");
+    expect(html).not.toContain("Old Guys Cabinetry");
     expect(html).not.toContain("cabinet-dealz.png");
     expect(html).not.toContain('rel="manifest"');
   });
@@ -71,7 +71,7 @@ describe("affiliate white-label HTML head", () => {
 
     expect(html).toContain("Neutral Store");
     expect(html).toContain('rel="icon" href="data:image/svg+xml,');
-    expect(html).not.toContain("Cabinet Dealz");
+    expect(html).not.toContain("Old Guys Cabinetry");
     expect(html).not.toContain('property="og:image"');
     expect(html).not.toContain('name="twitter:image"');
   });

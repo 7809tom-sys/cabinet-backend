@@ -18,7 +18,7 @@ export interface NetsuiteOrderLine {
   poSku?: string | null;
   masterCode?: string | null;
   rawCode?: string | null;
-  /** Distributor description (supplierDescription). Not the Cabinet Dealz catalog name. */
+  /** Distributor description (supplierDescription). Not the Old Guys Cabinetry catalog name. */
   description?: string | null;
   /** Distributor's own product name, beside the SKU. The unmapped flag when no SKU mapped. */
   distributorItemName?: string | null;

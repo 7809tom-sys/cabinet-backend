@@ -77,9 +77,9 @@ export default function RoomLayouts() {
     <div className="min-h-[calc(100vh-8rem)] bg-[radial-gradient(circle_at_10%_5%,hsl(var(--primary)/0.14),transparent_28%),linear-gradient(180deg,hsl(var(--muted)/0.4),transparent_48%)]">
       <section className="container py-10 sm:py-16">
         <div className="mx-auto max-w-4xl text-center">
-          <Badge className="mb-4 gap-1.5 px-3 py-1"><Sparkles className="h-3.5 w-3.5" /> Cabinet Dealz Room Planner</Badge>
+          <Badge className="mb-4 gap-1.5 px-3 py-1"><Sparkles className="h-3.5 w-3.5" /> Old Guys Cabinetry Room Planner</Badge>
           <h1 className="font-serif text-4xl font-bold tracking-tight sm:text-6xl">Start with your room.<br /><span className="text-primary">Finish with real cabinets.</span></h1>
-          <p className="mx-auto mt-5 max-w-2xl text-base leading-relaxed text-muted-foreground sm:text-lg">Choose a room shape and starter layout, then continue into the Cabinet Dealz designer. We only suggest cabinets that are active, published, available, and orderable for the distributor and door style you choose.</p>
+          <p className="mx-auto mt-5 max-w-2xl text-base leading-relaxed text-muted-foreground sm:text-lg">Choose a room shape and starter layout, then continue into the Old Guys Cabinetry designer. We only suggest cabinets that are active, published, available, and orderable for the distributor and door style you choose.</p>
           <div className="mx-auto mt-8 grid max-w-3xl grid-cols-4 gap-1 rounded-xl border bg-background/80 p-1 shadow-sm" aria-label="Guided room design progress">
             {GUIDED_ROOM_WORKFLOW_STEPS.map(({ step, label }) => {
               const { active, complete } = guidedRoomWorkflowStepState(workflowStage, step);

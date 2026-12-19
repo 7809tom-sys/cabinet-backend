@@ -35,7 +35,7 @@ export default function CheckoutSuccess() {
   if (checkout.isLoading || (checkout.data?.paymentPending && !checkout.data.paid)) {
     return (
       <CheckoutPanel icon={<Loader2 className="h-7 w-7 animate-spin text-[var(--color-navy)]" />} title="Confirming your Stripe payment">
-        Stripe is confirming this payment with CabinetDealz. Please do not submit payment again; this page updates automatically.
+        Stripe is confirming this payment with Old Guys Cabinetry. Please do not submit payment again; this page updates automatically.
       </CheckoutPanel>
     );
   }
@@ -43,7 +43,7 @@ export default function CheckoutSuccess() {
   if (checkout.error || !checkout.data) {
     return (
       <CheckoutPanel icon={<CircleAlert className="h-7 w-7 text-destructive" />} title="We could not confirm this checkout yet">
-        The payment session cannot be found. If you completed payment, please contact CabinetDealz support with your Stripe receipt.
+        The payment session cannot be found. If you completed payment, please contact Old Guys Cabinetry support with your Stripe receipt.
       </CheckoutPanel>
     );
   }

@@ -551,11 +551,11 @@ export const distributorPortalRouter = router({
       // re-uploading it or replacing it with an external URL.
       catalogPdfUrl: z.string().trim().max(512).refine(
         (value) => !value || /^https?:\/\//i.test(value) || value.startsWith("/manus-storage/"),
-        "Catalog resource must be an http(s) URL or a CabinetDealz storage path."
+        "Catalog resource must be an http(s) URL or a Old Guys Cabinetry storage path."
       ),
       specBookPdfUrl: z.string().trim().max(512).refine(
         (value) => !value || /^https?:\/\//i.test(value) || value.startsWith("/manus-storage/"),
-        "Spec-book resource must be an http(s) URL or a CabinetDealz storage path."
+        "Spec-book resource must be an http(s) URL or a Old Guys Cabinetry storage path."
       ),
     }))
     .mutation(async ({ ctx, input }) => {
@@ -1127,7 +1127,7 @@ export const distributorPortalRouter = router({
 		    return draft ?? null;
 		  }),
 
-		/** Save incomplete sheet work without entering the CabinetDealz review queue. */
+		/** Save incomplete sheet work without entering the Old Guys Cabinetry review queue. */
 		saveDoorMeasurementDraft: withVendorFeature("door_styles")
 		  .input(z.object({
 		    distributorId: z.number().optional(),
@@ -1240,7 +1240,7 @@ export const distributorPortalRouter = router({
 		/**
 		 * Record the exact measurements a vendor took from a supplied sample door.
 		 * This is an official first-party source record, but it is intentionally
-		 * pending until CabinetDealz confirms the physical sample before Designer
+		 * pending until Old Guys Cabinetry confirms the physical sample before Designer
 		 * frame geometry is changed.
 		 */
 		submitDoorMeasurement: withVendorFeature("door_styles")
@@ -1302,7 +1302,7 @@ export const distributorPortalRouter = router({
 		    return { id: Number((result as { insertId?: number }).insertId), status: "pending" as const, citation };
 		  }),
 
-		/** CabinetDealz-only queue for confirming physical sample measurements. */
+		/** Old Guys Cabinetry-only queue for confirming physical sample measurements. */
 		listDoorMeasurementSubmissions: adminProcedure
 		  .input(z.object({ status: z.enum(["pending", "approved", "rejected", "all"]).default("pending"), limit: z.number().int().min(1).max(200).default(100) }).optional())
 		  .query(async ({ input }) => {
@@ -1336,7 +1336,7 @@ export const distributorPortalRouter = router({
 		    if (!submission) throw new TRPCError({ code: "NOT_FOUND", message: "Measurement submission not found." });
 		    if (submission.status !== "pending") throw new TRPCError({ code: "BAD_REQUEST", message: "This measurement submission was already reviewed." });
 		    if (input.approve && !input.physicalSampleMeasured) {
-		      throw new TRPCError({ code: "BAD_REQUEST", message: "Confirm that CabinetDealz measured the physical sample before approving it for Designer." });
+		      throw new TRPCError({ code: "BAD_REQUEST", message: "Confirm that Old Guys Cabinetry measured the physical sample before approving it for Designer." });
 		    }
 		    if (input.approve && (input.railWidth == null || input.stileWidth == null)) {
 		      throw new TRPCError({ code: "BAD_REQUEST", message: "Enter both team-measured rail and stile widths before approving Designer geometry." });

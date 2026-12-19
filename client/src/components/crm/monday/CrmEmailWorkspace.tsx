@@ -124,7 +124,7 @@ export function CrmEmailWorkspaceView({
   settings: PublicAffiliateEmailSettings | null;
   connections: EmailConnectionRow[];
   prefill: EmailPrefill | null;
-  /** Cabinet Dealz address used when the store leaves its copy field blank. */
+  /** Old Guys Cabinetry address used when the store leaves its copy field blank. */
   invoiceCopyDefault?: string;
   setupInitiallyOpen?: boolean;
   onSend: (input: { dealId: number; to: string; subject: string; body: string; html: string; draftId?: number }) => Promise<void>;
@@ -182,7 +182,7 @@ export function CrmEmailWorkspaceView({
     contactName: selected?.contactName || prefill?.contactName || "",
     contactEmail: to,
     dealTitle: selected?.title || prefill?.dealTitle || "",
-    storeName: prefill?.storeName || "Cabinet Dealz",
+    storeName: prefill?.storeName || "Old Guys Cabinetry",
     estimatedValue: selected?.estimatedValue != null ? String(selected.estimatedValue) : prefill?.estimatedValue || "",
     stage: selected?.stage || prefill?.stage || "",
     designLink: prefill?.designLink || "",
@@ -219,7 +219,7 @@ export function CrmEmailWorkspaceView({
             <span className="block text-sm font-semibold text-[#1a2b4a]">Email setup</span>
             <span className="text-xs text-slate-500">
               {audience === "affiliate"
-                ? "Customer quotes, invoices, design links, and follow-ups leave from your own address. Cabinet Dealz receives a copy of every invoice."
+                ? "Customer quotes, invoices, design links, and follow-ups leave from your own address. Old Guys Cabinetry receives a copy of every invoice."
                 : "Each store's own mailbox carries its customer mail. Reply-to uses each store's saved address."}
             </span>
           </span>
@@ -276,12 +276,12 @@ export function CrmEmailWorkspaceView({
                 <Field label="From address"><Input value={setup.smtpFrom} onChange={(event) => setSetup({ ...setup, smtpFrom: event.target.value })} /></Field>
                 <Field label="From name"><Input value={setup.fromName} onChange={(event) => setSetup({ ...setup, fromName: event.target.value })} /></Field>
                 <Field label="Reply-to"><Input value={setup.replyTo} onChange={(event) => setSetup({ ...setup, replyTo: event.target.value })} /></Field>
-                <Field label="Invoice copy for Cabinet Dealz">
-                  <Input value={setup.invoiceCopyEmail} placeholder={invoiceCopyDefault || "Cabinet Dealz admin address"} onChange={(event) => setSetup({ ...setup, invoiceCopyEmail: event.target.value })} />
+                <Field label="Invoice copy for Old Guys Cabinetry">
+                  <Input value={setup.invoiceCopyEmail} placeholder={invoiceCopyDefault || "Old Guys Cabinetry admin address"} onChange={(event) => setSetup({ ...setup, invoiceCopyEmail: event.target.value })} />
                 </Field>
                 <label className="flex items-center gap-2 text-sm md:col-span-2">
                   <input type="checkbox" checked={setup.enabled} onChange={(event) => setSetup({ ...setup, enabled: event.target.checked })} />
-                  Send customer email from this mailbox (off keeps the Cabinet Dealz sender)
+                  Send customer email from this mailbox (off keeps the Old Guys Cabinetry sender)
                 </label>
                 <label className="text-xs font-medium text-slate-600 md:col-span-2">Signature
                   <textarea className="mt-1 min-h-20 w-full rounded-md border px-2 py-2 text-sm" value={setup.signatureHtml} onChange={(event) => setSetup({ ...setup, signatureHtml: event.target.value })} />
@@ -304,7 +304,7 @@ export function CrmEmailWorkspaceView({
                 <p className="text-xs text-slate-500 md:col-span-2">
                   {settings?.configured
                     ? `Customer mail is currently sent from ${settings.contactEmail || settings.smtpUser}.`
-                    : "While this is off or incomplete, customer mail keeps using the Cabinet Dealz sender."}
+                    : "While this is off or incomplete, customer mail keeps using the Old Guys Cabinetry sender."}
                 </p>
               </div>
             ) : (
@@ -437,7 +437,7 @@ export function CrmEmailWorkspaceView({
             <Button type="button" variant="outline" onClick={() => onSaveDraft({ id: draftId, dealId: dealId === "" ? null : dealId, toEmail: to, subject, bodyHtml: html() })}>Save draft</Button>
             {draftId != null && <Button type="button" variant="ghost" onClick={() => onDeleteDraft(draftId)}>Delete draft</Button>}
           </div>
-          <p className="text-xs text-slate-500">Mail goes out only when you click Send. Affiliate deals use that store's mailbox, or Cabinet Dealz with the store name and public reply-to.</p>
+          <p className="text-xs text-slate-500">Mail goes out only when you click Send. Affiliate deals use that store's mailbox, or Old Guys Cabinetry with the store name and public reply-to.</p>
         </form>
       </div>
 

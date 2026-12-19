@@ -87,7 +87,7 @@ export type StoredAffiliateEmailSettings = {
   smtpSecure?: boolean | null;
   /** The affiliate's own customer-facing address, also the test-email target. */
   contactEmail?: string | null;
-  /** Where Cabinet Dealz receives a copy of every invoice. Blank uses the platform default. */
+  /** Where Old Guys Cabinetry receives a copy of every invoice. Blank uses the platform default. */
   invoiceCopyEmail?: string | null;
   smtpUser: string;
   lastTestedAt?: Date | string | null;
@@ -361,7 +361,7 @@ export function summarizeAffiliatePipelines(
     if (!row) {
       row = {
         affiliateId,
-        name: affiliateId == null ? "Cabinet Dealz (house)" : names[affiliateId] ?? `Affiliate #${affiliateId}`,
+        name: affiliateId == null ? "Old Guys Cabinetry (house)" : names[affiliateId] ?? `Affiliate #${affiliateId}`,
         openCount: 0,
         openValue: 0,
         wonCount: 0,

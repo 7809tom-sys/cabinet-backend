@@ -98,7 +98,7 @@ export function normalizeSmtpPort(value: number | string | null | undefined): nu
 }
 
 /**
- * Where Cabinet Dealz receives a copy of every invoice. The affiliate's saved
+ * Where Old Guys Cabinetry receives a copy of every invoice. The affiliate's saved
  * value wins; otherwise the configured platform admin address.
  */
 export function invoiceCopyRecipient(

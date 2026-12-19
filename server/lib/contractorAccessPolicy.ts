@@ -195,7 +195,7 @@ export function firstApprovedContractorClaim<T extends ContractorApprovalClaim>(
 
 /**
  * An approval from another store blocks this one. A request with no store
- * (CabinetDealz direct) is blocked by any store that already approved the
+ * (Old Guys Cabinetry direct) is blocked by any store that already approved the
  * contractor, so a house row cannot sit beside an affiliate's claim.
  */
 export function conflictingApprovedAffiliate<T extends ContractorApprovalClaim>(

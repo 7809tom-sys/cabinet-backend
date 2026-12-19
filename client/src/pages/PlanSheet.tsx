@@ -16,7 +16,7 @@ import { useSeo } from "@/hooks/useSeo";
  * Design choices:
  * - 1/4" grid (every square = 3 real inches at the printed scale key), with a
  *   bolder line every 4 squares (= 1 ft) so it reads like architect's paper.
- * - Header carries the CabinetDealz brand mark + project / customer / date
+ * - Header carries the Old Guys Cabinetry brand mark + project / customer / date
  *   fields and a scale key, plus a QR to the live Design Tool.
  * - A dedicated print stylesheet hides the on-screen controls and fits one
  *   sheet to a US-Letter page.

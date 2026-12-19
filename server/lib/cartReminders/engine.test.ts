@@ -86,7 +86,7 @@ function setup(options: {
   const deps: CartReminderDeps = {
     store,
     env: {
-      businessName: "CabinetDealz",
+      businessName: "Old Guys Cabinetry",
       publicBaseUrl: "https://www.cabinetdealz.com",
       mailingAddress: options.mailingAddress ?? "",
       ownerEmail: OWNER,
@@ -181,7 +181,7 @@ describe("runCartReminderTick", () => {
       expect(t.marks[0].reason).toBe("store has cart reminders off");
     });
 
-    it("sends from the main CabinetDealz address, in the store's name, when the store has no mailbox", async () => {
+    it("sends from the main Old Guys Cabinetry address, in the store's name, when the store has no mailbox", async () => {
       const t = setup({
         settings: { testMode: false },
         carts: [cart({ affiliateId: 7 })],
@@ -226,7 +226,7 @@ describe("runCartReminderTick", () => {
     });
   });
 
-  it("in live mode leaves CabinetDealz's own carts waiting until a postal address is set", async () => {
+  it("in live mode leaves Old Guys Cabinetry's own carts waiting until a postal address is set", async () => {
     const t = setup({ settings: { testMode: false }, carts: [cart(), cart({ id: 2, affiliateId: 7 })], stores: { 7: {} } });
     await runCartReminderTick(t.deps);
     expect(t.listCalls).toEqual([false]);
@@ -253,7 +253,7 @@ describe("runCartReminderTick", () => {
 });
 
 describe("cartReminderBlockers", () => {
-  const env = { businessName: "CabinetDealz", publicBaseUrl: "https://www.cabinetdealz.com", mailingAddress: "", ownerEmail: OWNER };
+  const env = { businessName: "Old Guys Cabinetry", publicBaseUrl: "https://www.cabinetdealz.com", mailingAddress: "", ownerEmail: OWNER };
   it("names the switch when it is off", () => {
     expect(cartReminderBlockers(env, { enabled: false, testMode: true, dailyCap: 25 })).toHaveLength(1);
   });
@@ -265,7 +265,7 @@ describe("cartReminderBlockers", () => {
 
 describe("renderCartReminder", () => {
   const base = {
-    storeName: "CabinetDealz",
+    storeName: "Old Guys Cabinetry",
     storeSlug: null,
     publicBaseUrl: "https://www.cabinetdealz.com",
     mailingAddress: "123 Main St, Tampa, FL",

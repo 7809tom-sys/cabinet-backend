@@ -284,7 +284,7 @@ export const genericCabinetsRouter = router({
     }),
 
   /**
-   * Creates or edits one CabinetDealz master cabinet from the complete Catalog form.
+   * Creates or edits one Old Guys Cabinetry master cabinet from the complete Catalog form.
    * A draft is intentionally hidden from catalog/designer. Every saved item requires
    * an available supplier source with a positive price so the master catalog never
    * accumulates an unpriced product that could later be exposed by mistake.

@@ -5,9 +5,9 @@
 // delivered through that mailbox so the customer sees the affiliate's address.
 // Otherwise the platform sender is used exactly as before.
 //
-// Cabinet Dealz must still see every invoice that the platform helps collect,
+// Old Guys Cabinetry must still see every invoice that the platform helps collect,
 // so an invoice send always adds a BCC copy to the affiliate's invoice-copy
-// address, which defaults to the Cabinet Dealz admin address.
+// address, which defaults to the Old Guys Cabinetry admin address.
 
 import { eq } from "drizzle-orm";
 import { affiliateEmailSettings } from "../../drizzle/schema";
@@ -30,7 +30,7 @@ import { decryptEmailSettingsPassword } from "./emailSettingsCrypto";
 type Database = NonNullable<Awaited<ReturnType<typeof getDb>>>;
 
 /**
- * Cabinet Dealz receives a copy of every invoice sent through the platform.
+ * Old Guys Cabinetry receives a copy of every invoice sent through the platform.
  * An explicit value is used verbatim; a blank value falls back to this address.
  */
 export function platformInvoiceCopyAddress(env: NodeJS.ProcessEnv = process.env): string {
@@ -147,7 +147,7 @@ export type AffiliateDeliveryInput = {
   html: string;
   replyTo?: string;
   attachments?: EmailAttachment[];
-  /** Invoices get a Cabinet Dealz copy on BCC. */
+  /** Invoices get a Old Guys Cabinetry copy on BCC. */
   invoice?: boolean;
 };
 
@@ -163,7 +163,7 @@ export type AffiliateDeliveryResult = SendEmailResult & {
  *
  * The affiliate sender wins; anything short of a complete, enabled row uses the
  * shared platform sender. Invoice copies are added here so every invoice path
- * (CRM invoice PDF, order receipt) copies Cabinet Dealz without each caller
+ * (CRM invoice PDF, order receipt) copies Old Guys Cabinetry without each caller
  * remembering to do it.
  *
  * `prepared` lets the caller reuse the row it already resolved, so the From the

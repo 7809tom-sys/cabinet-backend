@@ -373,7 +373,7 @@ export async function createEmailUser(params: {
       .where(and(eq(vendorLines.inviteToken, params.inviteToken), eq(vendorLines.isApproved, true)))
       .limit(1);
     if (!vendorLine) {
-      throw new Error("This supplier setup link is invalid or has already been used. Ask Cabinet Dealz for a new link.");
+      throw new Error("This supplier setup link is invalid or has already been used. Ask Old Guys Cabinetry for a new link.");
     }
     if (!isOwner) {
       role = "distributor";

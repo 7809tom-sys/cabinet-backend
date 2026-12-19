@@ -932,7 +932,7 @@ describe("contractorAccess", () => {
     expect(await caller({ id: 9, role: "partner", email: "ada@shop.test" }).approvingStore()).toBeNull();
   });
 
-  it("reports no store for a contractor approved directly by CabinetDealz", async () => {
+  it("reports no store for a contractor approved directly by Old Guys Cabinetry", async () => {
     userRows.push({ id: 8, role: "contractor", email: "pat@shop.test", emailLower: "pat@shop.test" });
     requestRows.push({
       id: 1,
