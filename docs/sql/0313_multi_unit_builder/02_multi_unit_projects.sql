@@ -7,7 +7,7 @@ CREATE TABLE IF NOT EXISTS cabinet_dealz.multi_unit_projects (
   userId INT NOT NULL,
   name VARCHAR(200) NOT NULL,
   location VARCHAR(256) NULL,
-  projectType ENUM('apartment','hotel','mixed_use','other') NOT NULL DEFAULT 'apartment',
+  projectType ENUM('apartment','hotel','mixed_use','other','bathroom_builder') NOT NULL DEFAULT 'apartment',
   totalUnitCount INT NOT NULL DEFAULT 0,
   finishType ENUM('paint','stain') NOT NULL DEFAULT 'paint',
   finishColorCode VARCHAR(32) NULL,

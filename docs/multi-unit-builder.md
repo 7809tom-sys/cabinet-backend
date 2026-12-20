@@ -4,7 +4,8 @@ Multi-Unit Builder is a new mode inside the existing Cabinet Deals designer. It
 does not replace or fork the designer: a builder signs in, creates a project,
 adds each distinct floor plan once, gives that plan a unit count, and opens each
 room design in the normal Designer. The builder receives one rolled-up build list
-and a container estimate.
+and a container estimate. Bathroom builder projects use the existing Bathroom
+Designer (`?room=bathroom`); there is no second bathroom designer.
 
 > **Current rollout:** `MULTI_UNIT_BUILDER_ADMIN_ONLY` is `true` in
 > `shared/multiUnitBuilder.ts` (both repos). Only the Cabinet Deals **admin** role
@@ -17,14 +18,15 @@ and a container estimate.
 
 1. A signed-in user opens **Multi-Unit Builder** (top navigation → More, or
    `/multi-unit-builder`) and creates a project: name, location, total units,
-   apartment or hotel.
+   apartment, hotel, mixed-use, other, or **Bathroom builder**.
 2. The builder adds a floor plan (called a room type for hotels) and enters how
    many units use it. The plan is created with its usual room designs:
    kitchen, bathroom, laundry and closets for apartments; bathroom, vanity,
-   closets and room furniture for hotels.
+   closets and room furniture for hotels. A **Bathroom builder** plan starts with
+   bathroom and vanity rooms only.
 3. Each room is designed in the normal `/design` route with Instant Design, the
    NKBA rules engine and the entire catalog. The Designer opens in the room type
-   of that room.
+   of that room. Bathroom and Vanity rooms open the existing Bathroom Designer.
 4. The navy **Multi-Unit Builder** bar in the Designer saves the room plan to
    the project. Physical conflicts and NKBA attention findings block the save
    until they are resolved. The same save stores the normal `kitchen_designs`
@@ -108,7 +110,9 @@ Run `docs/sql/0313_multi_unit_builder.tidb.sql` once in TiDB Cloud. It is not
 applied automatically. If your SQL editor rejects the combined file or runs only
 one statement per click, use the 14 one-statement files in
 `docs/sql/0313_multi_unit_builder/` in numeric order instead (the folder's
-`README.md` has the run order and verification query). The migration seeds:
+`README.md` has the run order and verification query). On an existing Multi-Unit
+database, also run `docs/sql/0320_multi_unit_bathroom_builder.tidb.sql` to add
+the Bathroom builder project type to the enum. The migration seeds:
 
 - Milestone Cabinetry (factory, not yet live),
 - Cabo Cabinetry (factory, not yet live),

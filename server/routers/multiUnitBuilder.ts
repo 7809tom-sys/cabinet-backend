@@ -42,6 +42,7 @@ import {
   MULTI_UNIT_ASSEMBLY_TYPES,
   MULTI_UNIT_FINISH_TYPES,
   MULTI_UNIT_PARTNER_TYPES,
+  MULTI_UNIT_PROJECT_TYPES,
   canApproveSample,
   canUseMultiUnitBuilder,
   canEditBatches,
@@ -51,6 +52,7 @@ import {
   canReleaseToProduction,
   canRequestQuoteSample,
   canSubmitQuoteRequests,
+  defaultMultiUnitRoomsFor,
   finishStandardFor,
   finishStandardLabel,
   multiUnitFinishMappingKey,
@@ -176,28 +178,6 @@ async function touchProject(db: Awaited<ReturnType<typeof requireDb>>, projectId
   }
 }
 
-/**
- * Every unit has more than a kitchen. Adding a plan starts with the room
- * designs that plan needs; the builder can add, rename or remove rooms, but a
- * room must be designed (or removed) before the plan can be quoted.
- */
-function defaultRoomsFor(projectType: string): Array<{ name: string; roomType: string }> {
-  if (projectType === "hotel") {
-    return [
-      { name: "Bathroom", roomType: "Bathroom" },
-      { name: "Vanity", roomType: "Vanity" },
-      { name: "Closets", roomType: "Closets" },
-      { name: "Room furniture", roomType: "Room furniture" },
-    ];
-  }
-  return [
-    { name: "Kitchen", roomType: "Kitchen" },
-    { name: "Bathroom", roomType: "Bathroom" },
-    { name: "Laundry", roomType: "Laundry" },
-    { name: "Closets", roomType: "Closets" },
-  ];
-}
-
 async function findProjectRoom(
   db: Awaited<ReturnType<typeof requireDb>>,
   projectId: number,
@@ -287,7 +267,7 @@ export const multiUnitBuilderRouter = router({
       name: z.string().trim().min(2).max(200),
       location: nullableTrimmed(256),
       totalUnitCount: z.number().int().min(1).max(1_000_000),
-      projectType: z.enum(["apartment", "hotel", "mixed_use", "other"]).default("apartment"),
+      projectType: z.enum(MULTI_UNIT_PROJECT_TYPES).default("apartment"),
     }))
     .mutation(async ({ ctx, input }) => {
       const db = await requireDb();
@@ -581,7 +561,7 @@ export const multiUnitBuilderRouter = router({
       name: z.string().trim().min(2).max(200).optional(),
       location: nullableTrimmed(256),
       totalUnitCount: z.number().int().min(1).max(1_000_000).optional(),
-      projectType: z.enum(["apartment", "hotel", "mixed_use", "other"]).optional(),
+      projectType: z.enum(MULTI_UNIT_PROJECT_TYPES).optional(),
     }))
     .mutation(async ({ ctx, input }) => {
       const db = await requireDb();
@@ -689,7 +669,7 @@ export const multiUnitBuilderRouter = router({
         sortOrder: nextSort,
       });
       const planId = insertedId(result);
-      const rooms = defaultRoomsFor(project.projectType);
+      const rooms = defaultMultiUnitRoomsFor(project.projectType);
       await db.insert(multiUnitFloorPlanRooms).values(rooms.map((room, index) => ({
         floorPlanId: planId,
         name: room.name,

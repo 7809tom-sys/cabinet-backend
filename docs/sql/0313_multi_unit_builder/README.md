@@ -39,3 +39,7 @@ SHOW TABLES FROM cabinet_dealz LIKE 'multi_unit_%';
 It should return **13 rows**, including `multi_unit_projects`. If a single file
 fails, copy the error from the TiDB **Query log** for that file; that is the
 actual database error to fix.
+
+If these tables already exist from the earlier Multi-Unit release, also run
+`../0320_multi_unit_bathroom_builder.tidb.sql` after the files above. It adds the
+Bathroom builder project type used by the existing Bathroom Designer.
