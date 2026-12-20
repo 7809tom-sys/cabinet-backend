@@ -45,7 +45,7 @@ export default function Cart() {
   });
   const currentAffiliateSlug = affiliateSlugForStoreScope(storeScope);
   // Affiliate carts request that storefront's server-calculated sale price. The
-  // browser never refreshes them from CabinetDealz's generic homeowner/list price.
+  // browser never refreshes them from Old Guys Cabinetry's generic homeowner/list price.
   const isAffiliateCart = Boolean(currentAffiliateSlug);
   const money = (n: number | null): string =>
     n == null ? t("crt_quoted") : `$${n.toFixed(2)}`;

@@ -92,7 +92,7 @@ const PREVIEW_EXAMPLE = "/manus-storage/wizard_preview_example_f9579597.png";
 
 export default function SurfacesWizard() {
   useSeo({
-    title: "Build Your Kitchen — Surfaces & Fixtures Wizard | Cabinet Dealz",
+    title: "Build Your Kitchen — Surfaces & Fixtures Wizard | Old Guys Cabinetry",
     description:
       "A guided flow to choose flooring, backsplash tile, quartz countertops, sinks and faucets — with square-footage box math and an AI photoreal preview of your kitchen.",
   });
@@ -270,7 +270,7 @@ export default function SurfacesWizard() {
     if (!previewUrl) return;
     const a = document.createElement("a");
     a.href = previewUrl;
-    a.download = "cabinet-dealz-kitchen-preview.png";
+    a.download = "old-guys-cabinetry-kitchen-preview.png";
     a.target = "_blank";
     a.rel = "noopener";
     document.body.appendChild(a);

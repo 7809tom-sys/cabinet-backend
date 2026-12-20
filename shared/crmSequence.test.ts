@@ -134,7 +134,7 @@ describe("approved templates", () => {
       for (const step of [1, 2, 3] as const) {
         const body = SEQUENCE_TEMPLATES[segment][step].body;
         expect(body).not.toMatch(/\bTom\b/);
-        expect(body.endsWith("Cabinetdealz\nCabinetdealz line: [phone]\ncabinetdealz.com")).toBe(true);
+        expect(body.endsWith("Old Guys Cabinetry\nOld Guys Cabinetry line: [phone]\ncabinetdealz.com")).toBe(true);
         if (step === 1) {
           expect(body).not.toContain("[demo link]");
           expect(body).not.toMatch(/https?:/);
@@ -175,9 +175,9 @@ describe("approved templates", () => {
       notes: "fabricator_list_2026-11-26 | State: FL",
     }, config));
     expect(c[0].subject).toBe("Countertop jobs around Orlando. What's your radius?");
-    expect(c[0].text.startsWith("Hi Luis,\n\nCabinetdealz homeowners design kitchens in 3D and get a countertop estimate in Orlando.")).toBe(true);
+    expect(c[0].text.startsWith("Hi Luis,\n\nOld Guys Cabinetry homeowners design kitchens in 3D and get a countertop estimate in Orlando.")).toBe(true);
     expect(c[2].subject).toBe("Orlando countertops, last note");
-    expect(c[0].text).toContain("Cabinetdealz line: ⚠ [phone]");
+    expect(c[0].text).toContain("Old Guys Cabinetry line: ⚠ [phone]");
   });
 });
 
@@ -203,11 +203,11 @@ describe("business-day spacing", () => {
 });
 
 describe("from display name", () => {
-  it("uses Cabinetdealz and drops a personal name from the configured From header", () => {
-    expect(cabinetdealzFromHeader("Tom at CabinetDealz <orders@cabinetdealz.com>")).toBe("Cabinetdealz <orders@cabinetdealz.com>");
-    expect(cabinetdealzFromHeader("orders@cabinetdealz.com")).toBe("Cabinetdealz <orders@cabinetdealz.com>");
+  it("uses Old Guys Cabinetry and drops a personal name from the configured From header", () => {
+    expect(cabinetdealzFromHeader("Tom at CabinetDealz <orders@cabinetdealz.com>")).toBe("Old Guys Cabinetry <orders@cabinetdealz.com>");
+    expect(cabinetdealzFromHeader("orders@cabinetdealz.com")).toBe("Old Guys Cabinetry <orders@cabinetdealz.com>");
     expect(cabinetdealzFromHeader("")).toBeUndefined();
-    expect(CABINETDEALZ_FROM_NAME).toBe("Cabinetdealz");
+    expect(CABINETDEALZ_FROM_NAME).toBe("Old Guys Cabinetry");
   });
 });
 

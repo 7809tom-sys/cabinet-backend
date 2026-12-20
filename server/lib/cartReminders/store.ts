@@ -271,7 +271,7 @@ export function createCartReminderStore(db: CartReminderDb): CartReminderStore {
         .where(eq(cartReminderSuppressions.email, clean))
         .limit(1);
       if (own) return true;
-      // Someone who unsubscribed from CabinetDealz follow-up email does not get these either.
+      // Someone who unsubscribed from Old Guys Cabinetry follow-up email does not get these either.
       const [outreach] = await db
         .select({ id: outreachSuppressions.id })
         .from(outreachSuppressions)

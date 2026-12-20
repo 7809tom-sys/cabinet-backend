@@ -95,7 +95,7 @@ export default function AffiliateWhiteLabelFields({
         <label className="flex items-center justify-between gap-3 text-sm"><span>Show public address</span><Switch checked={form.showPublicAddress} onCheckedChange={(value) => set("showPublicAddress", value)} /></label>
       </div>
       <label className="flex items-center justify-between gap-3 text-sm">
-        <span>Hide Cabinet Dealz branding on the storefront and designer</span>
+        <span>Hide Old Guys Cabinetry branding on the storefront and designer</span>
         <Switch checked={form.hidePlatformBranding} onCheckedChange={(value) => set("hidePlatformBranding", value)} />
       </label>
       <div className="grid gap-3 sm:grid-cols-2">

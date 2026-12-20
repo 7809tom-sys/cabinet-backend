@@ -26,7 +26,7 @@ const TAB_RANK = new Map(
 
 /**
  * Keep the locked storefront's category navigation in the cabinet-buying order
- * established by CabinetDealz. Categories not in the intentional sequence are
+ * established by Old Guys Cabinetry. Categories not in the intentional sequence are
  * retained and placed after the known tabs so an imported line cannot disappear.
  */
 export function sortStorefrontCategoryTabs(categories: readonly string[]): string[] {

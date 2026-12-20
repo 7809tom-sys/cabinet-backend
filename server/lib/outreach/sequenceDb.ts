@@ -501,7 +501,7 @@ async function ensureEnrollment(db: OutreachDb, deal: DealRow): Promise<{ id: nu
 
 function compliance(env: OutreachDeps["env"], token: string) {
   const unsub = unsubscribeUrl(env, token);
-  const why = "You're receiving this because Cabinetdealz is writing to shops and fabricators about its online kitchen designer.";
+  const why = "You're receiving this because Old Guys Cabinetry is writing to shops and fabricators about its online kitchen designer.";
   const text = ["—", why, `${CABINETDEALZ_FROM_NAME} · ${env.mailingAddress}`, `Unsubscribe: ${unsub}`].join("\n\n");
   const html = [
     `<hr style="border:none;border-top:1px solid #e5e7eb;margin:16px 0 12px">`,

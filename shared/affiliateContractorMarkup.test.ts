@@ -60,7 +60,7 @@ describe("affiliate contractor markup", () => {
     platformAffiliateMarkupBps: 500,
   };
 
-  it("applies 29% over a $120 affiliate tier cost, not over the $100 Cabinet Dealz cost", () => {
+  it("applies 29% over a $120 affiliate tier cost, not over the $100 Old Guys Cabinetry cost", () => {
     const row = { yourCost: 100, wholesalePrice: 80, listPrice: 250, category: "Base" };
     const settings = { ...SETTINGS, affiliateContractorCost: storeTier };
     expect(affiliateContractorSellPrice(row, SETTINGS, 29, {
@@ -69,7 +69,7 @@ describe("affiliate contractor markup", () => {
     })).toBe(154.8);
     expect(sellPriceForTier(row, settings, "contractor")).toBe(154.8);
     expect(sellPriceForTier(row, settings, "contractor")).not.toBe(129);
-    // Other tiers stay on Cabinet Dealz pricing, including a printed source list.
+    // Other tiers stay on Old Guys Cabinetry pricing, including a printed source list.
     expect(sellPriceForTier(row, settings, "homeowner")).toBe(158);
     expect(sellPriceForTier(row, settings, "wholesale")).toBe(125);
     expect(sellPriceForTier({ ...row, retailPriceBasis: "source_list" }, settings, "homeowner")).toBe(250);
@@ -85,7 +85,7 @@ describe("affiliate contractor markup", () => {
         platformAffiliateMarkupBps: 500,
       },
     };
-    // $100 Cabinet Dealz cost × 1.10 = $110 affiliate cost (legacy 5% ignored). 29% over that is $141.90.
+    // $100 Old Guys Cabinetry cost × 1.10 = $110 affiliate cost (legacy 5% ignored). 29% over that is $141.90.
     expect(sellPriceForTier({ yourCost: 100, category: "Base" }, settings, "contractor")).toBe(141.9);
   });
 

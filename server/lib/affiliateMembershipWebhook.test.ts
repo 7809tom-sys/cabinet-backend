@@ -173,7 +173,7 @@ describe("membership webhook routing", () => {
       event("invoice.paid", {
         id: "in_1",
         created: CREATED,
-        description: "Cabinet Dealz affiliate membership — monthly",
+        description: "Old Guys Cabinetry affiliate membership — monthly",
         billing_reason: "subscription_create",
         parent: {
           type: "subscription_details",
@@ -207,7 +207,7 @@ describe("membership webhook routing", () => {
       event("invoice.payment_failed", {
         id: "in_3",
         created: CREATED,
-        description: "Cabinet Dealz affiliate membership — monthly",
+        description: "Old Guys Cabinetry affiliate membership — monthly",
         parent: {
           type: "subscription_details",
           subscription_details: { subscription: "sub_777", metadata: membershipMetadata },

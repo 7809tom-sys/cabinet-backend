@@ -43,7 +43,7 @@ async function sendCustomerImageReadyEmail(
   const planUrl = `https://www.cabinetdealz.com/design?load=${request.kitchenDesignId}&preview=3d`;
   const text = `Hello,\n\nYour kitchen image is ready. Open your saved kitchen plan to view it: ${planUrl}\n\nThis image is linked to the verified plan you submitted.`;
   const html = `<p>Hello,</p><p><strong>Your kitchen image is ready.</strong></p><p><a href="${planUrl}">Open your saved kitchen plan and view the image</a></p><p>This image is linked to the verified plan you submitted.</p>`;
-  const subject = "Your CabinetDealz kitchen image is ready";
+  const subject = "Your Old Guys Cabinetry kitchen image is ready";
   try {
     if (request.crmDealId) {
       const [deal] = await db.select({ id: crmDeals.id, affiliateId: crmDeals.affiliateId }).from(crmDeals).where(eq(crmDeals.id, request.crmDealId)).limit(1);
@@ -55,7 +55,7 @@ async function sendCustomerImageReadyEmail(
           subject,
           text,
           html,
-          sentByName: "Cabinet Dealz",
+          sentByName: "Old Guys Cabinetry",
           activityBody: `Design image ready email sent to ${request.email}.`,
         });
         await db.update(designImageRequests).set({ imageReadyEmailSentAt: new Date() }).where(eq(designImageRequests.id, request.id));
@@ -77,7 +77,7 @@ async function sendCustomerImageReadyEmail(
       subject,
       text,
       html,
-      sentByName: "Cabinet Dealz",
+      sentByName: "Old Guys Cabinetry",
       activityBody: `Design image ready email sent to ${request.email}.`,
     });
     await db.update(designImageRequests).set({ imageReadyEmailSentAt: new Date() }).where(eq(designImageRequests.id, request.id));
@@ -116,7 +116,7 @@ export function readJpegDimensions(bytes: Buffer) {
 /**
  * Designer catalog assets are stored as relative `/manus-storage/...` paths,
  * while the protected image service needs an absolute fetchable reference.
- * Only that known CabinetDealz storage namespace is upgraded here; arbitrary
+ * Only that known Old Guys Cabinetry storage namespace is upgraded here; arbitrary
  * relative paths and untrusted hosts remain invalid.
  */
 export function normalizePhotoQualityMaterialUrl(value: unknown) {
@@ -127,7 +127,7 @@ export function normalizePhotoQualityMaterialUrl(value: unknown) {
   }
   // Earlier preview clients expanded the same trusted relative storage path
   // against a temporary `*.manus.space` deployment URL.  Normalize only that
-  // known storage namespace back to the permanent CabinetDealz host; arbitrary
+  // known storage namespace back to the permanent Old Guys Cabinetry host; arbitrary
   // paths and hosts continue through the strict validation below.
   try {
     const url = new URL(trimmed);
@@ -168,7 +168,7 @@ export function isDlWixDoorSampleUrl(value: string | URL): boolean {
 const safeMaterialUrl = z.preprocess(normalizePhotoQualityMaterialUrl, z.string().url().refine((value) => {
   const host = new URL(value).hostname.toLowerCase();
   return host === "www.cabinetdealz.com" || host.endsWith(".cabinetdealz.com") || host.endsWith("manuscdn.com") || host === "buildpelican.com" || isDlWixDoorSampleUrl(value);
-}, "Material references must be CabinetDealz or manufacturer image URLs."));
+}, "Material references must be Old Guys Cabinetry or manufacturer image URLs."));
 
 const vector3Schema = z.tuple([z.number().finite(), z.number().finite(), z.number().finite()]);
 const materialProvenanceSchema = z.object({
@@ -521,8 +521,8 @@ function manualAiPrompt(provenance: PhotoRenderProvenanceInput, references: Manu
   ].join("\n") : "";
   return [
     "Please design the kitchen. Do not alter or change the plan.",
-    "Use image 1 as the locked CabinetDealz kitchen plan and camera composition. Do not alter its layout, cabinets, fillers, countertop runs, appliances, fixtures, walls, doors, windows, island, dimensions, or viewpoint.",
-    "The remaining numbered cards are the exact selected CabinetDealz and Pelican product references. Apply each reference only to its matching existing surface or fixture. Do not introduce any product not shown on this board.",
+    "Use image 1 as the locked Old Guys Cabinetry kitchen plan and camera composition. Do not alter its layout, cabinets, fillers, countertop runs, appliances, fixtures, walls, doors, windows, island, dimensions, or viewpoint.",
+    "The remaining numbered cards are the exact selected Old Guys Cabinetry and Pelican product references. Apply each reference only to its matching existing surface or fixture. Do not introduce any product not shown on this board.",
     "Create a photorealistic architectural interior image with realistic lighting and physically plausible material texture.",
     areaInstructions,
     "Light staging is allowed and wanted: add only a plant, coffee cup, bowl, towel, cookbook, or similarly minimal kitchen accessory. Keep counters mostly clear so cabinet doors and drawers remain visible. Props must not cover the island cabinet faces.",
@@ -738,7 +738,7 @@ function exactPlanPrompt(summary: string, specification?: PhotoRenderProvenanceI
     : "";
   const scene = [
     "Create a genuinely photorealistic, high-end architectural interior photograph from the FIRST reference image—not a screenshot, wireframe, illustration, or a copy of the reference pixels.",
-    "The first image is a clear, wall-free cabinet crop of the exact locked CabinetDealz Designer plan and camera composition. It deliberately excludes every Designer room-wall mesh, including transparent or ghost walls. Treat no blank edge, translucent panel, crop boundary, or editor background in image 1 as a wall or architectural element to reproduce. Preserve its visible cabinets, fillers, countertops, appliances, sinks, faucets, windows, doors, islands, ceiling heights, fixtures, room dimensions, and camera framing exactly: do not add, remove, move, rotate, resize, substitute, merge, hide, or invent any of them. Do not change the camera angle, crop, viewpoint, or room dimensions.",
+    "The first image is a clear, wall-free cabinet crop of the exact locked Old Guys Cabinetry Designer plan and camera composition. It deliberately excludes every Designer room-wall mesh, including transparent or ghost walls. Treat no blank edge, translucent panel, crop boundary, or editor background in image 1 as a wall or architectural element to reproduce. Preserve its visible cabinets, fillers, countertops, appliances, sinks, faucets, windows, doors, islands, ceiling heights, fixtures, room dimensions, and camera framing exactly: do not add, remove, move, rotate, resize, substitute, merge, hide, or invent any of them. Do not change the camera angle, crop, viewpoint, or room dimensions.",
     "Use the following reference images only to improve physically plausible surface appearance for the exact matching selected cabinet finish, countertop, flooring, and backsplash. Use the material references only on their exact matching existing surfaces. Render realistic daylight, physically plausible soft contact shadows, true cabinet grain, countertop depth, metal, glass, tile texture, and surface reflections. Improve realism substantially while keeping geometry and composition locked.",
     specification ? `Perimeter cabinets are ${specification.perimeterCabinets.color ?? "the selected perimeter color"} ${specification.perimeterCabinets.doorStyle ?? "the selected door style"}. Island cabinets are ${specification.islandCabinets?.color ?? "not present"} ${specification.islandCabinets?.doorStyle ?? ""}. Do not change these colors or styles. Perimeter countertop: ${specification.perimeterCountertop ?? "selected"}. Island countertop: ${specification.islandCountertop ?? "none"}. Hardware: ${specification.hardware ?? "as shown"}. Appliances: ${specification.appliances.join(", ") || "only those shown"}.` : "",
     "FOLLOW THE KITCHEN PLAN ONLY. Image 1 is the complete list of cabinets: count the base, wall, tall, and island cabinets in it and render exactly that many, in exactly those positions, with the same widths, door and drawer counts, and gaps. Do not add a cabinet, a cabinet run, an island, a shelf unit, open shelving, a hutch, a pantry, or any furniture that is not in image 1. Empty wall space in image 1 must stay empty wall (a window, plain wall, or backsplash), never new cabinets. Props are the only additions.",
@@ -1173,7 +1173,7 @@ export const designPhotoRendersRouter = router({
           manualHandoffBoardUrl: storedBoard.url,
           manualPrompt: prompt,
           selectedPelicanReferences: references.map(({ title, detail, role, productId, pelicanCode, imageUrl }) => ({ title, detail, role, productId, pelicanCode, imageUrl })),
-          instruction: "Use the attached locked-plan reference board as one image in the chosen AI image generator, then upload the finished image to CabinetDealz Operations → Manual AI Renders.",
+          instruction: "Use the attached locked-plan reference board as one image in the chosen AI image generator, then upload the finished image to Old Guys Cabinetry Operations → Manual AI Renders.",
         },
       });
       await db.update(designImageRequests).set({
@@ -1192,8 +1192,8 @@ export const designPhotoRendersRouter = router({
           to: recipients[0]!,
           cc: recipients.slice(1),
           subject: `Manual AI kitchen render ready — saved plan #${design.id}`,
-          text: `A verified CabinetDealz customer requested a manual AI kitchen render.\n\nSaved plan: ${planUrl}\nReference board: ${storedBoard.url}\n\nUse the attached JPEG as one reference image. Then upload the finished image in Administration → Operations → Manual AI Renders.\n\nAI instruction:\n${prompt}`,
-          html: `<p><strong>A verified CabinetDealz customer requested a manual AI kitchen render.</strong></p><p><a href="${planUrl}">Open the exact saved kitchen plan</a></p><p>The attached reference board contains the locked plan plus the selected CabinetDealz and Pelican product references. Use it as one reference image in the AI generator, then upload the finished image through <strong>Administration → Operations → Manual AI Renders</strong>.</p><p><strong>AI instruction</strong></p><pre style="white-space:pre-wrap;font-family:Arial,sans-serif">${xmlEscape(prompt)}</pre>`,
+          text: `A verified Old Guys Cabinetry customer requested a manual AI kitchen render.\n\nSaved plan: ${planUrl}\nReference board: ${storedBoard.url}\n\nUse the attached JPEG as one reference image. Then upload the finished image in Administration → Operations → Manual AI Renders.\n\nAI instruction:\n${prompt}`,
+          html: `<p><strong>A verified Old Guys Cabinetry customer requested a manual AI kitchen render.</strong></p><p><a href="${planUrl}">Open the exact saved kitchen plan</a></p><p>The attached reference board contains the locked plan plus the selected Old Guys Cabinetry and Pelican product references. Use it as one reference image in the AI generator, then upload the finished image through <strong>Administration → Operations → Manual AI Renders</strong>.</p><p><strong>AI instruction</strong></p><pre style="white-space:pre-wrap;font-family:Arial,sans-serif">${xmlEscape(prompt)}</pre>`,
           attachments: [
             { filename: `cabinetdealz-plan-${design.id}-ai-reference.jpg`, content: boardBytes, contentType: "image/jpeg" },
             { filename: `cabinetdealz-plan-${design.id}-ai-instructions.txt`, content: prompt, contentType: "text/plain" },
@@ -1259,7 +1259,7 @@ export const designPhotoRendersRouter = router({
         throw new Error("A completed image is already attached to this saved plan.");
       }
       const storedImageUrl = verifiedManualImageUrl(input.imageUrl);
-      if (!storedImageUrl) throw new Error("Upload the finished image to the CabinetDealz Media Library before attaching it to a customer plan.");
+      if (!storedImageUrl) throw new Error("Upload the finished image to the Old Guys Cabinetry Media Library before attaching it to a customer plan.");
       const design = await loadOwnedSavedDesign(db, request.userId, request.kitchenDesignId);
       if (savedPhotoPlanRevision(design) !== request.designRevision || savedPhotoPlanFingerprint(design) !== request.planFingerprint) {
         throw new Error("This saved kitchen plan changed after the manual handoff. Do not attach the result; prepare a new verified request from the current plan.");

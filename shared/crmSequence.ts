@@ -13,10 +13,10 @@ export const SEQUENCE_SEGMENT_LABELS: Record<SequenceSegment, string> = {
 };
 
 /** From display name on every sequence email and every automated outreach send. */
-export const CABINETDEALZ_FROM_NAME = "Cabinetdealz";
+export const CABINETDEALZ_FROM_NAME = "Old Guys Cabinetry";
 
-export const SEQUENCE_SIGNATURE = `Cabinetdealz
-Cabinetdealz line: [phone]
+export const SEQUENCE_SIGNATURE = `Old Guys Cabinetry
+Old Guys Cabinetry line: [phone]
 cabinetdealz.com`;
 
 export const SEQUENCE_SLOTS = [1, 2, 3] as const;
@@ -68,7 +68,7 @@ function email(subject: string, body: string): { subject: string; body: string }
 
 /**
  * Approved copy (Tom, Dec 2 2026). Subjects and bodies are verbatim except the
- * personal sign-off, which is the shared Cabinetdealz block. Email 1 has no
+ * personal sign-off, which is the shared Old Guys Cabinetry block. Email 1 has no
  * demo link.
  */
 export const SEQUENCE_TEMPLATES: Record<SequenceSegment, Record<SequenceStep, { subject: string; body: string }>> = {
@@ -79,7 +79,7 @@ export const SEQUENCE_TEMPLATES: Record<SequenceSegment, Record<SequenceStep, { 
 
 I was going through [City] cabinet shops and couldn't find a website for [Shop Name]. Your [rating]-star reviews say the work is good, so the gap is the homeowner searching at 9pm who never finds you.
 
-Cabinetdealz gives you a branded page with a 3D kitchen designer and live cabinet and countertop pricing. The homeowner draws the room, sees a real number, and the lead comes to you with the layout attached.
+Old Guys Cabinetry gives you a branded page with a 3D kitchen designer and live cabinet and countertop pricing. The homeowner draws the room, sees a real number, and the lead comes to you with the layout attached.
 
 Can I show you a 10-minute demo with [Shop Name] on it?`,
     ),
@@ -111,7 +111,7 @@ Reply "yes" and I'll send two times for a 10-minute call.`,
 
 I looked at [shopdomain]. You carry [Brand] and the showroom photos are strong, but a homeowner browsing at night hits a dead end with no price.
 
-Cabinetdealz adds a 3D kitchen designer with live cabinet and countertop pricing to the site you already have. The homeowner designs, sees a real number, and reaches you with the layout and measurements done, so your first call is about the job, not the tape measure.
+Old Guys Cabinetry adds a 3D kitchen designer with live cabinet and countertop pricing to the site you already have. The homeowner designs, sees a real number, and reaches you with the layout and measurements done, so your first call is about the job, not the tape measure.
 
 Open to a 10-minute walkthrough this week?`,
     ),
@@ -141,7 +141,7 @@ Reply "yes" and I'll send two times.`,
       "Countertop jobs around [City]. What's your radius?",
       `Hi [First name],
 
-Cabinetdealz homeowners design kitchens in 3D and get a countertop estimate in [City]. We're picking local fabricators to quote those jobs.
+Old Guys Cabinetry homeowners design kitchens in 3D and get a countertop estimate in [City]. We're picking local fabricators to quote those jobs.
 
 Each job reaches you with the layout, square footage and edge profile. You set your service radius and job size, and you decide whether you template or the installer does.
 
@@ -185,7 +185,7 @@ export type SequenceContactSource = {
 };
 
 export type SequenceConfig = {
-  /** Cabinetdealz's line. Empty until someone sets it. Never invented. */
+  /** Old Guys Cabinetry's line. Empty until someone sets it. Never invented. */
   cabinetdealzLine: string | null;
   /** Sample page used for [demo link]. Empty until someone sets it. */
   demoLink: string | null;
@@ -413,7 +413,7 @@ export function renderSequenceSlots(segment: SequenceSegment, values: Partial<Se
   return SEQUENCE_SLOTS.map((step) => renderSequenceSlot(segment, step, values));
 }
 
-/** "Cabinetdealz <address>" from a configured From header. No personal name. */
+/** "Old Guys Cabinetry <address>" from a configured From header. No personal name. */
 export function cabinetdealzFromHeader(configuredFrom: string | null | undefined): string | undefined {
   const raw = (configuredFrom ?? "").trim();
   if (!raw) return undefined;

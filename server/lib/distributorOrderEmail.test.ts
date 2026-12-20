@@ -50,7 +50,7 @@ describe("distributor order email", () => {
     expect(message.html).toContain("Description");
     expect(message.html).toContain("Payment terms");
     expect(message.html).toContain("Bill to");
-    expect(message.html).toContain("Cabinet Dealz");
+    expect(message.html).toContain("Old Guys Cabinetry");
     expect(message.document.title).toBe("Purchase Order");
     expect(message.html).toContain("3DB24");
     expect(message.html).toContain("3 Drawer Base 24");

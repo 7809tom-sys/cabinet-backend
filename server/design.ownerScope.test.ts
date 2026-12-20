@@ -163,7 +163,7 @@ name: "Mismatched creator scope",
 	        originScope: "owner",
 	        roomData: { width: 120, depth: 120 },
 	        placedCabinets: [],
-	      })).rejects.toThrow("created for Cabinet Dealz owner");
+	      })).rejects.toThrow("created for Old Guys Cabinetry owner");
       const recreated = await owner.design.save({
         customer: { name: "Test Customer", email: "customer@example.test", phone: "555-010-0199", address: { line1: "100 Test Street", city: "Testville", state: "FL", zip: "34201" } },
 id: 999999999,

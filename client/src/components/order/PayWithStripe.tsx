@@ -41,7 +41,7 @@ export default function PayWithStripe({ orderRequestId, orderNumber }: PayWithSt
           <ShieldCheck className="h-5 w-5 text-emerald-600" /> Secure payment
         </CardTitle>
         <CardDescription>
-          Your order is ready. Payment is completed on Stripe’s secure hosted checkout page; card details never pass through CabinetDealz.
+          Your order is ready. Payment is completed on Stripe’s secure hosted checkout page; card details never pass through Old Guys Cabinetry.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">

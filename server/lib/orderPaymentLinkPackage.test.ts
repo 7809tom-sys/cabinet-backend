@@ -128,7 +128,7 @@ describe("payment link email extras", () => {
     expect(message?.text).toContain("Your design (Ada kitchen) is attached as a PDF.");
     expect(message?.text).toContain("Offer: Free touch-up kit");
     expect(message?.text).toContain(url);
-    expect(message?.html).toContain("CabinetDealz");
+    expect(message?.html).toContain("Old Guys Cabinetry");
     expect(message?.text).not.toContain("$0.00");
   });
 

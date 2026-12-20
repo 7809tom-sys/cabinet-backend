@@ -1,12 +1,12 @@
-# Welcome to Cabinet Dealz — Your Affiliate Starter Guide
+# Welcome to Old Guys Cabinetry — Your Affiliate Starter Guide
 
-**Congratulations on joining the Cabinet Dealz Affiliate Program.** This guide walks you through everything you need to know to get your branded storefront live, attract customers, and start earning commissions. Keep it handy — you will refer back to it often in your first few weeks.
+**Congratulations on joining the Old Guys Cabinetry Affiliate Program.** This guide walks you through everything you need to know to get your branded storefront live, attract customers, and start earning commissions. Keep it handy — you will refer back to it often in your first few weeks.
 
 ---
 
 ## 1. Your Storefront — It's Already Live
 
-The moment your account was created, Cabinet Dealz built a fully branded storefront for you at:
+The moment your account was created, Old Guys Cabinetry built a fully branded storefront for you at:
 
 > **cabinetdealz.com/store/YOUR-STORE-SLUG**
 
@@ -14,7 +14,7 @@ This is your website. You are a contractor first, with the same trade work and t
 
 - Your store name and logo displayed prominently
 - Your choice of four professionally designed templates (Classic, Showcase, Minimal, Craftsman)
-- The complete Cabinet Dealz catalog — cabinets, countertops, tile, flooring, sinks, faucets, showers, and toilets — all at trade pricing
+- The complete Old Guys Cabinetry catalog — cabinets, countertops, tile, flooring, sinks, faucets, showers, and toilets — all at trade pricing
 - A built-in 2D kitchen design tool your customers can use right on your page
 - A shopping cart and quote-request flow tied directly to your referral code
 
@@ -114,7 +114,7 @@ When a customer places an order through your storefront, mark their CRM card as 
 
 ## 6. Understanding Commissions
 
-You earn a commission on every confirmed order that comes through your storefront or referral link. Your commission rate is set by Cabinet Dealz and is shown on your dashboard.
+You earn a commission on every confirmed order that comes through your storefront or referral link. Your commission rate is set by Old Guys Cabinetry and is shown on your dashboard.
 
 **How it works:**
 
@@ -144,11 +144,11 @@ Access the design tool at **cabinetdealz.com/design** or through the Design link
 
 ## 8. Getting Help
 
-If you have questions about your storefront, dashboard, or orders, contact the Cabinet Dealz team through the chat widget on any page of the site. You can also reach us by email at the address on file for your account.
+If you have questions about your storefront, dashboard, or orders, contact the Old Guys Cabinetry team through the chat widget on any page of the site. You can also reach us by email at the address on file for your account.
 
 For technical issues with your storefront or dashboard, include your store name and a description of the problem. We typically respond within one business day.
 
 ---
 
-*Cabinet Dealz — The Trade Platform for Cabinet Professionals*
+*Old Guys Cabinetry — The Trade Platform for Cabinet Professionals*
 *cabinetdealz.com*

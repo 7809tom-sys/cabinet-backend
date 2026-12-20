@@ -426,7 +426,7 @@ async function createOrderPaymentLink(
   })) {
     throw new TRPCError({
       code: "FORBIDDEN",
-      message: "Only this store's owner or a CabinetDealz admin can send a payment link for this order.",
+      message: "Only this store's owner or a Old Guys Cabinetry admin can send a payment link for this order.",
     });
   }
   if (order.paidAt) {
@@ -505,7 +505,7 @@ async function createOrderPaymentLink(
       .from(affiliates)
       .where(eq(affiliates.id, order.affiliateId))
       .limit(1);
-  const brand = store?.storeName?.trim() || "CabinetDealz";
+  const brand = store?.storeName?.trim() || "Old Guys Cabinetry";
   const items = paymentLinkInvoiceItems(order.lineItems as OrderLineItem[] | null);
   let designPdf: Buffer | null = null;
   let designName: string | null = null;
@@ -999,9 +999,9 @@ export const ordersRouter = router({
         );
 
       // Checkout must use the identical protected cost-plus-markup calculation
-      // as the affiliate storefront—not the generic CabinetDealz homeowner
+      // as the affiliate storefront—not the generic Old Guys Cabinetry homeowner
       // tier plus a second markup. An unknown or disabled affiliate scope gets
-      // no price rather than silently falling back to a CabinetDealz price.
+      // no price rather than silently falling back to a Old Guys Cabinetry price.
       const requestedAffiliateScope = Boolean(input.affiliateSlug?.trim());
       const affiliatePricing = requestedAffiliateScope
         ? await loadAffiliateStorefrontPricing(input.affiliateSlug)
@@ -1519,7 +1519,7 @@ export const ordersRouter = router({
           });
         }
       }
-      // Vendor promotions are an additional discount on the CabinetDealz sell
+      // Vendor promotions are an additional discount on the Old Guys Cabinetry sell
       // price. Affiliate storefront prices stay on their protected markup path.
       if (!affiliatePricing) {
         const promoCabinetIds = Array.from(new Set(normalizedLines
@@ -2724,7 +2724,7 @@ export const ordersRouter = router({
         if (!db) return [];
         const access = await resolveAffiliateAccess(db, ctx.user);
         if (!access?.isOwner) {
-          throw new TRPCError({ code: "FORBIDDEN", message: "Only a store owner or a CabinetDealz admin can choose a Stripe coupon." });
+          throw new TRPCError({ code: "FORBIDDEN", message: "Only a store owner or a Old Guys Cabinetry admin can choose a Stripe coupon." });
         }
       }
       return listPaymentLinkCoupons(stripeCoupons);
@@ -2890,7 +2890,7 @@ export const ordersRouter = router({
           collection_method: "send_invoice",
           days_until_due: input.daysUntilDue,
           auto_advance: false,
-          description: `Cabinet Dealz order ${order.requestNumber}`,
+          description: `Old Guys Cabinetry order ${order.requestNumber}`,
           metadata: { orderId: String(order.id), orderNumber: order.requestNumber, purpose: "order_invoice" },
         } as Stripe.InvoiceCreateParams);
 
@@ -3203,7 +3203,7 @@ export const ordersRouter = router({
         const subtotal = parseFloat(row.totalAmount ?? "0") || 0;
         const taxAmt = parseFloat(row.taxAmount ?? "0") || 0;
         const grandTotal = subtotal + taxAmt;
-        const memo = `Cabinet Dealz Order ${row.requestNumber} — ${row.styleName || ""} ${row.tier}`;
+        const memo = `Old Guys Cabinetry Order ${row.requestNumber} — ${row.styleName || ""} ${row.tier}`;
 
         if (lines.length === 0) {
           // Order with no line items — single summary row
@@ -3252,7 +3252,7 @@ export const ordersRouter = router({
 
       const csv = csvLines.join("\n");
       const date = new Date().toISOString().slice(0, 10);
-      return { csv, filename: `cabinet-dealz-qbo-${date}.csv`, count: rows.length };
+      return { csv, filename: `old-guys-cabinetry-qbo-${date}.csv`, count: rows.length };
     }),
 
   // adminDeleteAll: clear all orders, optionally only those matching a status

@@ -18,8 +18,8 @@ describe("interactive sample door measuring sheet", () => {
     expect(source).toContain("Every entry below is carried into the door-specification review record");
   });
 
-  it("keeps CabinetDealz physical verification before Designer geometry changes", () => {
-    expect(source).toContain("Designer geometry changes only after CabinetDealz verifies the physical sample");
-    expect(source).toContain("Submit for CabinetDealz verification");
+  it("keeps Old Guys Cabinetry physical verification before Designer geometry changes", () => {
+    expect(source).toContain("Designer geometry changes only after Old Guys Cabinetry verifies the physical sample");
+    expect(source).toContain("Submit for Old Guys Cabinetry verification");
   });
 });

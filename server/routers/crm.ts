@@ -186,7 +186,7 @@ async function resolveMyAffiliateId(ctx: Ctx): Promise<number | null> {
 }
 
 // A deal-ownership scope. Three kinds:
-//  - house       : the distributor / Cabinet Dealz sales team. Sees every deal
+//  - house       : the distributor / Old Guys Cabinetry sales team. Sees every deal
 //                  while affiliate ownership remains available for attribution.
 //  - affiliate   : a paid storefront affiliate — sees only their affiliate deals.
 //  - contractor  : a lightweight self-serve contractor — sees only the deals
@@ -791,7 +791,7 @@ export const crmRouter = router({
 	        designName: savedDesign.name,
 	        designUpdatedAt: savedDesign.updatedAt,
 	        creatorScope: creatorAffiliate?.slug ?? "owner",
-          creatorStoreName: creatorAffiliate?.storeName ?? "Cabinet Dealz",
+          creatorStoreName: creatorAffiliate?.storeName ?? "Old Guys Cabinetry",
           designUrl: designScopePath(creatorAffiliate?.slug ?? null, savedDesign.id, deal.id),
           designCreatedAt: savedDesign.createdAt,
           viewCount: (viewsByDesignId.get(link.designId) ?? []).length,
@@ -828,7 +828,7 @@ export const crmRouter = router({
         }).from(affiliates).where(eq(affiliates.id, deal.affiliateId)).limit(1);
       const affiliate = affiliateRows[0];
       const invoiceBrand = affiliate ?? {
-        storeName: "Cabinet Dealz",
+        storeName: "Old Guys Cabinetry",
         logoUrl: null,
         primaryColor: "#172033",
         accentColor: "#B5893D",
@@ -1060,7 +1060,7 @@ export const crmRouter = router({
 	      return {
 	        ...design,
 	        creatorScope: affiliate?.slug ?? "owner",
-	        creatorStoreName: affiliate?.storeName ?? "Cabinet Dealz",
+	        creatorStoreName: affiliate?.storeName ?? "Old Guys Cabinetry",
 	        designUrl: designScopePath(affiliate?.slug ?? null, design.id, deal?.id),
 	      };
 	    });
@@ -1586,7 +1586,7 @@ export const crmRouter = router({
           accentColor: affiliates.accentColor,
         }).from(affiliates).where(eq(affiliates.id, deal.affiliateId)).limit(1);
       const brand = affiliateRows[0] ?? {
-        storeName: "Cabinet Dealz",
+        storeName: "Old Guys Cabinetry",
         logoUrl: null,
         primaryColor: "#172033",
         accentColor: "#B5893D",

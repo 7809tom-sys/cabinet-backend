@@ -8,7 +8,7 @@ describe("AdminStickyNotes workspace", () => {
     expect(source).toContain("trpc.adminStickyNotes.create.useMutation");
     expect(source).toContain("trpc.adminStickyNotes.update.useMutation");
     expect(source).toContain("trpc.adminStickyNotes.remove.useMutation");
-    expect(source).toContain("Private working notes for CabinetDealz administrators.");
+    expect(source).toContain("Private working notes for Old Guys Cabinetry administrators.");
     expect(source).toContain("Post note");
     expect(source).toContain("Pinned");
     expect(source).toContain('{note.isPinned ? "Unpin" : "Pin"}');

@@ -190,14 +190,14 @@ describe("resolveDistributorPoLine", () => {
       productKind: "hardware",
       vendorProductId: 50,
       masterCode: "HW-1",
-      description: "Cabinet Dealz pull",
+      description: "Old Guys Cabinetry pull",
       qty: 4,
     }, 4, catalog());
     expect(view.mapped).toBe(true);
     expect(view.sku).toBe("HR-441");
     expect(view.distributorItemName).toBe("Bar pull 128mm");
     expect(view.supplierDescription).toBe("Satin nickel pull");
-    expect(JSON.stringify(view)).not.toContain("Cabinet Dealz pull");
+    expect(JSON.stringify(view)).not.toContain("Old Guys Cabinetry pull");
   });
 
   it("uses this style's own name when color and finish are empty", () => {

@@ -65,7 +65,7 @@ export async function notifyOwner(
   try {
     const result = await sendEmail({
       to: ENV.ownerEmail,
-      subject: `[Cabinet Dealz] ${title}`,
+      subject: `[Old Guys Cabinetry] ${title}`,
       text: content,
       html: `<h3>${escapeHtml(title)}</h3><div style="white-space:pre-wrap">${escapeHtml(content)}</div>`,
     });

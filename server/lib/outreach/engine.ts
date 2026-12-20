@@ -365,7 +365,7 @@ export async function noteDesignStart(deps: OutreachDeps, email: string): Promis
 
 export type InboundReply = { from: string; subject: string; text: string };
 
-const AUTOMATION_QUESTION_NOTE = "They asked whether they are talking to a real person or an automated system. Please answer them yourself. The follow-up emails were drafted and sent by the CabinetDealz outreach system, so do not tell them otherwise. Their sequence is paused and nothing further will be sent automatically.";
+const AUTOMATION_QUESTION_NOTE = "They asked whether they are talking to a real person or an automated system. Please answer them yourself. The follow-up emails were drafted and sent by the Old Guys Cabinetry outreach system, so do not tell them otherwise. Their sequence is paused and nothing further will be sent automatically.";
 
 export async function handleInboundReply(deps: OutreachDeps, reply: InboundReply): Promise<{ kind: string; matched: number }> {
   const email = bareAddress(reply.from);

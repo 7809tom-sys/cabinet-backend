@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { injectMainSeoHead, injectSharedThreeDViewHead } from "./mainSeoHead";
 
 const shell = `<!doctype html><html><head>
-  <title>Cabinet Dealz</title>
+  <title>Old Guys Cabinetry</title>
   <meta name="description" content="Old description" />
   <meta property="og:title" content="Old title" />
   <meta name="twitter:title" content="Old title" />
@@ -15,7 +15,7 @@ describe("main SEO head", () => {
       requestPath: "/catalog",
     });
 
-    expect(html).toContain("<title>Cabinet Catalog | CabinetDealz</title>");
+    expect(html).toContain("<title>Cabinet Catalog | Old Guys Cabinetry</title>");
     expect(html).toContain('rel="canonical" href="https://www.cabinetdealz.com/catalog"');
     expect(html).toContain('property="og:url" content="https://www.cabinetdealz.com/catalog"');
     expect(html).toContain('name="robots" content="index, follow, max-image-preview:large"');
@@ -28,8 +28,8 @@ describe("main SEO head", () => {
       requestPath: "/designer-guide",
     });
 
-    expect(html).toContain("<title>How to Design a Complete Kitchen | CabinetDealz</title>");
-    expect(html).toContain('content="Follow the CabinetDealz Designer walkthrough to set room size, place cabinets, plan working zones, select finishes, and review your complete kitchen plan."');
+    expect(html).toContain("<title>How to Design a Complete Kitchen | Old Guys Cabinetry</title>");
+    expect(html).toContain('content="Follow the Old Guys Cabinetry Designer walkthrough to set room size, place cabinets, plan working zones, select finishes, and review your complete kitchen plan."');
     expect(html).toContain('rel="canonical" href="https://www.cabinetdealz.com/designer-guide"');
     expect(html).toContain('name="robots" content="index, follow, max-image-preview:large"');
   });
@@ -65,7 +65,7 @@ describe("main SEO head", () => {
       thumbnailUrl: "https://www.cabinetdealz.com/api/shared-3d-preview/aBcD1234_efGhI56.jpg",
     });
 
-    expect(html).toContain("<title>Shared 3D Kitchen View | CabinetDealz</title>");
+    expect(html).toContain("<title>Shared 3D Kitchen View | Old Guys Cabinetry</title>");
     expect(html).toContain('property="og:image" content="https://www.cabinetdealz.com/api/shared-3d-preview/aBcD1234_efGhI56.jpg"');
     expect(html).toContain('name="twitter:image" content="https://www.cabinetdealz.com/api/shared-3d-preview/aBcD1234_efGhI56.jpg"');
     expect(html).toContain('name="twitter:card" content="summary_large_image"');

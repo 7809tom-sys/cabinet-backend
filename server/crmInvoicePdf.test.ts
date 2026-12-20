@@ -27,7 +27,7 @@ describe("branded CRM invoice delivery", () => {
     expect(html).toContain("CRM-42-20260814");
     expect(html).toContain("$5,650.00");
     expect(html).toContain("Aspin kitchen");
-    expect(html).not.toContain("Cabinet Dealz");
+    expect(html).not.toContain("Old Guys Cabinetry");
   });
 
   it("creates a PDF attachment for the branded final invoice", async () => {

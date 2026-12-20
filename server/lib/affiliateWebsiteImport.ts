@@ -220,7 +220,7 @@ export async function importAffiliateWebsiteDraft(rawUrl: string): Promise<Affil
     const response = await fetch(url, {
       redirect: "manual",
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-      headers: { "user-agent": "CabinetDealz-Affiliate-Brand-Import/1.0", accept: "text/html,application/xhtml+xml" },
+      headers: { "user-agent": "Old Guys Cabinetry-Affiliate-Brand-Import/1.0", accept: "text/html,application/xhtml+xml" },
     });
     if (response.status >= 300 && response.status < 400 && response.headers.get("location")) {
       url = new URL(response.headers.get("location")!, url).toString();

@@ -80,7 +80,7 @@ export function affiliateTierDashboard(row: StoredAffiliateTier | null | undefin
       assigned: true,
       inactive: true,
       tierName: row.tierName,
-      summary: `${view.summary}. Not used: affiliate prices come from Cabinetdealz cost, never list. The site default applies until a cost-multiplier tier is assigned.`,
+      summary: `${view.summary}. Not used: affiliate prices come from Old Guys Cabinetry cost, never list. The site default applies until a cost-multiplier tier is assigned.`,
       examplePlaceholder: row.examplePlaceholder,
       volumeLabel: formatVolumeThreshold(row.volumeThresholdCents),
     };

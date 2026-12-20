@@ -22,6 +22,6 @@ export function getSiteSignInUrl(returnTo?: string): string {
   return `${url.pathname}${url.search}`;
 }
 
-// All sign-in (email, Google) happens on the CabinetDealz /signin page via
+// All sign-in (email, Google) happens on the Old Guys Cabinetry /signin page via
 // Supabase Auth; `returnTo` carries the page that initiated it.
 export const getLoginUrl = () => getSiteSignInUrl();

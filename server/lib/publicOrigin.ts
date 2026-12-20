@@ -24,7 +24,7 @@ function cabinetDealzHost(value: string): string | null {
 /**
  * Resolve the one customer-facing origin used by canonical, social, robots, and
  * sitemap output. CDN and deployment hosts are never allowed to become the
- * production canonical when the original public CabinetDealz host is missing.
+ * production canonical when the original public Old Guys Cabinetry host is missing.
  */
 export function canonicalPublicOrigin(input: CanonicalOriginInput): string {
   const protocol = input.protocol?.split(",")[0]?.trim() || "https";

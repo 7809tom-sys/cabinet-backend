@@ -10,31 +10,31 @@ const PRIVATE_PATHS = [
 
 const PUBLIC_ROUTE_COPY: Record<string, { title: string; description: string }> = {
   "/": {
-    title: "CabinetDealz | Cabinets, Countertops & Kitchen Design",
+    title: "Old Guys Cabinetry | Cabinets, Countertops & Kitchen Design",
     description: "Explore cabinet styles, kitchen design tools, countertops, and fixture options for your next project.",
   },
   "/styles": {
-    title: "Cabinet Door Styles | CabinetDealz",
+    title: "Cabinet Door Styles | Old Guys Cabinetry",
     description: "Explore cabinet door styles and finish collections for kitchen and bath projects.",
   },
   "/catalog": {
-    title: "Cabinet Catalog | CabinetDealz",
+    title: "Cabinet Catalog | Old Guys Cabinetry",
     description: "Browse cabinet collections, cabinet configurations, and kitchen project options.",
   },
   "/bundles": {
-    title: "Kitchen Packages | CabinetDealz",
+    title: "Kitchen Packages | Old Guys Cabinetry",
     description: "Explore ready-to-customize complete kitchen package ideas before opening the kitchen designer.",
   },
   "/kitchens": {
-    title: "Plan Your Complete Kitchen | CabinetDealz",
+    title: "Plan Your Complete Kitchen | Old Guys Cabinetry",
     description: "Explore kitchen styles, complete package ideas, and a guided path from room inspiration to kitchen design and quote.",
   },
   "/designer-guide": {
-    title: "How to Design a Complete Kitchen | CabinetDealz",
-    description: "Follow the CabinetDealz Designer walkthrough to set room size, place cabinets, plan working zones, select finishes, and review your complete kitchen plan.",
+    title: "How to Design a Complete Kitchen | Old Guys Cabinetry",
+    description: "Follow the Old Guys Cabinetry Designer walkthrough to set room size, place cabinets, plan working zones, select finishes, and review your complete kitchen plan.",
   },
   "/surfaces": {
-    title: "Countertops, Sinks & Fixtures | CabinetDealz",
+    title: "Countertops, Sinks & Fixtures | Old Guys Cabinetry",
     description: "Explore countertop, sink, faucet, and fixture selections for kitchen projects.",
   },
 };
@@ -48,7 +48,7 @@ const PUBLIC_ROUTE_COPY: Record<string, { title: string; description: string }> 
 const PUBLIC_ROUTE_NOSCRIPT: Record<string, string> = {
   "/": `
     <main aria-labelledby="cd-crawl-title">
-      <h1 id="cd-crawl-title">Plan your complete kitchen with CabinetDealz</h1>
+      <h1 id="cd-crawl-title">Plan your complete kitchen with Old Guys Cabinetry</h1>
       <p>Begin with a kitchen look, then compare cabinet styles, explore a Kitchen Package or layout, select surfaces and fixtures, and prepare a complete kitchen request.</p>
       <nav aria-label="Kitchen planning paths"><ul>
         <li><a href="/kitchens">Plan a complete kitchen</a></li>
@@ -148,7 +148,7 @@ export function injectMainSeoHead(html: string, input: MainSeoHeadInput): string
   const pathname = input.requestPath.split("?")[0].replace(/\/+$/, "") || "/";
   const privateRoute = PRIVATE_PATHS.some((path) => pathname === path || pathname.startsWith(`${path}/`));
   const routeCopy = PUBLIC_ROUTE_COPY[pathname] ?? PUBLIC_ROUTE_COPY["/"];
-  const title = privateRoute ? "CabinetDealz" : routeCopy.title;
+  const title = privateRoute ? "Old Guys Cabinetry" : routeCopy.title;
   const description = privateRoute ? "Cabinet project workspace." : routeCopy.description;
   const canonicalUrl = input.canonicalUrl;
 
@@ -167,13 +167,13 @@ export function injectMainSeoHead(html: string, input: MainSeoHeadInput): string
       {
         "@context": "https://schema.org",
         "@type": "Organization",
-        name: "CabinetDealz",
+        name: "Old Guys Cabinetry",
         url: canonicalUrl.replace(/\/$/, ""),
       },
       {
         "@context": "https://schema.org",
         "@type": "WebSite",
-        name: "CabinetDealz",
+        name: "Old Guys Cabinetry",
         url: canonicalUrl.replace(/\/$/, ""),
       },
     ]);
@@ -185,8 +185,8 @@ export function injectSharedThreeDViewHead(html: string, input: {
   canonicalUrl: string;
   thumbnailUrl?: string | null;
 }): string {
-  const title = "Shared 3D Kitchen View | CabinetDealz";
-  const description = "Open this shared CabinetDealz 3D kitchen perspective.";
+  const title = "Shared 3D Kitchen View | Old Guys Cabinetry";
+  const description = "Open this shared Old Guys Cabinetry 3D kitchen perspective.";
   let out = html.replace(/<title>[\s\S]*?<\/title>/i, `<title>${escapeHtml(title)}</title>`);
   out = replaceMeta(out, "name", "description", description);
   out = replaceMeta(out, "property", "og:title", title);

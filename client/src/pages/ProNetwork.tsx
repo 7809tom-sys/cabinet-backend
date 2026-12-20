@@ -100,7 +100,7 @@ export default function ProNetwork() {
         <CheckCircle2 className="mx-auto h-16 w-16 text-[var(--color-gold)]" />
         <h1 className="font-serif text-3xl font-bold mt-6 mb-3">Application Received</h1>
         <p className="text-muted-foreground mb-8">
-          Thanks for applying to the CabinetDealz Pro Network. Our team will review your
+          Thanks for applying to the Old Guys Cabinetry Pro Network. Our team will review your
           credentials and reach out to confirm your service area and onboarding details.
         </p>
         <Button asChild variant="outline">

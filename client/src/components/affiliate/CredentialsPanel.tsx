@@ -43,7 +43,7 @@ export function CredentialsPanel({ affiliate, storeUrl, refLink, onCopy }: Crede
                 <Copy className="h-4 w-4" />
               </Button>
             </div>
-            <p className="text-xs text-muted-foreground">Sign in with your Cabinet Dealz account to access this dashboard.</p>
+            <p className="text-xs text-muted-foreground">Sign in with your Old Guys Cabinetry account to access this dashboard.</p>
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs text-muted-foreground">Referral Code</Label>
@@ -146,7 +146,7 @@ export function CredentialsPanel({ affiliate, storeUrl, refLink, onCopy }: Crede
           }}>
             <Copy className="h-4 w-4" /> Copy All Credentials
           </Button>
-          <a href="/manus-storage/Cabinet-Dealz-Affiliate-Welcome-Guide_f17152cc.pdf" target="_blank" rel="noreferrer">
+          <a href="/old-guys-cabinetry-affiliate-welcome-guide.pdf" target="_blank" rel="noreferrer">
             <Button variant="outline" className="gap-2 text-emerald-700 border-emerald-200 hover:bg-emerald-50">
               <Send className="h-4 w-4" /> Download Welcome Guide
             </Button>

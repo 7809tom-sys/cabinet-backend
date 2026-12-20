@@ -6,7 +6,7 @@
  *
  * This covers the wiring that the setup screen and invoice button share:
  * sendCrmDealEmail -> loadCrmOutboundPlan -> affiliate SMTP (or platform
- * fallback), with Cabinet Dealz copied on every invoice.
+ * fallback), with Old Guys Cabinetry copied on every invoice.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
@@ -42,7 +42,7 @@ import { sendCrmDealEmail } from "./crmCustomerMail";
 const ADMIN_COPY = "invoices@cabinetdealz.test";
 const STORE_PASSWORD = "rich-yahoo-app-password";
 const STORE = "richnseliena@yahoo.test";
-const PLATFORM_FROM = "Cabinet Dealz <orders@cabinetdealz.test>";
+const PLATFORM_FROM = "Old Guys Cabinetry <orders@cabinetdealz.test>";
 
 type Row = Record<string, unknown>;
 
@@ -166,7 +166,7 @@ function invoiceMessage() {
 }
 
 describe("CRM customer mail through the affiliate mailbox", () => {
-  it("sends the invoice from the affiliate's own address and copies Cabinet Dealz", async () => {
+  it("sends the invoice from the affiliate's own address and copies Old Guys Cabinetry", async () => {
     const tables = memoryDb({ settings: [affiliateRow()], store });
 
     const sent = await sendCrmDealEmail(await db(), invoiceMessage());
@@ -190,7 +190,7 @@ describe("CRM customer mail through the affiliate mailbox", () => {
     ]);
   });
 
-  it("keeps an affiliate's quote on its mailbox but does not BCC Cabinet Dealz", async () => {
+  it("keeps an affiliate's quote on its mailbox but does not BCC Old Guys Cabinetry", async () => {
     memoryDb({ settings: [affiliateRow()], store });
 
     const sent = await sendCrmDealEmail(await db(), {
@@ -204,7 +204,7 @@ describe("CRM customer mail through the affiliate mailbox", () => {
     expect((sendMail.mock.calls[0][0] as { bcc?: unknown }).bcc).toBeUndefined();
   });
 
-  it("falls back to the platform sender and still copies Cabinet Dealz on an invoice", async () => {
+  it("falls back to the platform sender and still copies Old Guys Cabinetry on an invoice", async () => {
     vi.stubEnv("RESEND_API_KEY", "re_test_not_live");
     vi.stubEnv("ORDER_EMAIL_FROM", PLATFORM_FROM);
     const fetchMock = vi.fn(async () => new Response(JSON.stringify({ id: "email_fallback" }), { status: 200 }));
@@ -252,7 +252,7 @@ describe("invoice and quote entry points", () => {
   // proves only the admin mutation sends invoices.
   const invoiceProcedure = ["send", "Invoice", "Email: protectedProcedure"].join("");
 
-  it("marks only the invoice mutation as an invoice so quotes do not copy Cabinet Dealz", () => {
+  it("marks only the invoice mutation as an invoice so quotes do not copy Old Guys Cabinetry", () => {
     const invoiceSends = router.match(/invoice: true/g) ?? [];
     expect(invoiceSends).toHaveLength(1);
     const index = router.indexOf("invoice: true");
@@ -270,7 +270,7 @@ describe("invoice and quote entry points", () => {
     expect(router).toContain("platformSender: true");
   });
 
-  it("keeps the paid-order receipt marked as an invoice so Cabinet Dealz is copied", () => {
+  it("keeps the paid-order receipt marked as an invoice so Old Guys Cabinetry is copied", () => {
     const receipt = readFileSync(path.resolve("server/lib/orderReceiptEmail.ts"), "utf8");
     expect(receipt).toMatch(/invoice: true/);
   });

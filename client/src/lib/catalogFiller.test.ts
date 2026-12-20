@@ -39,7 +39,7 @@ describe("catalogFillerForGap", () => {
 		expect(catalogFillerPricingId({ id: 2796, masterCode: "REPV2796", description: refrigeratorEndPanel.description, category: "Filler", subCategory: "Accessory", width: 1, placement: "base" }, [refrigeratorEndPanel, ...fillers])).toBe(2796);
 		});
 
-		it("never substitutes dishwasher panels or toe-kick trim for CabinetDealz filler stock", () => {
+		it("never substitutes dishwasher panels or toe-kick trim for Old Guys Cabinetry filler stock", () => {
 			const forbidden = [
 				{ id: 80, masterCode: "DW-PANEL", description: "Dishwasher end panel", category: "Filler", subCategory: "Filler", width: 3, depth: 24, height: 34.5, catalogImageUrl: null },
 				{ id: 81, masterCode: "TK-4", description: "Toe kick board", category: "Filler", subCategory: "Filler", width: 4, depth: 0.25, height: 4.5, catalogImageUrl: null },

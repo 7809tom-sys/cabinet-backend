@@ -32,7 +32,7 @@ export const DEFAULT_OUTREACH_SEQUENCE: readonly OutreachStep[] = [
     key: "reintroduction",
     label: "Re-introduction",
     delayDays: 0,
-    goal: "Reconnect with a past customer, say CabinetDealz now has an online kitchen designer, and invite them to try it if they are planning a project.",
+    goal: "Reconnect with a past customer, say Old Guys Cabinetry now has an online kitchen designer, and invite them to try it if they are planning a project.",
     offerText: "",
   },
   {
@@ -72,7 +72,7 @@ export const DEFAULT_OUTREACH_SETTINGS: OutreachSettings = {
   mode: "preview",
   dailyCap: 25,
   perContactCap: 3,
-  senderName: "Cabinetdealz",
+  senderName: "Old Guys Cabinetry",
   sequence: DEFAULT_OUTREACH_SEQUENCE.map((step) => ({ ...step })),
 };
 

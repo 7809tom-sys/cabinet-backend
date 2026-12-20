@@ -80,11 +80,11 @@ describe("distributorAdmin.setBranding (white-label)", () => {
     await caller(ADMIN).distributorAdmin.setBranding({
       distributorId: id,
       displayMode: "series",
-      label: "Cabinet Dealz Elegant Series",
+      label: "Old Guys Cabinetry Elegant Series",
     });
     [row] = await db.select().from(distributors).where(eq(distributors.id, id)).limit(1);
     expect(row.displayMode).toBe("series");
-    expect(row.seriesName).toBe("Cabinet Dealz Elegant Series");
+    expect(row.seriesName).toBe("Old Guys Cabinetry Elegant Series");
     expect(row.whiteLabel).toBe(true);
 
     // neutral -> plain neutral label, initials auto-derived when omitted

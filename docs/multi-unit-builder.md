@@ -107,9 +107,12 @@ emails `CABINETDEALZ_ADMIN_EMAIL` (falling back to `ORDER_NOTIFY_EMAIL` or
 ## Database
 
 Run `docs/sql/0313_multi_unit_builder.tidb.sql` once in TiDB Cloud. It is not
-applied automatically. On an existing Multi-Unit database, also run
-`docs/sql/0320_multi_unit_bathroom_builder.tidb.sql` to add the Bathroom builder
-project type to the enum. The migration seeds:
+applied automatically. If your SQL editor rejects the combined file or runs only
+one statement per click, use the 14 one-statement files in
+`docs/sql/0313_multi_unit_builder/` in numeric order instead (the folder's
+`README.md` has the run order and verification query). On an existing Multi-Unit
+database, also run `docs/sql/0320_multi_unit_bathroom_builder.tidb.sql` to add
+the Bathroom builder project type to the enum. The migration seeds:
 
 - Milestone Cabinetry (factory, not yet live),
 - Cabo Cabinetry (factory, not yet live),

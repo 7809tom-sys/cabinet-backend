@@ -1,6 +1,6 @@
 // Distributor-facing purchase-order lines.
 //
-// Cabinet Dealz shows shoppers a white-label catalog name. The distributor's
+// Old Guys Cabinetry shows shoppers a white-label catalog name. The distributor's
 // order email, CSV, and any other PO document must use the code and name that
 // distributor already sells: distributor_skus.distributorSku plus
 // supplierCabinetName / supplierDescription, or vendor_products.vendorSku plus
@@ -49,7 +49,7 @@ export type DistributorPoLineInput = {
   masterCode?: string | null;
   rawCode?: string | null;
   /**
-   * Shopper / Cabinet Dealz description stored on the order line.
+   * Shopper / Old Guys Cabinetry description stored on the order line.
    * Resolver reads it only to make sure it is not copied onto the PO.
    */
   description?: string | null;

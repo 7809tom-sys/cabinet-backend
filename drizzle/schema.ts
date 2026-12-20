@@ -3629,7 +3629,7 @@ export type InsertEmailSettings = typeof emailSettings.$inferInsert;
 // ─── Site branding settings ───────────────────────────────────────────────────
 export const brandingSettings = mysqlTable("branding_settings", {
   id: int("id").autoincrement().primaryKey(),
-  siteName: varchar("siteName", { length: 128 }).default("Cabinet Dealz").notNull(),
+  siteName: varchar("siteName", { length: 128 }).default("Old Guys Cabinetry").notNull(),
   logoUrl: varchar("logoUrl", { length: 512 }).default("").notNull(),
   faviconUrl: varchar("faviconUrl", { length: 512 }).default("").notNull(),
   primaryColor: varchar("primaryColor", { length: 16 }).default("#1a2b4a").notNull(),
@@ -5174,7 +5174,7 @@ export const outreachSettings = mysqlTable("outreach_settings", {
   mode: mysqlEnum("mode", ["preview", "approval", "auto"]).default("preview").notNull(),
   dailyCap: int("dailyCap").default(25).notNull(),
   perContactCap: int("perContactCap").default(3).notNull(),
-  senderName: varchar("senderName", { length: 128 }).default("Cabinetdealz").notNull(),
+  senderName: varchar("senderName", { length: 128 }).default("Old Guys Cabinetry").notNull(),
   sequence: json("sequence"),
   updatedByUserId: int("updatedByUserId"),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),

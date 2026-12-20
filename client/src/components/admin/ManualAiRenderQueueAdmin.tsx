@@ -70,7 +70,7 @@ export function ManualAiRenderQueueAdmin() {
   return (
     <section className="space-y-4">
       <div className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">
-        <strong>Manual render workflow:</strong> open or download the single locked reference board, upload it to your preferred image generator, use the copied instruction, then upload the finished kitchen image here. CabinetDealz checks that the saved plan has not changed before the customer result is attached.
+        <strong>Manual render workflow:</strong> open or download the single locked reference board, upload it to your preferred image generator, use the copied instruction, then upload the finished kitchen image here. Old Guys Cabinetry checks that the saved plan has not changed before the customer result is attached.
       </div>
       {!data?.emailDeliveryConfigured && <div className="rounded-lg border border-sky-200 bg-sky-50 p-4 text-sm text-sky-950"><strong>CRM package is active; internal email needs a recipient.</strong> Add the team mailbox under <a className="font-semibold underline" href="/admin?tab=notifications">Settings → Notifications → New Design Lead</a>. Until then, each prepared reference board is still recorded in the CRM workflow and visible here.</div>}
       {!data?.handoffs.length ? (

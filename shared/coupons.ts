@@ -36,7 +36,7 @@ export type CouponRule = {
 
 export type CouponEvaluationContext = {
   subtotalCents: number;
-  /** The store the order belongs to. Null is the CabinetDealz house store. */
+  /** The store the order belongs to. Null is the Old Guys Cabinetry house store. */
   affiliateId?: number | null;
   now?: Date;
 };

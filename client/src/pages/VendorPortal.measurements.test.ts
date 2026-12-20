@@ -5,9 +5,9 @@ const portalSource = readFileSync(new URL("./VendorPortal.tsx", import.meta.url)
 const reviewSource = readFileSync(new URL("../components/admin/FeaturedStylesAdmin.tsx", import.meta.url), "utf8");
 
 describe("vendor sample-door measurement workflow", () => {
-  it("records a vendor measurement using the supplied sheet fields and requires CabinetDealz verification", () => {
+  it("records a vendor measurement using the supplied sheet fields and requires Old Guys Cabinetry verification", () => {
     expect(portalSource).toContain("Sample-door measurements");
-    expect(portalSource).toContain("CabinetDealz measures the sample once");
+    expect(portalSource).toContain("Old Guys Cabinetry measures the sample once");
     expect(portalSource).toContain("function VendorDoorMeasurementDialog");
     expect(portalSource).toContain("Sample-door measurement submission");
     expect(portalSource).toContain("topRailWidth");
@@ -15,7 +15,7 @@ describe("vendor sample-door measurement workflow", () => {
     expect(portalSource).toContain("leftStileWidth");
     expect(portalSource).toContain("rightStileWidth");
     expect(portalSource).toContain("drawerConstruction");
-    expect(portalSource).toContain("CabinetDealz measures the physical sample door and approves it");
+    expect(portalSource).toContain("Old Guys Cabinetry measures the physical sample door and approves it");
     expect(portalSource).toContain("trpc.distributorPortal.submitDoorMeasurement.useMutation");
   });
 
@@ -34,7 +34,7 @@ describe("vendor sample-door measurement workflow", () => {
 
   it("requires the administrator to confirm a physical sample and team-measured rail and stile before Designer approval", () => {
     expect(reviewSource).toContain("function DoorMeasurementReviewQueue");
-    expect(reviewSource).toContain("CabinetDealz measured the physical sample door.");
+    expect(reviewSource).toContain("Old Guys Cabinetry measured the physical sample door.");
     expect(reviewSource).toContain("Team-measured rail (in)");
     expect(reviewSource).toContain("Team-measured stile (in)");
     expect(reviewSource).toContain("Approve for Designer");

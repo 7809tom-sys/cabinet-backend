@@ -39,7 +39,7 @@ export type PoCharge = {
 export const DEFAULT_DISTRIBUTOR_PO_PAYMENT_TERMS = "Per distributor agreement";
 
 export const CABINET_DEALZ_PO_BRAND = {
-  name: "Cabinet Dealz",
+  name: "Old Guys Cabinetry",
   lines: ["470 N Tamiami Trail", "Osprey, FL 34229", "(941) 899-3288", "sales@cabinetdealz.com"],
   navy: "#1a2b4a",
   gold: "#c9a227",
@@ -279,7 +279,7 @@ export type DistributorOrderDocumentInput = {
   deliveryMethod?: "ship" | "pickup" | null;
   /** Warehouse / remit lines under the distributor name. */
   vendorLines?: string[];
-  /** Buyer. Defaults to Cabinet Dealz when the order has no affiliate. */
+  /** Buyer. Defaults to Old Guys Cabinetry when the order has no affiliate. */
   billTo?: PoParty | null;
   charges?: PoCharge[];
   paymentTerms?: string | null;
@@ -364,7 +364,7 @@ function renderPoText(document: DistributorPoDocument): string {
     document.notes ? `Notes: ${document.notes}` : null,
     "",
     "A purchase-order PDF and a CSV file are attached.",
-    "Cabinet Dealz",
+    "Old Guys Cabinetry",
   ].filter((line): line is string => line != null).join("\n");
 }
 
@@ -425,7 +425,7 @@ function renderPoHtml(document: DistributorPoDocument): string {
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f3f5f8;"><tr><td align="center" style="padding:24px 12px;">
     <table role="presentation" width="640" cellpadding="0" cellspacing="0" style="width:640px;max-width:640px;background:#ffffff;border:1px solid #d5dbe3;font-family:Arial,Helvetica,sans-serif;color:#1a2b4a;">
       <tr><td style="background:#1a2b4a;padding:22px 24px;">
-        <div style="font-size:20px;font-weight:700;color:#ffffff;">Cabinet Dealz</div>
+        <div style="font-size:20px;font-weight:700;color:#ffffff;">Old Guys Cabinetry</div>
         <div style="margin-top:4px;font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:#c9a227;">Purchase Order</div>
       </td></tr>
       <tr><td style="padding:22px 24px 8px;">
@@ -445,7 +445,7 @@ function renderPoHtml(document: DistributorPoDocument): string {
         ${document.notes ? `<p style="margin:12px 0 0;font-size:13px;line-height:1.5;"><strong>Notes:</strong> ${escapeHtml(document.notes).replaceAll("\n", "<br>")}</p>` : ""}
         <p style="margin:18px 0 0;font-size:12px;line-height:1.5;color:#526174;">A purchase-order PDF and a CSV file are attached.</p>
       </td></tr>
-      <tr><td style="padding:14px 24px 18px;font-size:12px;color:#526174;">Cabinet Dealz · 470 N Tamiami Trail, Osprey, FL 34229 · sales@cabinetdealz.com</td></tr>
+      <tr><td style="padding:14px 24px 18px;font-size:12px;color:#526174;">Old Guys Cabinetry · 470 N Tamiami Trail, Osprey, FL 34229 · sales@cabinetdealz.com</td></tr>
     </table>
     </td></tr></table>
     </body></html>`;
@@ -454,7 +454,7 @@ function renderPoHtml(document: DistributorPoDocument): string {
 export function composeDistributorOrderEmail(input: DistributorOrderDocumentInput): { subject: string; text: string; html: string; document: DistributorPoDocument } {
   const document = buildDistributorPoDocument(input);
   return {
-    subject: `Purchase Order ${input.orderNumber} — Cabinet Dealz`,
+    subject: `Purchase Order ${input.orderNumber} — Old Guys Cabinetry`,
     text: renderPoText(document),
     html: renderPoHtml(document),
     document,

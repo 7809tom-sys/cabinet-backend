@@ -19,16 +19,31 @@ const PAGE_BOTTOM = 720;
 const MARK_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 64 64">
   <rect width="64" height="64" rx="14" fill="#0f1f3d"/>
   <text x="50%" y="54%" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, sans-serif" font-weight="700" font-size="30">
-    <tspan fill="#ffffff">C</tspan><tspan fill="#d9a441">D</tspan>
+    <tspan fill="#ffffff">O</tspan><tspan fill="#d9a441">G</tspan>
   </text>
 </svg>`;
+
+const OFFICIAL_LOGO_CANDIDATES = [
+  "assets/old-guys-cabinetry-logo.jpg",
+];
 
 let logoPromise: Promise<Buffer | null> | undefined;
 
 export function loadCabinetDealzLogo(): Promise<Buffer | null> {
   logoPromise ??= import("sharp")
-    .then(({ default: sharp }) => sharp(Buffer.from(MARK_SVG)).resize(192, 192).png().toBuffer())
-    .then((png) => png)
+    .then(async ({ default: sharp }) => {
+      const { readFile } = await import("node:fs/promises");
+      const { resolve } = await import("node:path");
+      for (const candidate of OFFICIAL_LOGO_CANDIDATES) {
+        try {
+          const bytes = await readFile(resolve(process.cwd(), candidate));
+          return await sharp(bytes).resize(192, 192, { fit: "inside" }).png().toBuffer();
+        } catch {
+          // Try the next candidate, then fall back to the compact mark.
+        }
+      }
+      return sharp(Buffer.from(MARK_SVG)).resize(192, 192).png().toBuffer();
+    })
     .catch(() => null);
   return logoPromise;
 }
@@ -64,8 +79,8 @@ function drawMark(doc: Pdf, x: number, y: number, size: number) {
   doc.save();
   doc.roundedRect(x, y, size, size, size * 0.22).fill("#0f1f3d");
   doc.font("Helvetica-Bold").fontSize(size * 0.42);
-  doc.fillColor("#ffffff").text("C", x + size * 0.1, y + size * 0.28, { lineBreak: false, width: size * 0.38 });
-  doc.fillColor("#d9a441").text("D", x + size * 0.46, y + size * 0.28, { lineBreak: false, width: size * 0.4 });
+  doc.fillColor("#ffffff").text("O", x + size * 0.1, y + size * 0.28, { lineBreak: false, width: size * 0.38 });
+  doc.fillColor("#d9a441").text("G", x + size * 0.46, y + size * 0.28, { lineBreak: false, width: size * 0.4 });
   doc.restore();
 }
 
@@ -73,7 +88,7 @@ function drawFooter(doc: Pdf) {
   doc.save();
   doc.font("Helvetica").fontSize(8).fillColor("#8b95a7");
   doc.text(
-    "Cabinet Dealz   ·   470 N Tamiami Trail, Osprey, FL 34229   ·   (941) 899-3288   ·   sales@cabinetdealz.com",
+    "Old Guys Cabinetry   ·   470 N Tamiami Trail, Osprey, FL 34229   ·   (941) 899-3288   ·   sales@cabinetdealz.com",
     40,
     746,
     { width: 532, align: "center", lineBreak: false, height: 12 },
@@ -94,7 +109,7 @@ export async function createDistributorPoPdf(document: DistributorPoDocument): P
     compress: false,
     info: {
       Title: `Purchase Order ${document.orderNumber}`,
-      Author: "Cabinet Dealz",
+      Author: "Old Guys Cabinetry",
       Subject: `Purchase order for ${document.distributorName}`,
     },
   });

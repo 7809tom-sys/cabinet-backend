@@ -163,7 +163,7 @@ function nameProblemMessage(problem: StorefrontNameProblem, slug: string): strin
     case "too_long":
       return `Keep the website name to ${STOREFRONT_NAME_MAX_LENGTH} characters or fewer.`;
     case "reserved":
-      return `"${slug}" is reserved by Cabinet Dealz. Choose a different website name.`;
+      return `"${slug}" is reserved by Old Guys Cabinetry. Choose a different website name.`;
     case "invalid":
       return "Use letters and numbers only, with hyphens between words.";
   }

@@ -314,15 +314,15 @@ export const roomLayoutsRouter = router({
       const db = await getDb();
       if (!db) throw new Error("Database not available");
       const access = await resolveAffiliateAccess(db, { id: ctx.user.id, email: ctx.user.email });
-      const subject = `Your Cabinet Dealz quote — $${input.subtotal.toFixed(2)}`;
+      const subject = `Your Old Guys Cabinetry quote — $${input.subtotal.toFixed(2)}`;
       const text = [
-        "Your Cabinet Dealz 3D room quote is attached.",
+        "Your Old Guys Cabinetry 3D room quote is attached.",
         `Items: ${input.itemCount}`,
         `Catalog-priced subtotal: $${input.subtotal.toFixed(2)}`,
         `3D presentation: ${input.cabinetFinish} cabinets · ${input.countertopFinish} countertop`,
         "Preview finishes are visual only; final pricing is based on the orderable catalog selections in your design.",
       ].join("\n");
-      const html = `<p>Your Cabinet Dealz 3D room quote is attached.</p><p>Items: ${input.itemCount}<br>Catalog-priced subtotal: $${input.subtotal.toFixed(2)}</p>`;
+      const html = `<p>Your Old Guys Cabinetry 3D room quote is attached.</p><p>Items: ${input.itemCount}<br>Catalog-priced subtotal: $${input.subtotal.toFixed(2)}</p>`;
       try {
         await sendCrmCustomerEmail(db, {
           affiliateId: access?.affiliateId ?? null,
@@ -338,7 +338,7 @@ export const roomLayoutsRouter = router({
           text,
           html,
           attachments: [{
-            filename: "cabinet-dealz-3d-quote.pdf",
+            filename: "old-guys-cabinetry-3d-quote.pdf",
             content: Buffer.from(input.pdfBase64, "base64"),
             contentType: "application/pdf",
           }],
@@ -349,7 +349,7 @@ export const roomLayoutsRouter = router({
         });
       } catch (error) {
         const message = error instanceof Error ? error.message : "Quote email could not be sent.";
-        throw new Error(message === "not_configured" ? "Quote email is not configured yet. Please contact Cabinet Dealz support." : message);
+        throw new Error(message === "not_configured" ? "Quote email is not configured yet. Please contact Old Guys Cabinetry support." : message);
       }
       return { sentTo: recipient };
     }),

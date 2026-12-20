@@ -78,7 +78,7 @@ export function registerSeoRoutes(app: Express) {
     const affiliateSlug = affiliateSlugForRequest(req);
     const origin = originFromRequest(req, affiliateSlug);
     const body = [
-      affiliateSlug ? "# Branded storefront crawl policy" : "# Cabinet Dealz crawl policy",
+      affiliateSlug ? "# Branded storefront crawl policy" : "# Old Guys Cabinetry crawl policy",
       "User-agent: *",
       "Allow: /",
       "",

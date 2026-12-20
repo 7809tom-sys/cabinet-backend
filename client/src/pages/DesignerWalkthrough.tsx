@@ -123,7 +123,7 @@ export default function DesignerWalkthrough() {
   const jsonLd = useMemo(() => ({
     "@context": "https://schema.org",
     "@type": "HowTo",
-    name: "How to design a complete kitchen with CabinetDealz Designer",
+    name: "How to design a complete kitchen with Old Guys Cabinetry Designer",
     description: "A step-by-step walkthrough for setting a room size, building a kitchen layout, reviewing selections, and saving a complete kitchen plan.",
     url: canonical,
     step: WALKTHROUGH_STEPS.map((step, index) => ({
@@ -137,7 +137,7 @@ export default function DesignerWalkthrough() {
 
   useSeo({
     title: "How to Design a Complete Kitchen",
-    description: "Follow the CabinetDealz Designer walkthrough to set room size, place cabinets, plan working zones, select finishes, and review your complete kitchen plan.",
+    description: "Follow the Old Guys Cabinetry Designer walkthrough to set room size, place cabinets, plan working zones, select finishes, and review your complete kitchen plan.",
     canonical,
     jsonLd,
   });
@@ -151,7 +151,7 @@ export default function DesignerWalkthrough() {
         <div className="container grid gap-10 py-12 sm:py-16 lg:grid-cols-[1.08fr_.92fr] lg:items-center lg:py-20">
           <div className="max-w-2xl">
             <p className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.18em] text-[#e7b55e]">
-              <Sparkles className="h-4 w-4" aria-hidden="true" /> CabinetDealz Designer walkthrough
+              <Sparkles className="h-4 w-4" aria-hidden="true" /> Old Guys Cabinetry Designer walkthrough
             </p>
             <h1 className="mt-4 font-serif text-4xl font-bold leading-[1.08] tracking-tight sm:text-5xl">Build your complete kitchen, one clear step at a time.</h1>
             <p className="mt-5 max-w-xl text-base leading-relaxed text-slate-200 sm:text-lg">This guide follows the same order a kitchen comes together: room first, cabinet plan next, then finishes, review, and saved design.</p>

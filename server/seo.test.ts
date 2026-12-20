@@ -128,7 +128,7 @@ describe("SEO routes", () => {
     );
     expect(robots.state.body).toContain("# Branded storefront crawl policy");
     expect(robots.state.body).toContain("Disallow: /store/*/design");
-    expect(robots.state.body).not.toContain("# Cabinet Dealz crawl policy");
+    expect(robots.state.body).not.toContain("# Old Guys Cabinetry crawl policy");
 
     const sitemap = makeRes();
     await handlers["/sitemap.xml"](

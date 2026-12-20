@@ -74,7 +74,7 @@ describe("notifyOwner by email", () => {
     await expect(notifyOwner({ title: "New <order>", content: "Total: $5 & more" })).resolves.toBe(true);
     const mail = sendEmail.mock.calls[0][0];
     expect(mail.to).toBe("owner@example.test");
-    expect(mail.subject).toBe("[Cabinet Dealz] New <order>");
+    expect(mail.subject).toBe("[Old Guys Cabinetry] New <order>");
     expect(mail.text).toBe("Total: $5 & more");
     expect(mail.html).toContain("New &lt;order&gt;");
     expect(mail.html).not.toContain("<order>");

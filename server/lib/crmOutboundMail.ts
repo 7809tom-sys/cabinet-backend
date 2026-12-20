@@ -38,7 +38,7 @@ export async function loadCrmOutboundPlan(db: Database, dealAffiliateId: number 
     return {
       plan: resolveCrmOutbound({
         dealAffiliateId: null,
-        storeName: "Cabinet Dealz",
+        storeName: "Old Guys Cabinetry",
         publicEmail: null,
         affiliate: null,
         platform: platformRow ?? null,
@@ -84,7 +84,7 @@ export async function deliverCrmMessage(
     attachments?: { filename: string; content: Buffer | string; contentType?: string }[];
     /** The deal's affiliate. Its own mailbox is used when one is configured. */
     affiliateId?: number | null;
-    /** Customer invoices also copy Cabinet Dealz on BCC. */
+    /** Customer invoices also copy Old Guys Cabinetry on BCC. */
     invoice?: boolean;
     /** Supplier mail keeps the platform sender even for an affiliate deal. */
     platformSender?: boolean;

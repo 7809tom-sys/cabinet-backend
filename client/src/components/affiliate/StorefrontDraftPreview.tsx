@@ -62,7 +62,7 @@ export default function StorefrontDraftPreview({ draft }: { draft: StorefrontDra
         {contact.length > 0 && <p>{contact.join(" · ")}</p>}
         <div className="flex items-center justify-between gap-3">
           <span data-testid="social-links-slot-footer" />
-          {!draft.hidePlatformBranding && <span className="text-muted-foreground">Powered by Cabinet Dealz</span>}
+          {!draft.hidePlatformBranding && <span className="text-muted-foreground">Powered by Old Guys Cabinetry</span>}
         </div>
       </footer>
     </div>

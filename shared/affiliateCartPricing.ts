@@ -14,7 +14,7 @@ export type CartPricingInput = {
  * homeowner, or affiliate context. Affiliate carts now receive their own exact
  * server-calculated sale price from the live cart endpoint, so a saved affiliate
  * markup update appears on that affiliate storefront without ever borrowing the
- * CabinetDealz homeowner/list price. Non-affiliate catalog items continue to
+ * Old Guys Cabinetry homeowner/list price. Non-affiliate catalog items continue to
  * use the live tier price when available.
  */
 export function resolveAffiliateCartUnitPrice({

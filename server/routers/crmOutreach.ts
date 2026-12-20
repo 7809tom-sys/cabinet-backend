@@ -138,7 +138,7 @@ export const crmOutreachRouter = router({
       imports,
       sourceTags: tags.map((row) => ({ sourceTag: row.sourceTag, contacts: Number(row.n) })),
       systemPrompt: OUTREACH_SYSTEM_PROMPT,
-      fromDisplayName: "Cabinetdealz",
+      fromDisplayName: "Old Guys Cabinetry",
     };
   })),
 

@@ -48,7 +48,7 @@ export function MyCustomersPanel({
   canAssist = true,
 }: {
   affiliateId: number | null;
-  /** Unattributed Cabinet Dealz customers. Does not include other affiliates. */
+  /** Unattributed Old Guys Cabinetry customers. Does not include other affiliates. */
   house?: boolean;
   initialCustomerKey?: string | null;
   previewCustomers?: ListCustomer[] | null;

@@ -26,7 +26,7 @@ export interface TierMarkupBps {
   /**
    * When set, the contractor tier is that store's affiliate cost times
    * (1 + markupBps/10000). Homeowner and wholesale ignore it. Absent means
-   * the site contractor multiplier on Cabinet Dealz cost.
+   * the site contractor multiplier on Old Guys Cabinetry cost.
    */
   affiliateContractorCost?: AffiliateContractorCostContext | null;
 }
@@ -218,7 +218,7 @@ export function sellPriceForTier(
   tier: PricingTier,
 ): number | null {
   // Affiliate-tied contractors with a saved markup are priced over that store's
-  // affiliate cost. This replaces the Cabinet Dealz cost ladder and the
+  // affiliate cost. This replaces the Old Guys Cabinetry cost ladder and the
   // source-list shortcut for the contractor tier only. When the affiliate cost
   // cannot be resolved, the site contractor path below still applies.
   if (tier === "contractor" && s.affiliateContractorCost) {
@@ -226,7 +226,7 @@ export function sellPriceForTier(
     if (overAffiliateCost != null) return overAffiliateCost;
   }
   // Some suppliers publish a verified customer-facing list and explicitly do
-  // not use Cabinet Dealz tier markup (for example the staged AltaEuro line).
+  // not use Old Guys Cabinetry tier markup (for example the staged AltaEuro line).
   // Keep that printed value exact. Cost-plus-tier suppliers such as USCD still
   // follow the normal landed-cost × tier multiplier path below.
   if (row.retailPriceBasis === "source_list") {

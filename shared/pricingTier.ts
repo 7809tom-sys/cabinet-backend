@@ -48,7 +48,7 @@ export interface TierPrices {
   // Fallbacks used when a tier-specific column is missing.
   adjustedListPrice?: number | string | null;
   listPrice?: number | string | null;
-  // The owner's TRUE acquisition cost (what CabinetDealz pays the supplier).
+  // The owner's TRUE acquisition cost (what Old Guys Cabinetry pays the supplier).
   // This is NOT a sell tier — it is only used for the owner-only margin view.
   yourCost?: number | string | null;
 }
@@ -195,7 +195,7 @@ export function ownerCostBreakdown(
   prices: TierPrices,
   sellTier: PricingTier,
 ): OwnerCostBreakdown {
-  // Owner's cost is the TRUE acquisition cost (`yourCost`) — what CabinetDealz
+  // Owner's cost is the TRUE acquisition cost (`yourCost`) — what Old Guys Cabinetry
   // actually pays the supplier. Only when that is missing do we fall back to the
   // wholesale price as an approximation. (Previously this always used wholesale,
   // which overstated cost and understated margin.)

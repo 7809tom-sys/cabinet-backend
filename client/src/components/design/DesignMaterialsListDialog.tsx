@@ -59,7 +59,7 @@ export function DesignMaterialsListDialog({
   const rowMissingPrice = (row: MaterialsListRow) => (row.sourceUids ?? []).some((uid) => missingPriceUids?.has(uid));
   const rowHasConflict = (row: MaterialsListRow) => (row.sourceUids ?? []).some((uid) => conflictUids?.has(uid));
   const visibleRows = showConflictsOnly ? rows.filter(rowHasConflict) : rows;
-  const title = `${brandName?.trim() || "Cabinet Dealz"} Materials & Parts List`;
+  const title = `${brandName?.trim() || "Old Guys Cabinetry"} Materials & Parts List`;
   const cabinetRows = visibleRows.filter((row) => row.section === "cabinet");
   const otherRows = visibleRows.filter((row) => row.section === "other");
   const unavailableCabinetCount = visibleRows.filter((row) => row.priceStatus === "unavailable").length;
@@ -71,7 +71,7 @@ export function DesignMaterialsListDialog({
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement("a");
     anchor.href = url;
-    anchor.download = `${fileSlug(brandName?.trim() || "cabinet-dealz")}-materials-parts-${Date.now()}.csv`;
+    anchor.download = `${fileSlug(brandName?.trim() || "old-guys-cabinetry")}-materials-parts-${Date.now()}.csv`;
     document.body.appendChild(anchor);
     anchor.click();
     document.body.removeChild(anchor);

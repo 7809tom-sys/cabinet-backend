@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 const source = readFileSync(resolve(process.cwd(), "client/src/pages/DesignTool.tsx"), "utf8");
 
 describe("continuous-wall storefront availability", () => {
-  it("keeps the experimental builder in CabinetDealz while affiliate Designers receive a coming-soon notice", () => {
+  it("keeps the experimental builder in Old Guys Cabinetry while affiliate Designers receive a coming-soon notice", () => {
     expect(source).toContain("const continuousWallsEnabled = !affiliateSlug;");
     expect(source).toContain("const continuousWallsComingSoonMessage = affiliateSlug");
     expect(source.match(/onApplyContinuousRoom=\{continuousWallsEnabled \? applyContinuousWallRoom : undefined\}/g)).toHaveLength(2);

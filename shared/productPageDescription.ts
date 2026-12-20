@@ -1,7 +1,7 @@
 /**
  * Product-page description precedence.
  *
- * Cabinetdealz copy is what an admin saves. A selected distributor can have its
+ * Old Guys Cabinetry copy is what an admin saves. A selected distributor can have its
  * own copy in distributor_cabinet_overrides.configJson. The shared cabinets row
  * holds the master copy. distributor_skus.supplierDescription is the
  * distributor's source record and is only a display fallback. Callers must not
@@ -9,7 +9,7 @@
  */
 
 export type ProductPageDescriptionInput = {
-  /** Cabinetdealz description saved for the selected distributor, when there is one. */
+  /** Old Guys Cabinetry description saved for the selected distributor, when there is one. */
   distributorDescription?: string | null;
   /** cabinets.description */
   masterDescription?: string | null;
@@ -41,7 +41,7 @@ export function resolveProductPageDescription(input: ProductPageDescriptionInput
 }
 
 /**
- * Text the admin editor should show. This is the saved Cabinetdealz copy for
+ * Text the admin editor should show. This is the saved Old Guys Cabinetry copy for
  * the selected distributor, or the master description when that distributor
  * has none. Supplier source text is not an editable value.
  */

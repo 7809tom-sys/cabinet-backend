@@ -57,7 +57,7 @@ export async function sendCrmDealEmail(
     activityBody: string;
     logBody?: string;
     distributorId?: number | null;
-    /** Invoices copy Cabinet Dealz so the platform owner sees every one. */
+    /** Invoices copy Old Guys Cabinetry so the platform owner sees every one. */
     invoice?: boolean;
     /**
      * Supplier mail (distributor POs) is not customer mail and stays on the

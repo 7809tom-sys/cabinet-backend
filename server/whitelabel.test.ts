@@ -105,17 +105,17 @@ describe("resolvePresentation never reveals a brand for a white-labeled neutral 
     expect(r.displayInitials).toBe("SK");
   });
 
-  it("uses a Cabinet Dealz series name (not the supplier brand) in series mode", () => {
+  it("uses a Old Guys Cabinetry series name (not the supplier brand) in series mode", () => {
     const r = resolvePresentation({
       name: "Line A",
       initials: "A",
       brandName: "US Cabinet Depot",
       whiteLabel: true,
       displayMode: "series",
-      seriesName: "Cabinet Dealz Elegant Series",
+      seriesName: "Old Guys Cabinetry Elegant Series",
       markupPercent: 0.15,
     });
-    expect(r.displayName).toBe("Cabinet Dealz Elegant Series");
+    expect(r.displayName).toBe("Old Guys Cabinetry Elegant Series");
     expect(r.displayName).not.toContain("Cabinet Depot");
     expect(r.markup).toBeCloseTo(1.15, 5);
   });

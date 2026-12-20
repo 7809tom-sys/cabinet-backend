@@ -776,7 +776,7 @@ function AffiliatePromo() {
     {
       icon: Star,
       title: "Your Own Branded Storefront",
-      description: "Get a custom-branded storefront powered by the full Cabinet Dealz catalog. Your name, your brand, our backend.",
+      description: "Get a custom-branded storefront powered by the full Old Guys Cabinetry catalog. Your name, your brand, our backend.",
     },
     {
       icon: Sparkles,
@@ -816,12 +816,12 @@ function AffiliatePromo() {
             Affiliate Program
           </div>
           <h2 className="font-serif text-3xl md:text-5xl font-bold text-foreground mb-4">
-            <EditableText pageKey="home" field="affiliate_title" defaultValue="Become a Cabinet Dealz Affiliate">
+            <EditableText pageKey="home" field="affiliate_title" defaultValue="Become a Old Guys Cabinetry Affiliate">
               {(v) => <>{v}</>}
             </EditableText>
           </h2>
           <p className="text-muted-foreground text-lg md:text-xl max-w-3xl mx-auto leading-relaxed">
-            <EditableText pageKey="home" field="affiliate_subtitle" defaultValue="Launch your own branded kitchen & bath storefront — backed by the full Cabinet Dealz product catalog, trade pricing, and fulfillment network. Zero inventory. Zero risk. Maximum earning potential." multiline>
+            <EditableText pageKey="home" field="affiliate_subtitle" defaultValue="Launch your own branded kitchen & bath storefront — backed by the full Old Guys Cabinetry product catalog, trade pricing, and fulfillment network. Zero inventory. Zero risk. Maximum earning potential." multiline>
               {(v) => <>{v}</>}
             </EditableText>
           </p>
@@ -1004,7 +1004,7 @@ function Footer() {
         </div>
 
         <div className="border-t border-white/10 pt-6 flex flex-col md:flex-row items-center justify-between gap-3 text-xs text-white/40">
-          <span>&copy; {new Date().getFullYear()} Cabinet Dealz. {t("footer_rights")}</span>
+          <span>&copy; {new Date().getFullYear()} Old Guys Cabinetry. {t("footer_rights")}</span>
           <span>{t("home_footer_members_only")}</span>
         </div>
       </div>

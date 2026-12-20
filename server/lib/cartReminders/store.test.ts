@@ -85,7 +85,7 @@ describe("markShopperCartOrdered", () => {
     expect(params).toEqual([10, "affiliate:7"]);
   });
 
-  it("uses the house scope for a CabinetDealz order", async () => {
+  it("uses the house scope for a Old Guys Cabinetry order", async () => {
     const { db, calls } = fakeDb();
     await markShopperCartOrdered(db, 10, null);
     expect(rendered(calls[0].where).params).toEqual([10, "house"]);

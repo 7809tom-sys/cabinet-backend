@@ -1,5 +1,5 @@
 /**
- * Visibility rules for the Cabinetdealz document library
+ * Visibility rules for the Old Guys Cabinetry document library
  * (`cabinet_dealz.affiliate_literature`).
  *
  * Two states, and no third:

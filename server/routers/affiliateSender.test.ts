@@ -9,7 +9,7 @@
  * What is covered:
  * - the affiliate's own address carries its customer mail;
  * - a disabled or incomplete mailbox falls back to the platform sender;
- * - invoices always copy the Cabinet Dealz address on BCC (default from env);
+ * - invoices always copy the Old Guys Cabinetry address on BCC (default from env);
  * - settings are scoped server-side: an affiliate cannot read or write another
  *   store's row, and a platform admin must name the store;
  * - the SMTP password never leaves the server and is encrypted at rest;
@@ -54,7 +54,7 @@ import {
 import { resolveCrmOutbound } from "@shared/crmMailbox";
 import type { AffiliateSmtpSender } from "../email";
 
-const PLATFORM_FROM = "Cabinet Dealz <orders@cabinetdealz.test>";
+const PLATFORM_FROM = "Old Guys Cabinetry <orders@cabinetdealz.test>";
 const ADMIN_COPY = "admin@cabinetdealz.test";
 const STORE_PASSWORD = "yahoo-app-password-do-not-leak";
 
@@ -494,7 +494,7 @@ describe("send test email", () => {
 });
 
 describe("customer-facing delivery", () => {
-  it("sends an invoice from the affiliate's own mailbox and copies Cabinet Dealz", async () => {
+  it("sends an invoice from the affiliate's own mailbox and copies Old Guys Cabinetry", async () => {
     memoryDb([senderRow()]);
     const { sendAffiliateCustomerEmail } = await import("../lib/affiliateSender");
     const { getDb } = await import("../db");
@@ -553,7 +553,7 @@ describe("customer-facing delivery", () => {
     expect((sendMail.mock.calls[0][0] as { bcc: unknown }).bcc).toEqual(["accounting@richs.test"]);
   });
 
-  it("does not copy Cabinet Dealz on a non-invoice customer message", async () => {
+  it("does not copy Old Guys Cabinetry on a non-invoice customer message", async () => {
     memoryDb([senderRow()]);
     const { sendAffiliateCustomerEmail } = await import("../lib/affiliateSender");
     const { getDb } = await import("../db");
@@ -593,7 +593,7 @@ describe("customer-facing delivery", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const body = JSON.parse(String((fetchMock.mock.calls[0] as unknown as [string, RequestInit])[1].body));
     expect(body.from).toBe(PLATFORM_FROM);
-    // Cabinet Dealz is still copied on an invoice that the platform delivered.
+    // Old Guys Cabinetry is still copied on an invoice that the platform delivered.
     expect(body.bcc).toEqual([ADMIN_COPY]);
     expect(createTransport).not.toHaveBeenCalled();
   });
@@ -620,7 +620,7 @@ describe("customer-facing delivery", () => {
     expect(createTransport).not.toHaveBeenCalled();
   });
 
-  it("returns the provider error instead of silently sending as Cabinet Dealz", async () => {
+  it("returns the provider error instead of silently sending as Old Guys Cabinetry", async () => {
     memoryDb([senderRow()]);
     sendMail.mockRejectedValue(Object.assign(new Error("Connection timeout"), { code: "ETIMEDOUT" }));
     const { sendAffiliateCustomerEmail } = await import("../lib/affiliateSender");

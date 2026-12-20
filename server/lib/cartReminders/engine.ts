@@ -12,7 +12,7 @@
 //     is skipped;
 //   - an affiliate store's shoppers are reminded only while that store's switch
 //     is on. The email is in the store's name and goes out from the store's own
-//     mailbox when one is set up, otherwise from the main CabinetDealz address
+//     mailbox when one is set up, otherwise from the main Old Guys Cabinetry address
 //     with the store's public email as reply-to (if it has one);
 //   - real (not test) mail needs a postal address for the footer.
 
@@ -49,7 +49,7 @@ export type ReminderStoreInfo = {
   active: boolean;
   publicAddress: string;
   remindersOn: boolean;
-  /** The store's own mailbox, or null to send from the main CabinetDealz address. */
+  /** The store's own mailbox, or null to send from the main Old Guys Cabinetry address. */
   sender: AffiliateSmtpSender | null;
   /** The store's public contact email: the reply-to when the main address sends for the store. */
   publicEmail: string;
@@ -72,7 +72,7 @@ export type SendLogInput = {
 export interface CartReminderStore {
   getSettings(): Promise<CartReminderSettings>;
   countSentSince(since: Date): Promise<number>;
-  /** Open carts last changed between notBefore and dueBefore, oldest first. includeHouse=false leaves CabinetDealz's own carts out. */
+  /** Open carts last changed between notBefore and dueBefore, oldest first. includeHouse=false leaves Old Guys Cabinetry's own carts out. */
   listDueCarts(dueBefore: Date, notBefore: Date, limit: number, includeHouse: boolean): Promise<DueCart[]>;
   /** Marks the cart reminded only if it is still open and unchanged. False = someone else has it, or it changed. */
   claimCart(id: number, lastActivityAt: Date, now: Date): Promise<boolean>;
@@ -88,9 +88,9 @@ export interface CartReminderStore {
 export type CartReminderEnv = {
   businessName: string;
   publicBaseUrl: string;
-  /** Postal address for CabinetDealz's own reminders. */
+  /** Postal address for Old Guys Cabinetry's own reminders. */
   mailingAddress: string;
-  /** Test mode sends here. Also the reply-to for CabinetDealz's own reminders. */
+  /** Test mode sends here. Also the reply-to for Old Guys Cabinetry's own reminders. */
   ownerEmail: string;
 };
 
@@ -118,7 +118,7 @@ export function cartReminderBlockers(env: CartReminderEnv, settings: CartReminde
   const blockers: string[] = [];
   if (!settings.enabled) blockers.push("The cart reminder switch is off.");
   if (!settings.testMode && !env.mailingAddress.trim()) {
-    blockers.push("OUTREACH_MAILING_ADDRESS is not set on the server, so CabinetDealz's own shoppers are not reminded. The law requires a postal address in this kind of email. Affiliate stores use their own address.");
+    blockers.push("OUTREACH_MAILING_ADDRESS is not set on the server, so Old Guys Cabinetry's own shoppers are not reminded. The law requires a postal address in this kind of email. Affiliate stores use their own address.");
   }
   if (settings.testMode && !env.ownerEmail.trim()) blockers.push("Test mode has no address to send to. Set OWNER_EMAIL on the server.");
   return blockers;
@@ -141,9 +141,9 @@ export async function runCartReminderTick(deps: CartReminderDeps): Promise<CartR
   if (remaining === 0) return report;
 
   const houseAddress = deps.env.mailingAddress.trim();
-  // Without a postal address, CabinetDealz's own carts wait (open) until it is set.
+  // Without a postal address, Old Guys Cabinetry's own carts wait (open) until it is set.
   const houseReady = testMode || houseAddress !== "";
-  if (!houseReady) report.reason = "CabinetDealz's own carts wait for OUTREACH_MAILING_ADDRESS";
+  if (!houseReady) report.reason = "Old Guys Cabinetry's own carts wait for OUTREACH_MAILING_ADDRESS";
   const due = await deps.store.listDueCarts(
     new Date(now.getTime() - CART_REMINDER_DELAY_HOURS * HOUR_MS),
     new Date(now.getTime() - CART_REMINDER_MAX_AGE_DAYS * DAY_MS),
@@ -193,7 +193,7 @@ export async function runCartReminderTick(deps: CartReminderDeps): Promise<CartR
       address = store.publicAddress.trim();
       sender = store.sender;
       // The store's own mailbox takes replies itself. Without one, the main
-      // CabinetDealz address sends and replies go to the store's public email.
+      // Old Guys Cabinetry address sends and replies go to the store's public email.
       replyTo = store.sender ? undefined : store.publicEmail.trim() || undefined;
     } else if (!houseReady) {
       // Not listed when the address is missing; kept as a guard. The cart stays open.

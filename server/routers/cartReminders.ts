@@ -45,7 +45,7 @@ async function requireDb() {
   return db;
 }
 
-/** Resolves the cart's store: null = CabinetDealz, a number = that active store, undefined = unknown slug. */
+/** Resolves the cart's store: null = Old Guys Cabinetry, a number = that active store, undefined = unknown slug. */
 async function storeForSlug(db: Awaited<ReturnType<typeof requireDb>>, slug: string | null): Promise<number | null | undefined> {
   if (!slug) return null;
   const id = await findActiveStoreIdBySlug(db, slug);

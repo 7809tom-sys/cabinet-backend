@@ -42,7 +42,7 @@ export function renderOutreachEmail(input: {
   subject: string;
   bodyText: string;
   senderName: string;
-  /** Cabinetdealz's line, when it has been set. Empty leaves a visible placeholder. */
+  /** Old Guys Cabinetry's line, when it has been set. Empty leaves a visible placeholder. */
   linePhone?: string | null;
   unsubscribeToken: string;
   messageId: number;

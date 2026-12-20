@@ -16,7 +16,7 @@
 //
 // There is deliberately no invoice-copy field here: the frontend contract fixes
 // that copy as "built into invoicing and cannot be turned off", so the native
-// value (blank -> Cabinet Dealz admin address) is preserved rather than exposed.
+// value (blank -> Old Guys Cabinetry admin address) is preserved rather than exposed.
 
 export const AFFILIATE_EMAIL_SETTINGS_PROVIDERS = ["yahoo", "gmail", "outlook", "custom"] as const;
 export type AffiliateEmailSettingsProvider = (typeof AFFILIATE_EMAIL_SETTINGS_PROVIDERS)[number];

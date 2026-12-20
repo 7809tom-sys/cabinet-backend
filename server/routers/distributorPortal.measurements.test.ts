@@ -23,7 +23,7 @@ describe("vendor sample-door measurement router contracts", () => {
 
   it("only applies the shared Designer profile after an admin confirms the physical sample and team values", () => {
     expect(source).toContain("reviewDoorMeasurementSubmission: adminProcedure");
-    expect(source).toContain("Confirm that CabinetDealz measured the physical sample before approving it for Designer.");
+    expect(source).toContain("Confirm that Old Guys Cabinetry measured the physical sample before approving it for Designer.");
     expect(source).toContain("Enter both team-measured rail and stile widths before approving Designer geometry.");
     expect(source).toContain("where(inArray(doorStyles.id, submission.appliesToStyleIds))");
     expect(source).toContain("sourceSpecification: submission.citation");

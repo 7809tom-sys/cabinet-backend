@@ -19,7 +19,7 @@ import { affiliates } from "../../drizzle/schema";
 import { getDb } from "../db";
 import { isMissingSchemaError } from "./orderSchemaGuard";
 
-export const HOUSE_STORE_NAME = "Cabinet Dealz";
+export const HOUSE_STORE_NAME = "Old Guys Cabinetry";
 export const PLATFORM_ROOT_DOMAIN = "cabinetdealz.com";
 
 export type HostAffiliateRow = {
@@ -100,7 +100,7 @@ export function firstHostValue(value: string | string[] | null | undefined): str
   return bare || null;
 }
 
-/** Host of an `Origin` header, only when it is a CabinetDealz page. */
+/** Host of an `Origin` header, only when it is a Old Guys Cabinetry page. */
 export function originHost(origin: string | string[] | null | undefined): string | null {
   const raw = Array.isArray(origin) ? origin[0] : origin;
   if (!raw || raw === "null") return null;
@@ -144,10 +144,10 @@ export type HostCandidate = { host: string; source: StoreScopeSource };
 /**
  * Public-host candidates in the order this deployment exposes them.
  *
- * A CabinetDealz `Origin` is set by the browser and cannot be forged by page
+ * A Old Guys Cabinetry `Origin` is set by the browser and cannot be forged by page
  * script, so when one is present it is the only storefront candidate. The
  * forwarded host headers are proxy-owned and are used only when the page is not
- * a CabinetDealz origin or when there is no Origin at all. `x-cd-storefront-host`
+ * a Old Guys Cabinetry origin or when there is no Origin at all. `x-cd-storefront-host`
  * is the client's own page host: it only restores identity when a CDN stripped
  * Origin, and the resolver still requires a real affiliate row behind it.
  */

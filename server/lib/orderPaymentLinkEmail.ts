@@ -2,7 +2,7 @@
 // The friendly nudge for an unpaid order. The customer bought from a store, so
 // the message is written in that store's voice: the affiliate mailbox carries
 // it when one is configured and verified, and the shared platform sender is the
-// fallback. CabinetDealz signs only a house order.
+// fallback. Old Guys Cabinetry signs only a house order.
 //
 // `totalAmount` on the order is the merchandise subtotal, so the amount due is
 // itemised here: merchandise + freight (zero for pickup) + tax. This matches
@@ -17,7 +17,7 @@ import { INVOICE_RESTOCKING_FEE_TERMS } from "./orderInvoicePdf";
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 /** Store name shown when the order did not come through an affiliate storefront. */
-export const HOUSE_PAYMENT_BRAND = "CabinetDealz";
+export const HOUSE_PAYMENT_BRAND = "Old Guys Cabinetry";
 
 export type PaymentLinkEmailOrder = {
   id: number;

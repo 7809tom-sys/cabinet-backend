@@ -15,7 +15,7 @@ import {
   type OutreachStore,
 } from "./engine";
 
-const GOOD = { subject: "Checking in from CabinetDealz", body: "Hi Jane,\n\nIt has been a while and I wanted to say hello. CabinetDealz now has an online kitchen designer where you can try door styles and colors.\n\nIf a kitchen or bath project is on your mind, just reply and let me know." };
+const GOOD = { subject: "Checking in from Old Guys Cabinetry", body: "Hi Jane,\n\nIt has been a while and I wanted to say hello. Old Guys Cabinetry now has an online kitchen designer where you can try door styles and colors.\n\nIf a kitchen or bath project is on your mind, just reply and let me know." };
 
 type Fake = OutreachStore & {
   settings: OutreachSettings;

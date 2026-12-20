@@ -637,7 +637,7 @@ export const affiliatesRouter = router({
       // The same reserved list the self-serve claim uses. An admin-created store
       // must not take a name the platform already routes.
       if (isReservedStorefrontSlug(slug))
-        throw new TRPCError({ code: "BAD_REQUEST", message: `"${slug}" is reserved by Cabinet Dealz. Choose a different storefront slug.` });
+        throw new TRPCError({ code: "BAD_REQUEST", message: `"${slug}" is reserved by Old Guys Cabinetry. Choose a different storefront slug.` });
 
       // Ensure slug + code are unique.
       const existing = await db
@@ -784,7 +784,7 @@ export const affiliatesRouter = router({
         if (!slug)
           throw new TRPCError({ code: "BAD_REQUEST", message: "Could not derive a storefront slug from that value." });
         if (isReservedStorefrontSlug(slug))
-          throw new TRPCError({ code: "BAD_REQUEST", message: `"${slug}" is reserved by Cabinet Dealz. Choose a different storefront slug.` });
+          throw new TRPCError({ code: "BAD_REQUEST", message: `"${slug}" is reserved by Old Guys Cabinetry. Choose a different storefront slug.` });
         const availability = await checkStorefrontAvailability(db, slug, { ignoreAffiliateId: id });
         if (!availability.available)
           throw new TRPCError({ code: "CONFLICT", message: availability.message });
@@ -1951,7 +1951,7 @@ export const affiliatesRouter = router({
       const storeUrl = `${origin}/store/${a.slug}`;
       const refLink = `${storeUrl}/order?ref=${a.referralCode}`;
       const loginUrl = `${origin}/affiliate`;
-      const welcomeGuideUrl = `${origin}/manus-storage/Cabinet-Dealz-Affiliate-Welcome-Guide_f17152cc.pdf`;
+      const welcomeGuideUrl = `${origin}/old-guys-cabinetry-affiliate-welcome-guide.pdf`;
       await notifyOwner({
         title: `Send Credentials to ${a.storeName}`,
         content: [

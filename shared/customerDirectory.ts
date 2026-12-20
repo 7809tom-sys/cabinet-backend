@@ -33,7 +33,7 @@ export type DirectoryScopeInput = {
   affiliateId?: number | null;
   /** /admin only. Returns every store. Ignored unless the caller is an admin. */
   adminAll?: boolean;
-  /** Unattributed Cabinet Dealz rows only. Not every store. Admin only. */
+  /** Unattributed Old Guys Cabinetry rows only. Not every store. Admin only. */
   house?: boolean;
 };
 
@@ -41,7 +41,7 @@ export type DirectoryDecision =
   | { ok: true; affiliateId: number | null; mode: DirectoryMode }
   | { ok: false; message: string };
 
-export const DIRECT_STORE_NAME = "Cabinet Dealz (direct)";
+export const DIRECT_STORE_NAME = "Old Guys Cabinetry (direct)";
 
 const CHOOSE_STORE = "Choose which affiliate store to view.";
 const ADMIN_OPT_IN = "Open the admin directory to view every store.";

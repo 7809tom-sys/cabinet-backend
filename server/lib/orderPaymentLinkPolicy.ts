@@ -3,7 +3,7 @@ import type { AffiliateAccess } from "@shared/affiliateResolution";
 /**
  * Who may create and email a payment link for one order.
  *
- * CabinetDealz admins may act on any order. An affiliate may act only on an
+ * Old Guys Cabinetry admins may act on any order. An affiliate may act only on an
  * order placed through the store they own; a hired team member is refused even
  * with CRM access, because the link collects the store's customer payment.
  * A house order (no store) stays admin-only.

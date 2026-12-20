@@ -53,7 +53,7 @@ describe("buildCrmWebhookPayload", () => {
     const p = buildCrmWebhookPayload({ event: "lead", dealer: HOUSE_DEALER, contact });
     expect(p.affiliateId).toBeNull();
     expect(p.referralCode).toBeNull();
-    expect(p.dealer).toBe("Cabinet Dealz");
+    expect(p.dealer).toBe("Old Guys Cabinetry");
   });
 
   it("passes through event-specific data and link, defaulting sensibly", () => {

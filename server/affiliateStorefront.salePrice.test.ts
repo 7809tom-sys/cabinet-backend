@@ -14,7 +14,7 @@ function publicCtx() {
 
 /**
  * Regression: an affiliate markup must drive only that affiliate's public sale
- * price on browse, detail, and cart-refresh paths. The generic CabinetDealz
+ * price on browse, detail, and cart-refresh paths. The generic Old Guys Cabinetry
  * homeowner/list price must not leak into the scoped storefront.
  */
 describe("affiliate storefront sale pricing", () => {
@@ -57,7 +57,7 @@ describe("affiliate storefront sale pricing", () => {
       .toBe(Number(card!.homeownerPrice));
   });
 
-  it("does not fall back to a CabinetDealz homeowner price for an invalid affiliate checkout scope", async () => {
+  it("does not fall back to a Old Guys Cabinetry homeowner price for an invalid affiliate checkout scope", async () => {
     const caller = appRouter.createCaller(publicCtx());
     const catalog = await caller.storefront.familyCatalog({ styleId: 330005, slug: "reaves-way-cabinet-shop", limit: 200 });
     const card = catalog.items.find((item) => item.affiliateSalePrice != null);
