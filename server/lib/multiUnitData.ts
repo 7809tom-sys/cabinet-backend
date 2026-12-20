@@ -30,9 +30,11 @@ import {
 import {
   buildMultiUnitBuildListCsv,
   computeMultiUnitRollup,
+  mergeMultiUnitBathroomFixtures,
   multiUnitFinishMappingKey,
   normalizeMultiUnitCode,
   type MultiUnitAssemblyType,
+  type MultiUnitBathroomFixtureLine,
   type MultiUnitBatchInput,
   type MultiUnitFinishType,
   type MultiUnitPlanInput,
@@ -260,10 +262,81 @@ export function extractPlanCabinetItems(
   return Array.from(byKey.values()).sort((a, b) => a.codeKey.localeCompare(b.codeKey));
 }
 
+const BATHROOM_FIXTURE_PREFIX_KINDS = [
+  ["pelican-toilet-", "toilet"],
+  ["pelican-bidet-", "bidet"],
+  ["pelican-tub-filler-", "tub-filler"],
+  ["pelican-tub-door-", "tub-door"],
+  ["pelican-tub-", "bathtub"],
+  ["pelican-shower-door-", "shower-door"],
+  ["pelican-shower-wall-", "shower-surround"],
+  ["pelican-shower-surround-", "shower-surround"],
+  ["pelican-shower-pan-", "shower-pan"],
+  ["pelican-shower-system-", "shower-system"],
+  ["pelican-shower-niche-", "shower-niche"],
+  ["pelican-soap-tray-", "soap-tray"],
+] as const;
+
+function bathroomFixtureKind(item: Record<string, unknown>): string {
+  const defId = String(item.defId ?? "").trim();
+  for (const [prefix, kind] of BATHROOM_FIXTURE_PREFIX_KINDS) {
+    if (defId.startsWith(prefix)) return kind;
+  }
+  const step = String(item.showerStepId ?? "").trim();
+  if (step === "door") return "shower-door";
+  if (step === "surround") return "shower-surround";
+  if (step === "pan") return "shower-pan";
+  if (step === "niche") return "shower-niche";
+  if (step === "heads") return "shower-system";
+  return "other";
+}
+
+/**
+ * Count purchasable Pelican bathroom fixtures placed in a saved Designer room.
+ * The existing Bathroom Designer stores them in persistedEntities.furniture.
+ * Only product identity and quantity are read; design prices never enter the
+ * Multi-Unit roll-up.
+ */
+export function extractPlanBathroomFixtures(snapshot: unknown): MultiUnitBathroomFixtureLine[] {
+  const source = parseJsonObject(snapshot);
+  const roomData = parseJsonObject(source.roomData);
+  const persisted = parseJsonObject(roomData.persistedEntities);
+  const furniture = Array.isArray(persisted.furniture)
+    ? persisted.furniture as Array<Record<string, unknown>>
+    : Array.isArray(roomData.furniture)
+      ? roomData.furniture as Array<Record<string, unknown>>
+      : Array.isArray(source.furniture)
+        ? source.furniture as Array<Record<string, unknown>>
+        : [];
+  const lines: MultiUnitBathroomFixtureLine[] = [];
+  for (const item of furniture) {
+    if (!item || typeof item !== "object") continue;
+    if (String(item.defId ?? "").startsWith("bathroom-zone-")) continue;
+    const code = String(item.pelicanCode ?? "").trim();
+    if (!code) continue;
+    const productId = Math.trunc(Number(item.pelicanProductId));
+    const id = Number.isFinite(productId) && productId > 0 ? String(productId) : code;
+    lines.push({
+      product: {
+        id,
+        name: String(item.pelicanProductName ?? "").trim() || code,
+        code,
+        category: typeof item.pelicanCategory === "string" ? item.pelicanCategory : null,
+        subCategory: null,
+        size: null,
+      },
+      kind: bathroomFixtureKind(item),
+      quantity: 1,
+    });
+  }
+  return mergeMultiUnitBathroomFixtures(lines);
+}
+
 export interface LoadedGraph {
   plans: MultiUnitFloorPlan[];
   roomsByPlan: Map<number, MultiUnitFloorPlanRoom[]>;
   itemsByRoom: Map<number, MultiUnitRoomItem[]>;
+  bathroomFixturesByRoom: Map<number, MultiUnitBathroomFixtureLine[]>;
   batches: MultiUnitFinishBatch[];
   allocationsByBatch: Map<number, Array<{ floorPlanId: number; units: number }>>;
   doorStyleNames: Map<number, string>;
@@ -340,10 +413,14 @@ export async function loadProjectGraph(db: Database, project: MultiUnitProject):
       : Promise.resolve([] as Array<typeof multiUnitBatchAllocations.$inferSelect>),
   ]);
   const roomsByPlan = new Map<number, MultiUnitFloorPlanRoom[]>();
+  const bathroomFixturesByRoom = new Map<number, MultiUnitBathroomFixtureLine[]>();
   for (const room of rooms) {
     const list = roomsByPlan.get(room.floorPlanId) ?? [];
     list.push(room);
     roomsByPlan.set(room.floorPlanId, list);
+    if (!room.designSavedAt) continue;
+    const fixtures = extractPlanBathroomFixtures(room.designSnapshot);
+    if (fixtures.length > 0) bathroomFixturesByRoom.set(room.id, fixtures);
   }
   const itemsByRoom = new Map<number, MultiUnitRoomItem[]>();
   for (const item of items) {
@@ -379,6 +456,9 @@ export async function loadProjectGraph(db: Database, project: MultiUnitProject):
 
   const planInputs: MultiUnitPlanInput[] = plans.map((plan) => {
     const planRooms = roomsByPlan.get(plan.id) ?? [];
+    const planBathroomFixtures = mergeMultiUnitBathroomFixtures(
+      planRooms.flatMap((room) => bathroomFixturesByRoom.get(room.id) ?? []),
+    );
     const itemsByCode = new Map<string, { masterCode: string; description: string | null; quantity: number }>();
     const takeoff: MultiUnitPlanTakeoff = {};
     for (const room of planRooms) {
@@ -414,6 +494,7 @@ export async function loadProjectGraph(db: Database, project: MultiUnitProject):
       unitCount: plan.unitCount,
       items: Array.from(itemsByCode.values()),
       takeoff,
+      bathroomFixtures: planBathroomFixtures,
     };
   });
   const batchInputs: MultiUnitBatchInput[] = batches.map((batch) => ({
@@ -459,6 +540,7 @@ export async function loadProjectGraph(db: Database, project: MultiUnitProject):
     plans,
     roomsByPlan,
     itemsByRoom,
+    bathroomFixturesByRoom,
     batches,
     allocationsByBatch,
     doorStyleNames,

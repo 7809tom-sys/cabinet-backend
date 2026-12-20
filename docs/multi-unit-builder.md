@@ -42,7 +42,10 @@ Designer (`?room=bathroom`); there is no second bathroom designer.
    - backsplash square feet;
    - sink and faucet piece counts;
    - flooring square feet;
-   - hardware knobs, pulls and cup pulls by item.
+   - hardware knobs, pulls and cup pulls by item;
+   - bathroom fixtures placed in the Bathroom Designer (toilets, bidets,
+     tubs, tub fillers, shower doors, surrounds, pans, systems, niches and
+     soap trays), grouped by product and fixture type and split by batch.
 7. The builder can export the master build list or a per-factory build list in
    CSV. The per-factory list replaces master codes with that factory's SKUs and
    shows the factory's real finish and door-style names next to the standards.
@@ -93,10 +96,15 @@ Designer (`?room=bathroom`); there is no second bathroom designer.
 | Factory cabinets | Rolled-up cabinet list in that factory's SKUs, finish and door-style names (CSV attachment) | Every selected live factory partner |
 | Countertop | One row per countertop product in the existing `countertop_quotes` flow, plus a separate partner request | Connected live countertop fabricator |
 | Hardware | Piece counts by selected pull/knob item | Live hardware supplier |
-| Pelican | Backsplash sq ft, sink count, faucet count and flooring sq ft, in one container-order request | Live Pelican partner |
+| Pelican | Backsplash sq ft, sink count, faucet count, flooring sq ft and bathroom fixtures by product, in one container-order request | Live Pelican partner |
 
 The countertop and hardware/Pelican lanes never form part of the cabinet
 factory build list, and are not billed as cabinet lines.
+
+Bathroom fixture quantities come directly from the fixtures placed in each
+saved Bathroom Designer room. They are multiplied by the plan's unit count and
+split using the batch allocations. Existing saved rooms count without being
+re-saved, and no SQL migration is needed for this takeoff.
 
 CRM: creating a project creates a house CRM deal. Room designs are linked to
 that deal, and quote submission, price agreement, samples, release and
@@ -161,13 +169,14 @@ These remain owner decisions rather than hard-coded assumptions:
 ```bash
 # shared rules + resolver
 cd cabinet-backend
-pnpm exec vitest run shared/multiUnitBuilder.test.ts
+pnpm exec vitest run shared/multiUnitBuilder.test.ts server/lib/multiUnitData.test.ts
 
 # server bundle
 pnpm run build:server
 
 # frontend bundle
 cd ../cabinet-frontend
+pnpm exec vitest run client/src/lib/multiUnitUi.test.ts
 pnpm exec vite build
 ```
 

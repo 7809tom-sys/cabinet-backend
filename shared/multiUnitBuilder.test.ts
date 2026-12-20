@@ -2,10 +2,12 @@ import { describe, expect, it } from "vitest";
 import { createCabinetResolver } from "../scripts/lib/cabinetResolver.mjs";
 import {
   buildMultiUnitBuildListCsv,
+  bathroomFixtureKindLabel,
   canUseMultiUnitBuilder,
   canReleaseToProduction,
   computeMultiUnitRollup,
   defaultMultiUnitRoomsFor,
+  mergeMultiUnitBathroomFixtures,
   multiUnitFinishMappingKey,
   type MultiUnitRollupInput,
   type MultiUnitProjectFinish,
@@ -55,6 +57,18 @@ const baseInput = (overrides: Partial<MultiUnitRollupInput> = {}): MultiUnitRoll
       unitCount: 30,
       items: [{ masterCode: "B24", description: "Base 24", quantity: 2 }],
       takeoff: { countertopSqFt: 10, countertopSlabs: 1, flooringSqFt: 40, sinkCount: 1 },
+      bathroomFixtures: [
+        {
+          product: { id: "fixture-toilet", name: "PL-12005 Vortex Smart Toilet", code: "PL-12005", category: "Toilets" },
+          kind: "toilet",
+          quantity: 2,
+        },
+        {
+          product: { id: "fixture-tub", name: "PL-02146 67-inch Freestanding Soaking Tub", code: 'PL-02146 67"' },
+          kind: "bathtub",
+          quantity: 1,
+        },
+      ],
     },
   ],
   resolveCode: resolver.resolveCode,
@@ -93,6 +107,25 @@ describe("default room templates", () => {
   it("keeps the apartment and hotel room templates unchanged", () => {
     expect(defaultMultiUnitRoomsFor("apartment").map((room) => room.roomType)).toEqual(["Kitchen", "Bathroom", "Laundry", "Closets"]);
     expect(defaultMultiUnitRoomsFor("hotel").map((room) => room.roomType)).toEqual(["Bathroom", "Vanity", "Closets", "Room furniture"]);
+  });
+});
+
+describe("bathroom fixture helpers", () => {
+  it("groups fixture products and keeps zero quantities out", () => {
+    const merged = mergeMultiUnitBathroomFixtures([
+      { product: { id: "toilet-1", name: "Toilet A", code: "PL-A" }, kind: "toilet", quantity: 1 },
+      { product: { id: "toilet-1", name: "Toilet A", code: "PL-A" }, kind: "toilet", quantity: 2 },
+      { product: { id: "tub-1", name: "Tub A", code: "PL-T" }, kind: "bathtub", quantity: 0 },
+    ]);
+    expect(merged).toEqual([
+      { product: { id: "toilet-1", name: "Toilet A", code: "PL-A", category: null, subCategory: null, size: null }, kind: "toilet", quantity: 3 },
+    ]);
+  });
+
+  it("labels the fixture types placed by the Bathroom Designer", () => {
+    expect(bathroomFixtureKindLabel("toilet")).toBe("Toilet");
+    expect(bathroomFixtureKindLabel("shower-surround")).toBe("Shower surround");
+    expect(bathroomFixtureKindLabel("unexpected")).toBe("Bathroom fixture");
   });
 });
 
@@ -194,6 +227,32 @@ describe("computeMultiUnitRollup", () => {
     expect(rollup.faucetCount).toBe(70);
     expect(rollup.hardwareKnobs).toBe(280);
     expect(rollup.hardwarePulls).toBe(140);
+  });
+
+  it("rolls up bathroom fixtures by product and unit count", () => {
+    const rollup = computeMultiUnitRollup(baseInput());
+    expect(rollup.bathroomFixtureCount).toBe(2 * 30 + 1 * 30);
+    expect(rollup.bathroomFixtures).toEqual([
+      expect.objectContaining({ kind: "toilet", quantity: 60 }),
+      expect.objectContaining({ kind: "bathtub", quantity: 30 }),
+    ]);
+    expect(rollup.plans[1].bathroomFixtureCount).toBe(3);
+  });
+
+  it("splits bathroom fixtures across batches by allocated units", () => {
+    const rollup = computeMultiUnitRollup(baseInput({
+      batches: [{
+        id: 8,
+        name: "Bath upgrade",
+        allocations: [{ floorPlanId: 2, units: 10 }],
+      }],
+    }));
+    const accent = rollup.batches.find((batch) => batch.id === 8)!;
+    const main = rollup.batches.find((batch) => batch.isDefault)!;
+    expect(accent.bathroomFixtureCount).toBe(30);
+    expect(accent.bathroomFixtures.find((fixture) => fixture.kind === "toilet")?.quantity).toBe(20);
+    expect(main.bathroomFixtureCount).toBe(60);
+    expect(rollup.bathroomFixtureCount).toBe(90);
   });
 });
 

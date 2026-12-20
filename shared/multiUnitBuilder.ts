@@ -158,6 +158,82 @@ export interface MultiUnitProductRef {
   size?: string | null;
 }
 
+export const MULTI_UNIT_BATHROOM_FIXTURE_KIND_LABELS = {
+  toilet: "Toilet",
+  bidet: "Bidet",
+  bathtub: "Bathtub",
+  "tub-door": "Tub door",
+  "tub-filler": "Tub filler",
+  "shower-door": "Shower door",
+  "shower-surround": "Shower surround",
+  "shower-pan": "Shower pan",
+  "shower-system": "Shower system",
+  "shower-niche": "Shower niche",
+  "soap-tray": "Soap tray",
+  other: "Bathroom fixture",
+} as const;
+
+export type MultiUnitBathroomFixtureKind = keyof typeof MULTI_UNIT_BATHROOM_FIXTURE_KIND_LABELS;
+
+export function bathroomFixtureKindLabel(kind: string | null | undefined): string {
+  const key = String(kind ?? "").trim().toLowerCase();
+  return (MULTI_UNIT_BATHROOM_FIXTURE_KIND_LABELS as Record<string, string>)[key] ?? "Bathroom fixture";
+}
+
+/** A Pelican bathroom fixture as placed in the existing Bathroom Designer. */
+export interface MultiUnitBathroomFixtureLine {
+  product: MultiUnitProductRef;
+  kind: string;
+  quantity: number;
+}
+
+/**
+ * Group the same fixture product/type across room designs. Quantities stay at
+ * the room-design level; callers multiply by plan unit counts where needed.
+ */
+export function mergeMultiUnitBathroomFixtures(
+  lines: readonly MultiUnitBathroomFixtureLine[] | null | undefined,
+): MultiUnitBathroomFixtureLine[] {
+  const byKey = new Map<string, MultiUnitBathroomFixtureLine>();
+  for (const line of lines ?? []) {
+    if (!line || !line.product) continue;
+    const quantity = Math.floor(Number(line.quantity) || 0);
+    if (quantity <= 0) continue;
+    const id = String(line.product.id ?? "").trim();
+    const code = String(line.product.code ?? "").trim();
+    if (!id && !code) continue;
+    const kind = String(line.kind ?? "").trim().toLowerCase() || "other";
+    const key = `${kind}|${id || code}`;
+    const existing = byKey.get(key);
+    if (existing) {
+      existing.quantity += quantity;
+      if (!existing.product.name) existing.product.name = String(line.product.name ?? "").trim();
+    } else {
+      byKey.set(key, {
+        kind,
+        quantity,
+        product: {
+          id: id || code,
+          name: String(line.product.name ?? "").trim() || id || code,
+          code: code || null,
+          category: line.product.category ?? null,
+          subCategory: line.product.subCategory ?? null,
+          size: line.product.size ?? null,
+        },
+      });
+    }
+  }
+  const kindOrder = Object.keys(MULTI_UNIT_BATHROOM_FIXTURE_KIND_LABELS) as MultiUnitBathroomFixtureKind[];
+  const orderOf = (kind: string) => {
+    const index = kindOrder.indexOf(kind as MultiUnitBathroomFixtureKind);
+    return index >= 0 ? index : kindOrder.length;
+  };
+  return Array.from(byKey.values()).sort((a, b) =>
+    (orderOf(a.kind) - orderOf(b.kind))
+    || a.product.name.localeCompare(b.product.name)
+    || String(a.product.code ?? "").localeCompare(String(b.product.code ?? "")));
+}
+
 export interface MultiUnitProjectFinish {
   finishType: MultiUnitFinishType;
   finishCode: string | null;
@@ -199,6 +275,8 @@ export interface MultiUnitPlanInput {
   unitCount: number;
   items: MultiUnitPlanItem[];
   takeoff?: MultiUnitPlanTakeoff | null;
+  /** Bathroom fixtures placed in this plan's room designs, before unit multiplication. */
+  bathroomFixtures?: MultiUnitBathroomFixtureLine[] | null;
 }
 
 export interface MultiUnitBatchAllocation {
@@ -268,6 +346,8 @@ export interface MultiUnitBatchRollup {
   countertopSqFt: number;
   countertopSlabs: number;
   countertopLinearFeet: number;
+  bathroomFixtures: MultiUnitBathroomFixtureLine[];
+  bathroomFixtureCount: number;
 }
 
 export interface MultiUnitCountertopTotal {
@@ -315,6 +395,8 @@ export interface MultiUnitRollup {
     hardwareKnobs: number;
     hardwarePulls: number;
     hardwareCupPulls: number;
+    bathroomFixtures: MultiUnitBathroomFixtureLine[];
+    bathroomFixtureCount: number;
   }>;
   batches: MultiUnitBatchRollup[];
   cabinetTotals: MultiUnitRollupLine[];
@@ -334,6 +416,8 @@ export interface MultiUnitRollup {
   hardwarePulls: number;
   hardwareCupPulls: number;
   hardwareTotals: MultiUnitHardwareTotal[];
+  bathroomFixtures: MultiUnitBathroomFixtureLine[];
+  bathroomFixtureCount: number;
   container: MultiUnitContainerEstimate;
   issues: string[];
 }
@@ -379,6 +463,7 @@ function makeBatch(
   let countertopSqFt = 0;
   let countertopSlabs = 0;
   let countertopLinearFeet = 0;
+  const fixtureLines: MultiUnitBathroomFixtureLine[] = [];
 
   for (const plan of plans) {
     const units = input.unitsByPlan.get(plan.id) ?? 0;
@@ -407,7 +492,12 @@ function makeBatch(
     countertopSqFt += positive(takeoff.countertopSqFt) * units;
     countertopSlabs += positive(takeoff.countertopSlabs) * units;
     countertopLinearFeet += positive(takeoff.countertopLinearFeet) * units;
+    for (const fixture of plan.bathroomFixtures ?? []) {
+      const quantity = Math.floor(Number(fixture.quantity) || 0) * units;
+      if (quantity > 0) fixtureLines.push({ ...fixture, quantity });
+    }
   }
+  const bathroomFixtures = mergeMultiUnitBathroomFixtures(fixtureLines);
 
   return {
     id: input.id,
@@ -428,6 +518,8 @@ function makeBatch(
     countertopSqFt: round(countertopSqFt, 2),
     countertopSlabs: Math.round(countertopSlabs),
     countertopLinearFeet: round(countertopLinearFeet, 2),
+    bathroomFixtures,
+    bathroomFixtureCount: bathroomFixtures.reduce((sum, fixture) => sum + fixture.quantity, 0),
   };
 }
 
@@ -442,6 +534,7 @@ export function computeMultiUnitRollup(input: MultiUnitRollupInput): MultiUnitRo
     ...plan,
     unitCount: Math.max(0, Math.floor(Number(plan.unitCount) || 0)),
     items: (plan.items ?? []).filter((item) => Number(item.quantity) > 0 && String(item.masterCode ?? "").trim()),
+    bathroomFixtures: mergeMultiUnitBathroomFixtures(plan.bathroomFixtures ?? []),
   }));
   const byPlanId = new Map(plans.map((plan) => [plan.id, plan]));
   const targetUnits = Math.max(0, Math.floor(Number(input.project.totalUnitCount) || 0));
@@ -612,6 +705,13 @@ export function computeMultiUnitRollup(input: MultiUnitRollupInput): MultiUnitRo
     },
   ].filter((entry) => entry.quantity > 0 || entry.item != null);
 
+  const bathroomFixtures = mergeMultiUnitBathroomFixtures(plans.flatMap((plan) =>
+    (plan.bathroomFixtures ?? []).map((fixture) => ({
+      ...fixture,
+      quantity: fixture.quantity * plan.unitCount,
+    }))));
+  const bathroomFixtureCount = bathroomFixtures.reduce((sum, fixture) => sum + fixture.quantity, 0);
+
   const capacity = input.project.container;
   const minimumContainers = Math.max(1, Math.floor(Number(capacity?.minimumContainers) || 1));
   let basis: MultiUnitContainerEstimate["basis"];
@@ -656,6 +756,8 @@ export function computeMultiUnitRollup(input: MultiUnitRollupInput): MultiUnitRo
         hardwareKnobs: Math.round(positive(takeoff.hardwareKnobs)),
         hardwarePulls: Math.round(positive(takeoff.hardwarePulls)),
         hardwareCupPulls: Math.round(positive(takeoff.hardwareCupPulls)),
+        bathroomFixtures: plan.bathroomFixtures ?? [],
+        bathroomFixtureCount: (plan.bathroomFixtures ?? []).reduce((sum, fixture) => sum + fixture.quantity, 0),
       };
     }),
     batches,
@@ -676,6 +778,8 @@ export function computeMultiUnitRollup(input: MultiUnitRollupInput): MultiUnitRo
     hardwarePulls: Math.round(hardwarePulls),
     hardwareCupPulls: Math.round(hardwareCupPulls),
     hardwareTotals,
+    bathroomFixtures,
+    bathroomFixtureCount,
     container: {
       basis,
       cabinetsPerContainer,

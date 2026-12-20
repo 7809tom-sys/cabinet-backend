@@ -43,6 +43,7 @@ import {
   MULTI_UNIT_FINISH_TYPES,
   MULTI_UNIT_PARTNER_TYPES,
   MULTI_UNIT_PROJECT_TYPES,
+  bathroomFixtureKindLabel,
   canApproveSample,
   canUseMultiUnitBuilder,
   canEditBatches,
@@ -59,12 +60,14 @@ import {
   nextProjectStatusAfterSampleApproval,
   nextProjectStatusAfterSampleRejection,
   normalizeMultiUnitCode,
+  type MultiUnitBathroomFixtureLine,
 } from "../../shared/multiUnitBuilder";
 import {
   addCrmActivity,
   allocationError,
   countMissingFactoryMappings,
   ensureProjectCrmDeal,
+  extractPlanBathroomFixtures,
   extractPlanCabinetItems,
   factoryBuildListCsv,
   isAdminUser,
@@ -322,6 +325,7 @@ export const multiUnitBuilderRouter = router({
         const rooms = graph.roomsByPlan.get(plan.id) ?? [];
         const roomRows = rooms.map((room) => {
           const roomItems = graph.itemsByRoom.get(room.id) ?? [];
+          const roomFixtures = graph.bathroomFixturesByRoom.get(room.id) ?? [];
           return {
             id: room.id,
             name: room.name,
@@ -331,6 +335,7 @@ export const multiUnitBuilderRouter = router({
             designSavedAt: room.designSavedAt,
             itemCount: roomItems.reduce((sum, item) => sum + item.quantity, 0),
             cabinetCodeCount: roomItems.length,
+            bathroomFixtureCount: roomFixtures.reduce((sum, fixture) => sum + fixture.quantity, 0),
             sortOrder: room.sortOrder,
           };
         });
@@ -348,6 +353,7 @@ export const multiUnitBuilderRouter = router({
           designSavedAt: latestDesignAt,
           itemCount: roomItemCount,
           cabinetCodeCount: roomRows.reduce((sum, room) => sum + room.cabinetCodeCount, 0),
+          bathroomFixtureCount: roomRows.reduce((sum, room) => sum + room.bathroomFixtureCount, 0),
           designRoomCount: roomRows.filter((room) => room.hasDesign).length,
           roomCount: roomRows.length,
           rooms: roomRows,
@@ -369,6 +375,7 @@ export const multiUnitBuilderRouter = router({
           sortOrder: batch.sortOrder,
           allocations: graph.allocationsByBatch.get(batch.id) ?? [],
           totalUnits: rolled?.totalUnits ?? 0,
+          bathroomFixtureCount: rolled?.bathroomFixtureCount ?? 0,
         };
       });
 
@@ -445,7 +452,8 @@ export const multiUnitBuilderRouter = router({
         (products.backsplash && graph.rollup.backsplashSqFt > 0)
         || (products.sink && graph.rollup.sinkCount > 0)
         || (products.faucet && graph.rollup.faucetCount > 0)
-        || (products.flooring && graph.rollup.flooringSqFt > 0),
+        || (products.flooring && graph.rollup.flooringSqFt > 0)
+        || graph.rollup.bathroomFixtureCount > 0,
       );
       if (graph.rollup.hardwareKnobs + graph.rollup.hardwarePulls + graph.rollup.hardwareCupPulls > 0 && !liveHardware) {
         readinessBlockers.push("No live hardware supplier is configured for quote requests.");
@@ -846,6 +854,7 @@ export const multiUnitBuilderRouter = router({
         selectedSurfaces,
         trimSettings: snapshot.trimSettings,
       }, lookup);
+      const bathroomFixtures = extractPlanBathroomFixtures(snapshot);
       const takeoff = readTakeoff(input.takeoff ?? snapshot.takeoff ?? room.takeoff);
       const styleValue = snapshot.selectedStyleId ?? snapshot.styleId;
       const selectedStyleId = typeof styleValue === "number" && Number.isFinite(styleValue) && styleValue > 0 ? styleValue : null;
@@ -931,6 +940,7 @@ export const multiUnitBuilderRouter = router({
         itemCount: items.length,
         totalQuantity: items.reduce((sum, item) => sum + item.quantity, 0),
         items,
+        bathroomFixtureCount: bathroomFixtures.reduce((sum, fixture) => sum + fixture.quantity, 0),
       };
     }),
 
@@ -1324,7 +1334,8 @@ export const multiUnitBuilderRouter = router({
         (products.backsplash && rollup.backsplashSqFt > 0)
         || (products.sink && rollup.sinkCount > 0)
         || (products.faucet && rollup.faucetCount > 0)
-        || (products.flooring && rollup.flooringSqFt > 0),
+        || (products.flooring && rollup.flooringSqFt > 0)
+        || rollup.bathroomFixtureCount > 0,
       );
       if (pelicanNeeded && livePelican.length === 0) {
         blockers.push("No live Pelican partner is configured for quote requests.");
@@ -1547,11 +1558,13 @@ export const multiUnitBuilderRouter = router({
         sink?: { product: typeof products.sink; count: number };
         faucet?: { product: typeof products.faucet; count: number };
         flooring?: { product: typeof products.flooring; squareFeet: number };
+        bathroomFixtures?: MultiUnitBathroomFixtureLine[];
       } = {};
       if (products.backsplash && rollup.backsplashSqFt > 0) pelican.backsplash = { product: products.backsplash, squareFeet: rollup.backsplashSqFt };
       if (products.sink && rollup.sinkCount > 0) pelican.sink = { product: products.sink, count: rollup.sinkCount };
       if (products.faucet && rollup.faucetCount > 0) pelican.faucet = { product: products.faucet, count: rollup.faucetCount };
       if (products.flooring && rollup.flooringSqFt > 0) pelican.flooring = { product: products.flooring, squareFeet: rollup.flooringSqFt };
+      if (rollup.bathroomFixtures.length > 0) pelican.bathroomFixtures = rollup.bathroomFixtures;
       if (Object.keys(pelican).length > 0) {
         const pelicanBody = [
           "Hello,",
@@ -1562,6 +1575,14 @@ export const multiUnitBuilderRouter = router({
           pelican.sink ? `Sink: ${pelican.sink.product?.name} — ${pelican.sink.count} pieces` : null,
           pelican.faucet ? `Faucet: ${pelican.faucet.product?.name} — ${pelican.faucet.count} pieces` : null,
           pelican.flooring ? `Flooring: ${pelican.flooring.product?.name} — ${pelican.flooring.squareFeet} sq ft` : null,
+          ...(pelican.bathroomFixtures?.length
+            ? [
+                "",
+                "Bathroom fixtures:",
+                ...pelican.bathroomFixtures.map((fixture) =>
+                  `${bathroomFixtureKindLabel(fixture.kind)}: ${fixture.product.name}${fixture.product.code ? ` (${fixture.product.code})` : ""} — ${fixture.quantity} pieces`),
+              ]
+            : []),
           "",
           "This is a separate Pelican order, not part of the cabinet factory build list. These items are ordered by the container load. Please return installed pricing, container loading and lead time. The builder does not see prices in the design view.",
           "",
