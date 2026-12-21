@@ -30,6 +30,7 @@ import {
 } from "../../drizzle/schema";
 import { pelicanProducts } from "../../drizzle/pelicanSchema";
 import { normalizeReferralCode } from "@shared/affiliate";
+import { claimAutoDesignCredit, findAutoDesignCredit, type AutoDesignCredit } from "../lib/autoDesignCredit";
 import { evaluateCoupon, normalizeCouponCode, type CouponRule } from "@shared/coupons";
 import { NO_DISTRIBUTOR_SKU_MAPPED, resolveDistributorPoLine } from "@shared/distributorPoLine";
 import { fetchDistributorPoCatalog } from "../lib/distributorPoCatalog";
@@ -1864,7 +1865,14 @@ export const ordersRouter = router({
         appliedCoupon = couponCheck.coupon;
         couponDiscountCents = couponCheck.amountOffCents;
       }
-      const discountedMerchandise = Math.max(0, total - couponDiscountCents / 100);
+      // The 90-day Auto Design credit ($9.99, once per verified phone) comes off
+      // the first submitted kitchen order, after any coupon.
+      let autoDesignCredit: AutoDesignCredit | null = null;
+      if (input.submit && ctx.user && normalizedLines.some((line) => !line.productKind)) {
+        autoDesignCredit = await findAutoDesignCredit(db, ctx.user.id, Math.round(total * 100) - couponDiscountCents);
+      }
+      const orderDiscountCents = couponDiscountCents + (autoDesignCredit?.creditCents ?? 0);
+      const discountedMerchandise = Math.max(0, total - orderDiscountCents / 100);
       const calculatedTax = taxState ? calcSalesTax(discountedMerchandise, taxState) : null;
       if (taxState && !calculatedTax) {
         throw new TRPCError({ code: "BAD_REQUEST", message: "Select a valid two-letter US state for sales tax." });
@@ -2028,12 +2036,13 @@ export const ordersRouter = router({
             throw new TRPCError({ code: "CONFLICT", message: "That coupon has reached its usage limit." });
           }
         }
+        if (autoDesignCredit && ctx.user) await claimAutoDesignCredit(tx, autoDesignCredit, ctx.user.id, id);
         return id;
       });
       await persistOrderCostSnapshot(db, insertId, persistedLines, {
         carrier: shippingCarrier,
         service: shippingService,
-        discountAmount: couponDiscountCents > 0 ? (couponDiscountCents / 100).toFixed(2) : null,
+        discountAmount: orderDiscountCents > 0 ? (orderDiscountCents / 100).toFixed(2) : null,
         couponCode: appliedCoupon?.code ?? null,
       });
 
@@ -2074,7 +2083,7 @@ export const ordersRouter = router({
       const countertopAmounts = countertopAmountsForOrder({
         lineItems: persistedLines,
         totalAmount: total,
-        discountCents: couponDiscountCents,
+        discountCents: orderDiscountCents,
         taxAmount: calculatedTax?.taxAmount ?? null,
         taxState,
         deliveryMethod,

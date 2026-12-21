@@ -18,8 +18,10 @@ import {
   ensureDesignerAccess,
   loadDesignerAccess,
   loadLatestDesignerPurchase,
+  loadPhoneFreeUsed,
   markPhoneVerified,
 } from "../lib/designerAccess";
+import { loadFreeUsageGate } from "../lib/affiliateFreeUsage";
 import { checkTwilioVerification, normalizePhoneE164, sendTwilioVerification } from "../lib/twilioVerify";
 
 const ALLOWED_ORIGINS = /^https:\/\/([a-z0-9-]+\.)*(cabinetdealz\.com|vercel\.app)$|^http:\/\/localhost(:\d+)?$/i;
@@ -67,14 +69,18 @@ export const designerAccessRouter = router({
     const db = await getDb();
     if (!db) {
       const view = overlay(designerAccessView(null, new Date()));
-      return { ...view, canUseDesigner: staffUnlimited, latestPurchase: null };
+      return { ...view, canUseDesigner: staffUnlimited, exempt: staffUnlimited, latestPurchase: null };
     }
     const row = await loadDesignerAccess(db, ctx.user.id);
-    const view = overlay(designerAccessView(row, new Date()));
+    const view = overlay(designerAccessView(row, new Date(), row ? await loadPhoneFreeUsed(db, row) : undefined));
+    // Staff and affiliates are not counted against the consumer allowance
+    // (design.save applies the same rule), so Auto Design must not gate them.
+    const exempt = staffUnlimited || (await loadFreeUsageGate(db, ctx.user)).affiliateId !== null;
     const latestPurchase = row ? await loadLatestDesignerPurchase(db, ctx.user.id) : null;
     return {
       ...view,
       canUseDesigner: staffUnlimited || canUseDesigner(view),
+      exempt,
       latestPurchase: latestPurchase
         ? {
             planId: latestPurchase.planId,
@@ -151,7 +157,7 @@ export const designerAccessRouter = router({
 
       await ensureDesignerAccess(db, ctx.user.id);
       const row = await markPhoneVerified(db, ctx.user.id, phone);
-      const view = designerAccessView(row, new Date());
+      const view = designerAccessView(row, new Date(), await loadPhoneFreeUsed(db, row));
       return { ...view, canUseDesigner: canUseDesigner(view) };
     }),
 

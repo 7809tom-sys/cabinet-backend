@@ -11,14 +11,15 @@ describe("coupon checkout wiring", () => {
     expect(orders).toContain("evaluateCoupon(couponRow ? {");
     expect(orders).toContain("subtotalCents: Math.round(total * 100)");
     expect(orders).toContain("affiliateId,");
-    expect(orders).toContain("discountAmount: couponDiscountCents > 0");
+    expect(orders).toContain("discountAmount: orderDiscountCents > 0");
     expect(orders).toContain("couponCode: appliedCoupon?.code ?? null");
     expect(orders).toContain("That coupon has reached its usage limit.");
   });
 
   it("calculates tax after the coupon, not on the undiscounted total", () => {
     const orders = source("server/routers/orders.ts");
-    expect(orders).toContain("const discountedMerchandise = Math.max(0, total - couponDiscountCents / 100)");
+    expect(orders).toContain("const discountedMerchandise = Math.max(0, total - orderDiscountCents / 100)")
+    expect(orders).toContain("const orderDiscountCents = couponDiscountCents + (autoDesignCredit?.creditCents ?? 0)");
     expect(orders).toContain("const calculatedTax = taxState ? calcSalesTax(discountedMerchandise, taxState) : null");
     expect(orders).not.toContain("const calculatedTax = taxState ? calcSalesTax(total, taxState)");
   });

@@ -5420,6 +5420,23 @@ export const designerAccessPurchases = mysqlTable("designer_access_purchases", {
 }));
 export type DesignerAccessPurchase = typeof designerAccessPurchases.$inferSelect;
 
+/**
+ * The one Auto Design credit per verified phone on its first kitchen order
+ * (docs/sql/0320_auto_design_order_credit.tidb.sql). Unique phoneHash = once.
+ */
+export const autoDesignOrderCredits = mysqlTable("auto_design_order_credits", {
+  id: int("id").autoincrement().primaryKey(),
+  phoneHash: varchar("phoneHash", { length: 64 }).notNull(),
+  userId: int("userId").notNull(),
+  purchaseId: int("purchaseId").notNull(),
+  orderId: int("orderId").notNull(),
+  creditCents: int("creditCents").notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, (t) => ({
+  phoneUq: uniqueIndex("auto_design_order_credits_phone_uq").on(t.phoneHash),
+  orderUq: uniqueIndex("auto_design_order_credits_order_uq").on(t.orderId),
+}));
+
 export const kitchenRules = mysqlTable("kitchen_rules", {
   id: int("id").autoincrement().primaryKey(),
   ruleCode: varchar("ruleCode", { length: 80 }).notNull().unique(),

@@ -65,7 +65,12 @@ export interface DesignerAccessView {
 }
 
 /** Project a stored row into the shape the API and the client use. */
-export function designerAccessView(row: DesignerAccess | null, now: Date): DesignerAccessView {
+export function designerAccessView(
+  row: DesignerAccess | null,
+  now: Date,
+  /** Free designs used on this verified phone across every account. Defaults to this row's own. */
+  phoneFreeUsed?: number,
+): DesignerAccessView {
   if (!row) {
     return {
       phoneVerified: false,
@@ -86,9 +91,9 @@ export function designerAccessView(row: DesignerAccess | null, now: Date): Desig
     unlimited,
     unlimitedUntil: row.unlimitedUntil ? row.unlimitedUntil.toISOString() : null,
     planId: planId && DESIGNER_ACCESS_PLANS[planId] ? planId : null,
-    freeDesignsUsed: row.freeDesignsUsed,
+    freeDesignsUsed: phoneFreeUsed ?? row.freeDesignsUsed,
     designCredits: row.designCredits,
-    designsRemaining: unlimited ? null : designsRemainingAfter(row.freeDesignsUsed, row.designCredits),
+    designsRemaining: unlimited ? null : designsRemainingAfter(phoneFreeUsed ?? row.freeDesignsUsed, row.designCredits),
   };
 }
 
@@ -318,6 +323,20 @@ export async function loadDesignerAccess(db: Db, userId: number): Promise<Design
   }
 }
 
+/**
+ * Free designs used on this row's verified phone, summed over every account
+ * that proved the same number. One phone gets one free allowance, however many
+ * email addresses it signs up with.
+ */
+export async function loadPhoneFreeUsed(db: Pick<Db, "select">, row: DesignerAccess): Promise<number> {
+  if (!row.phoneHash) return row.freeDesignsUsed;
+  const [total] = await db
+    .select({ used: sql<string>`COALESCE(SUM(${designerAccess.freeDesignsUsed}), 0)` })
+    .from(designerAccess)
+    .where(eq(designerAccess.phoneHash, row.phoneHash));
+  return Math.max(row.freeDesignsUsed, Number(total?.used ?? 0));
+}
+
 /** Insert the zero-state row if the user has none, then return it. */
 export async function ensureDesignerAccess(db: Db, userId: number): Promise<DesignerAccess> {
   const existing = await loadDesignerAccess(db, userId);
@@ -421,17 +440,26 @@ async function consumeDesignerDesignOrThrow(db: Db, userId: number, now: Date): 
     return { unlimited: true, designsRemaining: null, usedFreeDesign: false };
   }
 
-  const freeTaken = await db
-    .update(designerAccess)
-    .set({ freeDesignsUsed: sql`${designerAccess.freeDesignsUsed} + 1` })
-    .where(and(eq(designerAccess.userId, userId), lt(designerAccess.freeDesignsUsed, FREE_DESIGN_ALLOWANCE)));
-  const freeAffected = (freeTaken as unknown as [{ affectedRows?: number }])[0]?.affectedRows ?? 0;
+  // Lock every account on this phone before counting, so two accounts cannot
+  // both take the last free design.
+  const freeAffected = await db.transaction(async (tx) => {
+    const samePhone = row.phoneHash ? eq(designerAccess.phoneHash, row.phoneHash) : eq(designerAccess.userId, userId);
+    const rows = await tx.select({ used: designerAccess.freeDesignsUsed }).from(designerAccess).where(samePhone).for("update");
+    if (rows.reduce((sum, r) => sum + r.used, 0) >= FREE_DESIGN_ALLOWANCE) return 0;
+    const taken = await tx
+      .update(designerAccess)
+      .set({ freeDesignsUsed: sql`${designerAccess.freeDesignsUsed} + 1` })
+      .where(and(eq(designerAccess.userId, userId), lt(designerAccess.freeDesignsUsed, FREE_DESIGN_ALLOWANCE)));
+    return (taken as unknown as [{ affectedRows?: number }])[0]?.affectedRows ?? 0;
+  });
 
   if (freeAffected > 0) {
     const after = await loadDesignerAccess(db, userId);
     return {
       unlimited: false,
-      designsRemaining: designsRemainingAfter(after?.freeDesignsUsed ?? 0, after?.designCredits ?? 0),
+      designsRemaining: after
+        ? designsRemainingAfter(await loadPhoneFreeUsed(db, after), after.designCredits)
+        : null,
       usedFreeDesign: true,
     };
   }
@@ -446,7 +474,9 @@ async function consumeDesignerDesignOrThrow(db: Db, userId: number, now: Date): 
     const after = await loadDesignerAccess(db, userId);
     return {
       unlimited: false,
-      designsRemaining: designsRemainingAfter(after?.freeDesignsUsed ?? 0, after?.designCredits ?? 0),
+      designsRemaining: after
+        ? designsRemainingAfter(await loadPhoneFreeUsed(db, after), after.designCredits)
+        : 0,
       usedFreeDesign: false,
     };
   }
