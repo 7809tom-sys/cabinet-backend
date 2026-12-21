@@ -142,6 +142,19 @@ export function normalizePhotoQualityMaterialUrl(value: unknown) {
 
 const DL_WIX_MEDIA_HOST = "static.wixstatic.com";
 const DL_WIX_MEDIA_PATH_PREFIX = "/media/036bd4_";
+const MANUS_STORAGE_PREFIX = "/manus-storage/";
+const PELICAN_SHOPIFY_HOST = "cdn.shopify.com";
+/** Pelican Int'l's own Shopify files shop. Other Shopify shops stay rejected. */
+const PELICAN_SHOPIFY_PATH = "/1/0624/4476/5324/";
+/** Legacy Manus image distribution still stored on some door-sample rows. Not a wildcard. */
+const LEGACY_MANUS_CLOUDFRONT_HOST = "d2xsxph8kpxj0f.cloudfront.net";
+/**
+ * cabinet-frontend preview deployments on the cinch-ai-builder Vercel team.
+ * `cabinet-frontend-<labels>-cinch-ai-builder.vercel.app`, including the team
+ * alias with no extra label. Arbitrary `*.vercel.app` hosts are not included.
+ */
+const CABINET_FRONTEND_VERCEL_PREVIEW = /^cabinet-frontend(?:-[a-z0-9]+)*-cinch-ai-builder\.vercel\.app$/;
+const MATERIAL_REFERENCE_MESSAGE = "Material references must be Old Guys Cabinetry or manufacturer image URLs.";
 
 /**
  * DL Cabinetry publishes its door sample photos on its own Wix site, and the
@@ -165,10 +178,67 @@ export function isDlWixDoorSampleUrl(value: string | URL): boolean {
   }
 }
 
-const safeMaterialUrl = z.preprocess(normalizePhotoQualityMaterialUrl, z.string().url().refine((value) => {
-  const host = new URL(value).hostname.toLowerCase();
-  return host === "www.cabinetdealz.com" || host.endsWith(".cabinetdealz.com") || host.endsWith("manuscdn.com") || host === "buildpelican.com" || isDlWixDoorSampleUrl(value);
-}, "Material references must be Old Guys Cabinetry or manufacturer image URLs."));
+function materialHostname(url: URL): string {
+  return url.hostname.toLowerCase().replace(/\.$/, "");
+}
+
+function isPublicHttpsUrl(url: URL): boolean {
+  return url.protocol === "https:" && url.port === "" && url.username === "" && url.password === "";
+}
+
+/** Exact apex or a real subdomain. `evilapex.com` and `apex.com.evil.example` do not match. */
+function isHostOrSubdomain(hostname: string, apex: string): boolean {
+  return hostname === apex || hostname.endsWith(`.${apex}`);
+}
+
+function isCabinetFrontendVercelPreviewHost(hostname: string): boolean {
+  return CABINET_FRONTEND_VERCEL_PREVIEW.test(hostname);
+}
+
+function isPelicanShopifyImageUrl(url: URL): boolean {
+  return materialHostname(url) === PELICAN_SHOPIFY_HOST && url.pathname.includes(PELICAN_SHOPIFY_PATH);
+}
+
+/**
+ * Storefront hosts whose `/manus-storage/...` paths are this app's storage
+ * keys. Other paths on these hosts (for example `/textures/...`) are public
+ * files fetched as-is.
+ */
+function isStorefrontMaterialHost(hostname: string): boolean {
+  return isHostOrSubdomain(hostname, "cabinetdealz.com")
+    || isHostOrSubdomain(hostname, "oldguyscabinetry.com")
+    || isCabinetFrontendVercelPreviewHost(hostname);
+}
+
+/**
+ * One allowlist for Zod and for the URL Gemini actually fetches.
+ * Storefront origins are the permanent Old Guys and CabinetDealz hosts plus
+ * this project's Vercel previews. Manufacturer images stay pinned to Pelican,
+ * Pelican's Shopify shop, the DL Wix door-sample folder, and the legacy Manus
+ * CDNs already stored on catalog rows. Lookalike hosts and arbitrary
+ * `*.vercel.app` names are rejected.
+ */
+export function isAllowedMaterialReferenceUrl(value: string | URL): boolean {
+  try {
+    const url = typeof value === "string" ? new URL(value) : value;
+    if (!isPublicHttpsUrl(url)) return false;
+    if (isDlWixDoorSampleUrl(url)) return true;
+    const host = materialHostname(url);
+    if (isStorefrontMaterialHost(host)) return true;
+    if (isHostOrSubdomain(host, "manuscdn.com")) return true;
+    if (isHostOrSubdomain(host, "buildpelican.com")) return true;
+    if (host === LEGACY_MANUS_CLOUDFRONT_HOST) return true;
+    if (isPelicanShopifyImageUrl(url)) return true;
+    return false;
+  } catch {
+    return false;
+  }
+}
+
+const safeMaterialUrl = z.preprocess(normalizePhotoQualityMaterialUrl, z.string().url().refine(
+  (value) => isAllowedMaterialReferenceUrl(value),
+  MATERIAL_REFERENCE_MESSAGE,
+));
 
 const vector3Schema = z.tuple([z.number().finite(), z.number().finite(), z.number().finite()]);
 const materialProvenanceSchema = z.object({
@@ -331,15 +401,18 @@ export async function signedReferenceUrl(value: string | null | undefined) {
   if (typeof normalized !== "string") return null;
   try {
     const url = new URL(normalized);
-    if ((url.hostname === "www.cabinetdealz.com" || url.hostname.endsWith(".cabinetdealz.com")) && url.pathname.startsWith("/manus-storage/")) {
-      return storageGetSignedUrl(url.pathname.replace(/^\/manus-storage\//, ""));
+    // Same allowlist as Zod. A reference that validates must also be fetchable,
+    // and a host Zod rejects must not be downloaded here.
+    if (!isAllowedMaterialReferenceUrl(url)) return null;
+    if (isStorefrontMaterialHost(materialHostname(url)) && url.pathname.startsWith(MANUS_STORAGE_PREFIX)) {
+      const key = url.pathname.slice(MANUS_STORAGE_PREFIX.length);
+      if (!key) return null;
+      return storageGetSignedUrl(key);
     }
-    if (url.hostname.endsWith("manuscdn.com") || url.hostname === "buildpelican.com") return url.toString();
-    if (isDlWixDoorSampleUrl(url)) return url.toString();
+    return url.toString();
   } catch {
     return null;
   }
-  return null;
 }
 
 async function fetchReferenceImage(url: string | null, width: number, height: number) {

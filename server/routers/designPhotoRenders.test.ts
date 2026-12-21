@@ -1,8 +1,18 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { ROOM_SCENE_3D_REFERENCE_RULE, ROOM_SCENE_CABINETRY_RULE } from "../lib/roomScenePromptRules";
-import { canonicalizeDeterministicRenderProvenance, exactPlanPrompt, geminiMaterialReferences, isDlWixDoorSampleUrl, normalizePhotoQualityMaterialUrl, photoQualityLeadSchema, photoRenderProvenanceSchema, photoRenderProvenanceSummary, readJpegDimensions, signedReferenceUrl } from "./designPhotoRenders";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
+
+const { signedMock } = vi.hoisted(() => ({
+  signedMock: vi.fn(async (key: string) => `https://signed.example/${key}`),
+}));
+
+vi.mock("../storage", () => ({
+  storageGetSignedUrl: signedMock,
+  storagePut: vi.fn(),
+}));
+
+import { canonicalizeDeterministicRenderProvenance, exactPlanPrompt, geminiMaterialReferences, isAllowedMaterialReferenceUrl, isDlWixDoorSampleUrl, normalizePhotoQualityMaterialUrl, photoQualityLeadSchema, photoRenderProvenanceSchema, photoRenderProvenanceSummary, readJpegDimensions, signedReferenceUrl } from "./designPhotoRenders";
 
 describe("design photo render safeguards", () => {
   it("treats the captured Designer scene as a locked plan and camera reference", () => {
@@ -446,5 +456,156 @@ describe("DL Cabinetry Wix door samples", () => {
       materials: payload.materials.map((material, index) => index === 0 ? { ...material, materialImageUrl: otherWix } : material),
     });
     expect(rejected.success).toBe(false);
+  });
+});
+
+describe("material reference allowlist", () => {
+  const materialUrlSchema = photoRenderProvenanceSchema.shape.materials.element.shape.materialImageUrl;
+  const MESSAGE = "Material references must be Old Guys Cabinetry or manufacturer image URLs.";
+  const accepted = [
+    "https://oldguyscabinetry.com/manus-storage/doors/white.webp",
+    "https://www.oldguyscabinetry.com/manus-storage/doors/white.webp",
+    "https://WWW.OLDGUYSCABINETRY.COM/textures/dlc-fr26/grain/chestnut.png",
+    "https://preview.oldguyscabinetry.com/textures/oak.webp",
+    "https://cabinetdealz.com/materials/oak.webp",
+    "https://www.cabinetdealz.com/manus-storage/pelican/quartz/q.webp",
+    "https://shop.cabinetdealz.com/manus-storage/pelican/f.webp",
+    "https://cabinet-frontend-cinch-ai-builder.vercel.app/manus-storage/doors/white.webp",
+    "https://cabinet-frontend-git-main-cinch-ai-builder.vercel.app/textures/oak.png",
+    "https://cabinet-frontend-abc123-cinch-ai-builder.vercel.app/manus-storage/a.webp",
+    "https://files.manuscdn.com/cabinet.webp",
+    "https://buildpelican.com/cdn/shop/files/faucet.png",
+    "https://www.buildpelican.com/cdn/shop/files/faucet.png",
+    "https://cdn.shopify.com/s/files/1/0624/4476/5324/files/PietraGrey.jpg?v=1",
+    "https://d2xsxph8kpxj0f.cloudfront.net/310519663775888316/door-white.webp",
+  ];
+  const rejected = [
+    "https://untrusted.example/floor.webp",
+    "https://oldguyscabinetry.com.evil.example/manus-storage/door.webp",
+    "https://www.oldguyscabinetry.com.evil.example/textures/oak.webp",
+    "https://notoldguyscabinetry.com/manus-storage/door.webp",
+    "https://eviloldguyscabinetry.com/door.webp",
+    "https://cabinetdealz.com.evil.example/materials/oak.webp",
+    "https://notcabinetdealz.com/materials/oak.webp",
+    "https://evil.vercel.app/manus-storage/door.webp",
+    "https://cabinet-frontend.vercel.app/manus-storage/door.webp",
+    "https://cabinet-frontend-git-flooring.vercel.app/textures/oak.png",
+    "https://not-cabinet-frontend-abc-cinch-ai-builder.vercel.app/a.webp",
+    "https://cabinet-frontend-abc-cinch-ai-builder.vercel.app.evil.example/a.webp",
+    "https://evilmanuscdn.com/cabinet.webp",
+    "https://manuscdn.com.evil.example/cabinet.webp",
+    "https://buildpelican.com.evil.example/cdn/shop/files/faucet.png",
+    "https://cdn.shopify.com/s/files/1/0000/0000/0000/files/other-shop.jpg",
+    "https://cdn.shopify.com.evil.example/s/files/1/0624/4476/5324/files/x.jpg",
+    "https://shopify.com/s/files/1/0624/4476/5324/files/x.jpg",
+    "https://evil.cloudfront.net/door.webp",
+    "https://d2xsxph8kpxj0f.cloudfront.net.evil.example/door.webp",
+    "https://static.wixstatic.com.evil.example/media/036bd4_x.png",
+    "http://www.oldguyscabinetry.com/manus-storage/door.webp",
+    "https://user:pass@www.oldguyscabinetry.com/manus-storage/door.webp",
+    "https://www.oldguyscabinetry.com:8443/manus-storage/door.webp",
+    "https://www.oldguyscabinetry.com@evil.example/manus-storage/door.webp",
+  ];
+
+  it("accepts Old Guys, CabinetDealz, cabinet-frontend previews, and known manufacturer hosts", () => {
+    for (const url of accepted) {
+      expect(isAllowedMaterialReferenceUrl(url), url).toBe(true);
+      expect(materialUrlSchema.parse(url), url).toBe(url);
+    }
+  });
+
+  it("rejects untrusted, lookalike, and arbitrary preview hosts", () => {
+    for (const url of rejected) {
+      expect(isAllowedMaterialReferenceUrl(url), url).toBe(false);
+      expect(() => materialUrlSchema.parse(url), url).toThrow(MESSAGE);
+    }
+  });
+
+  it("accepts a locked-plan payload whose material URLs are on the Old Guys storefront", () => {
+    const door = "https://www.oldguyscabinetry.com/manus-storage/doors/white-shaker.webp";
+    const counter = "https://oldguyscabinetry.com/manus-storage/pelican/quartz/q.webp";
+    const floor = "https://cabinetdealz.com/manus-storage/pelican/f.webp";
+    const backsplash = "https://preview.oldguyscabinetry.com/textures/desert-clay.webp";
+    const previewDoor = "https://cabinet-frontend-pr-206-cinch-ai-builder.vercel.app/manus-storage/doors/white-shaker.webp";
+    const manifestEntry = (id: string, role: string, url: string) => ({
+      id, role, label: id, itemIds: [id], referenceUrl: url, referenceSource: "catalog-image" as const, provenance: "x",
+    });
+    const result = photoRenderProvenanceSchema.safeParse({
+      contractVersion: "exact-plan-v1",
+      designId: 42,
+      designRevision: null,
+      planFingerprint: "a".repeat(64),
+      geometryLock: "locked-current-plan-with-placed-cabinets-and-openings",
+      camera: { position: [1, 2, 3], target: [4, 5, 6], zoom: 1 },
+      materials: [
+        { role: "cabinet", productId: 12, name: "White Shaker", materialImageUrl: door },
+        { role: "countertop", productId: 21, name: "Quartz", materialImageUrl: counter },
+        { role: "flooring", productId: 34, name: "Flooring", materialImageUrl: floor },
+        { role: "backsplash", productId: 55, name: "Backsplash", materialImageUrl: backsplash },
+        { role: "faucet", productId: null, name: null, materialImageUrl: "https://buildpelican.com/cdn/shop/files/faucet.png" },
+        { role: "sink", productId: null, name: null, materialImageUrl: "https://cdn.shopify.com/s/files/1/0624/4476/5324/files/sink.jpg" },
+      ],
+      renderSpecification: {
+        perimeterCabinets: { name: "White Shaker", color: "White", doorStyle: "Shaker", productId: 12, materialImageUrl: door },
+        islandCabinets: null, perimeterCountertop: null, islandCountertop: null, hardware: "none", appliances: [], glassStackers: [],
+      },
+      materialManifest: [
+        manifestEntry("cabinet:0", "cabinet door/finish", door),
+        manifestEntry("cabinet:1", "cabinet door/finish", previewDoor),
+        manifestEntry("surface:countertop", "countertop", counter),
+        manifestEntry("surface:flooring", "flooring", floor),
+        manifestEntry("surface:backsplash", "backsplash", backsplash),
+      ],
+      missingMaterialInputs: [],
+      sourceImageHash: "b".repeat(64),
+      generationMethod: "manual-final-review-gemini-nano-banana-v1",
+    });
+    expect(result.success ? [] : result.error.issues.map((issue) => `${issue.path.join(".")}: ${issue.message}`)).toEqual([]);
+  });
+
+  it("fetches the same hosts Zod accepts and signs storefront storage keys", async () => {
+    signedMock.mockClear();
+    await expect(signedReferenceUrl("https://www.oldguyscabinetry.com/manus-storage/pelican/door.webp"))
+      .resolves.toBe("https://signed.example/pelican/door.webp");
+    await expect(signedReferenceUrl("https://oldguyscabinetry.com/manus-storage/doors/white.webp"))
+      .resolves.toBe("https://signed.example/doors/white.webp");
+    await expect(signedReferenceUrl("https://cabinetdealz.com/manus-storage/pelican/f.webp"))
+      .resolves.toBe("https://signed.example/pelican/f.webp");
+    await expect(signedReferenceUrl("https://cabinet-frontend-git-main-cinch-ai-builder.vercel.app/manus-storage/a.webp"))
+      .resolves.toBe("https://signed.example/a.webp");
+    expect(signedMock).toHaveBeenCalledWith("pelican/door.webp");
+
+    const direct = [
+      "https://www.oldguyscabinetry.com/textures/dlc-fr26/grain/chestnut.png",
+      "https://preview.oldguyscabinetry.com/textures/oak.webp",
+      "https://cabinet-frontend-abc123-cinch-ai-builder.vercel.app/textures/oak.png",
+      "https://files.manuscdn.com/cabinet.webp",
+      "https://buildpelican.com/cdn/shop/files/faucet.png",
+      "https://cdn.shopify.com/s/files/1/0624/4476/5324/files/PietraGrey.jpg",
+      "https://d2xsxph8kpxj0f.cloudfront.net/door.webp",
+    ];
+    for (const url of direct) {
+      await expect(signedReferenceUrl(url), url).resolves.toBe(url);
+    }
+    for (const url of [
+      "https://untrusted.example/floor.webp",
+      "https://oldguyscabinetry.com.evil.example/manus-storage/door.webp",
+      "https://evil.vercel.app/manus-storage/door.webp",
+      "https://cdn.shopify.com/s/files/1/0000/0000/0000/files/other.jpg",
+      "http://www.oldguyscabinetry.com/textures/oak.webp",
+    ]) {
+      await expect(signedReferenceUrl(url), url).resolves.toBeNull();
+    }
+  });
+
+  it("keeps Zod and the Gemini fetch on one allowlist", () => {
+    const source = readFileSync(new URL("./designPhotoRenders.ts", import.meta.url), "utf8");
+    expect(source).toContain("isAllowedMaterialReferenceUrl(value)");
+    expect(source).toContain("if (!isAllowedMaterialReferenceUrl(url)) return null");
+    expect(source).toContain("const signed = await signedReferenceUrl(url)");
+    const fetchAt = source.indexOf("const response = await fetch(signed,");
+    const signedAt = source.lastIndexOf("const signed = await signedReferenceUrl(url)", fetchAt);
+    expect(signedAt).toBeGreaterThan(-1);
+    expect(signedAt).toBeLessThan(fetchAt);
   });
 });
