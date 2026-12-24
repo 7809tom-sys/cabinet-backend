@@ -175,6 +175,18 @@ describe("design.captureLead — launch lead capture", () => {
     const adminCaller = appRouter.createCaller(adminCtx());
     const leads = await adminCaller.design.listLeads();
     expect(Array.isArray(leads)).toBe(true);
-    expect(leads.some((l) => l.email === TEST_EMAIL)).toBe(true);
+    const captured = leads.find((l) => l.email === TEST_EMAIL);
+    expect(captured).toBeTruthy();
+    // New visit fields are always present and nullable, even before 0322.
+    expect(captured).toHaveProperty("city");
+    expect(captured).toHaveProperty("region");
+    expect(captured).toHaveProperty("country");
+    expect(captured).toHaveProperty("deviceType");
+    expect(captured).toHaveProperty("browser");
+    expect(captured).toHaveProperty("referrer");
+    expect(captured).toHaveProperty("landingPage");
+    expect(captured).toHaveProperty("utmSource");
+    expect(captured).toHaveProperty("utmMedium");
+    expect(captured).toHaveProperty("utmCampaign");
   });
 });

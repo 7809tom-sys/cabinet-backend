@@ -9,6 +9,8 @@ import { getDb, notInConflict, getPlatformPricingSettings } from "../db";
 import { verifyUsAddress, formatEnteredAddress } from "../lib/addressVerification";
 import { distributorCabinetOverrides, cabinets, cabinetAliases, skuMasterAliases, kitchenDesigns, distributorSkus, doorStyles, distributors, countertopQuotes, designLeads, crmDeals, crmDealDesigns, affiliates, affiliateStyleBranding, affiliateDistributorSelections, orderRequests, payments, threeDRoomShares, designConsultations, designGeminiImageTestJobs, designImageRequests, designPhotoRenders, designViewLog } from "../../drizzle/schema";
 import { notifyOwner } from "../_core/notification";
+import { collectDesignLeadVisit, formatDesignLeadOwnerNotice } from "../lib/designLeadAnalytics";
+import { withDesignLeadAnalytics, writeDesignLeadAnalytics } from "../lib/designLeadAnalyticsColumns";
 import { getCountertopQuoteJunkReason } from "../../shared/countertopQuoteJunk";
 import { emitCrmEvent } from "../_core/crmWebhook";
 import { ensureAffiliatePipelineDeal } from "../lib/crmPipelineAttach";
@@ -2456,6 +2458,13 @@ export const designRouter = router({
         affiliateSlug: z.string().max(255).optional(),
         featuredStyleId: z.number().int().positive().optional(),
         interaction: z.enum(["launch", "contact_update"]).optional(),
+        // Optional visit details the browser already knows. Location is never
+        // taken from the client; the server derives it from the request IP.
+        referrer: z.string().max(512).optional(),
+        landingPage: z.string().max(512).optional(),
+        utmSource: z.string().max(128).optional(),
+        utmMedium: z.string().max(128).optional(),
+        utmCampaign: z.string().max(128).optional(),
       }),
     )
     .mutation(async ({ input, ctx }) => {
@@ -2464,6 +2473,16 @@ export const designRouter = router({
 
       const userId = ctx.user?.id ?? null;
       const emailLower = input.email.trim().toLowerCase();
+      const visit = await collectDesignLeadVisit({
+        req: ctx.req,
+        input: {
+          referrer: input.referrer,
+          landingPage: input.landingPage,
+          utmSource: input.utmSource,
+          utmMedium: input.utmMedium,
+          utmCampaign: input.utmCampaign,
+        },
+      });
       // Outreach signal (design started). Fire-and-forget and a no-op unless
       // OUTREACH_ENABLED=true; it never changes or delays this response.
       if (input.interaction !== "contact_update") recordOutreachDesignStart(emailLower);
@@ -2569,6 +2588,7 @@ export const designRouter = router({
             contactPhone: phone ?? existing[0].phone,
           }).where(eq(crmDeals.id, linkedDealId));
         }
+        await writeDesignLeadAnalytics(db, existing[0].id, visit);
         return { ok: true as const, id: existing[0].id, deduped: true as const };
       }
 
@@ -2584,6 +2604,7 @@ export const designRouter = router({
         featuredStyleId,
       });
       const insertId = (result as unknown as [{ insertId: number }])[0].insertId;
+      await writeDesignLeadAnalytics(db, insertId, visit);
 
       // Auto-create a deal inside the design owner's CRM. Affiliate launches
       // never create a Old Guys Cabinetry house deal. Best-effort:
@@ -2613,7 +2634,10 @@ export const designRouter = router({
       if (affiliateId == null) try {
         await notifyOwner({
           title: "New design lead",
-          content: `${name || "(no name)"} · ${input.email}${phone ? ` · ${phone}` : ""}${roomType ? ` · ${roomType}` : ""} started a design.`,
+          content: formatDesignLeadOwnerNotice(
+            `${name || "(no name)"} · ${input.email}${phone ? ` · ${phone}` : ""}${roomType ? ` · ${roomType}` : ""} started a design.`,
+            visit,
+          ),
         });
       } catch {
         // Never block lead capture on a notification failure.
@@ -2641,11 +2665,12 @@ export const designRouter = router({
       }
       const db = await getDb();
       if (!db) return [];
-      return db
+      const rows = await db
         .select()
         .from(designLeads)
         .orderBy(desc(designLeads.lastLaunchAt))
         .limit(input?.limit ?? 200);
+      return withDesignLeadAnalytics(db, rows);
     }),
 
   // ─── Master Project roll-up ───────────────────────────────────────────────

@@ -3271,6 +3271,10 @@ export const designLeads = mysqlTable("design_leads", {
   lastLaunchAt: timestamp("lastLaunchAt").defaultNow().notNull(),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+  // Visit analytics (city/region/country, device, referrer, landing, UTM) are
+  // added by docs/sql/0322_design_lead_analytics.tidb.sql. They stay off this
+  // table object so select().from(designLeads) keeps working before that SQL
+  // has been run. See server/lib/designLeadAnalyticsColumns.ts.
 });
 
 export type DesignLead = typeof designLeads.$inferSelect;
