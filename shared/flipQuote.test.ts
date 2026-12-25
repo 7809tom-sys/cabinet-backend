@@ -219,7 +219,8 @@ describe("Flip My Kitchen Phase 3 side-by-side quote", () => {
     expect(quote.marginPercent).toBe(20);
     expect(quote.marginUsd).toBe(quote.markupUsd);
     expect(quote.customerPriceUsd).toBe(quote.totalUsd);
-    expect(quote.supplierName).toBe("Door Supplier");
+    expect(quote.supplierName).toBe("Innovation (Eagle)");
+    expect(quote.wholesalePriceUsd).toBe(quote.totalCostUsd);
     expect(quote.lines.every((line) => !/sku/i.test(line.label))).toBe(true);
   });
 
@@ -240,8 +241,10 @@ describe("Flip My Kitchen Phase 3 side-by-side quote", () => {
     expect(next.marginPercent).toBe(35.48);
     expect(next.customerPriceUsd).toBe(next.totalUsd);
     expect(next.supplierName).toBe("RTA Catalog");
+    expect(next.wholesalePriceUsd).toBe(roundMoney(next.materialCostUsd + 800));
     expect(next.marginUsd).toBe(next.markupUsd);
     expect(reface.markupPercent).toBe(25);
+    expect(reface.wholesalePriceUsd).toBe(reface.totalCostUsd);
     expect(next.materialSubtotalUsd).toBeGreaterThan(reface.materialSubtotalUsd);
     expect(next.areasSqFt.cabinetBoxes).toBeGreaterThan(0);
     expect(next.lines.some((line) => line.code === "new-base-boxes")).toBe(true);
@@ -436,6 +439,10 @@ describe("Flip My Kitchen storefront pricing tiers", () => {
     expect(handoff.newKitchenTotalUsd).toBeGreaterThan(handoff.refaceTotalUsd);
     expect(quote.optionA.materialCostUsd).toBeGreaterThan(0);
     expect(quote.optionB.freightCostUsd).toBe(800);
+    expect(quote.optionA.wholesalePriceUsd).toBe(quote.optionA.totalCostUsd);
+    expect(quote.optionB.wholesalePriceUsd).toBe(roundMoney(quote.optionB.materialCostUsd + 800));
+    expect(quote.optionA.totalUsd).toBeGreaterThan(quote.optionA.wholesalePriceUsd);
+    expect(quote.optionB.totalUsd).toBeGreaterThan(quote.optionB.wholesalePriceUsd);
   });
 
   it("flows a typed reface margin and homeowner markup through to the customer price", () => {

@@ -31,6 +31,24 @@ describe("resolvePricingFor", () => {
     });
   });
 
+  it("lets an admin keep the assigned pricing tier while still seeing trade prices", () => {
+    expect(resolvePricingFor({ role: "admin", pricingTier: "homeowner" })).toEqual({
+      audience: "admin",
+      tier: "homeowner",
+      canSeeTradePricing: true,
+    });
+    expect(resolvePricingFor({ role: "admin", pricingTier: "contractor" })).toMatchObject({
+      audience: "admin",
+      tier: "contractor",
+      canSeeTradePricing: true,
+    });
+    expect(resolvePricingFor({ role: "admin" })).toMatchObject({
+      audience: "admin",
+      tier: "homeowner",
+      canSeeTradePricing: true,
+    });
+  });
+
   it("nulls trade prices in the response for a customer and keeps the contractor price for a contractor", () => {
     const customer = visiblePricesForViewer(row, resolvePricingFor({ role: "user" }).tier, false);
     const contractor = visiblePricesForViewer(row, resolvePricingFor({ role: "contractor" }).tier, false);

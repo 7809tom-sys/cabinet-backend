@@ -198,6 +198,7 @@ export type FlipQuoteOption = {
   materialCostUsd: number;
   freightCostUsd: number;
   totalCostUsd: number;
+  wholesalePriceUsd: number;
   marginUsd: number;
   marginPercent: number;
   grossMarginPercent: number;
@@ -593,6 +594,16 @@ function grossMarginPercent(sellUsd: number, costUsd: number): number {
   return Math.round(((sellUsd - costUsd) / sellUsd) * 10000) / 100;
 }
 
+function wholesalePriceUsdForTrack(
+  materialCostUsd: number,
+  freightCostUsd: number,
+  pricing: FlipQuotePricingInput | null | undefined,
+  track: "reface" | "new_kitchen",
+): number {
+  const wholesale = resolveFlipQuotePricing({ ...pricing, pricingTier: "wholesale" }, track);
+  return roundMoney(materialCostUsd * wholesale.sellMultiplier + freightCostUsd);
+}
+
 function quoteCostFields(
   materialCostUsd: number,
   freightCostUsd: number,
@@ -600,12 +611,14 @@ function quoteCostFields(
   totalUsd: number,
   markupPercent: number,
   supplierName: string,
+  wholesalePriceUsd: number,
 ): Pick<
   FlipQuoteOption,
   | "customerPriceUsd"
   | "materialCostUsd"
   | "freightCostUsd"
   | "totalCostUsd"
+  | "wholesalePriceUsd"
   | "markupPercent"
   | "marginUsd"
   | "marginPercent"
@@ -618,6 +631,7 @@ function quoteCostFields(
     materialCostUsd,
     freightCostUsd,
     totalCostUsd: roundMoney(materialCostUsd + freightCostUsd),
+    wholesalePriceUsd,
     markupPercent,
     marginUsd: roundMoney(markedUpUsd - materialCostUsd),
     marginPercent,
@@ -677,7 +691,15 @@ export function buildFlipRefaceQuote(
     totalUsd: markedUpUsd,
     pricingTier: resolved.pricingTier,
     tierLabel: resolved.tierLabel,
-    ...quoteCostFields(materialSubtotalUsd, 0, markedUpUsd, markedUpUsd, resolved.markupPercent, config.refaceSupplierName),
+    ...quoteCostFields(
+      materialSubtotalUsd,
+      0,
+      markedUpUsd,
+      markedUpUsd,
+      resolved.markupPercent,
+      config.refaceSupplierName,
+      wholesalePriceUsdForTrack(materialSubtotalUsd, 0, pricing, "reface"),
+    ),
   };
 }
 
@@ -729,6 +751,12 @@ export function buildFlipNewKitchenQuote(
       roundMoney(markedUpUsd + FLIP_NEW_KITCHEN_LTL_FREIGHT_USD),
       resolved.markupPercent,
       config.newKitchenSupplierName,
+      wholesalePriceUsdForTrack(
+        materialSubtotalUsd,
+        FLIP_NEW_KITCHEN_LTL_FREIGHT_USD,
+        pricing,
+        "new_kitchen",
+      ),
     ),
   };
 }

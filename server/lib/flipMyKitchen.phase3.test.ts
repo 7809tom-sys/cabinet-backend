@@ -177,7 +177,8 @@ describe("Flip My Kitchen Phase 3 server wiring", () => {
     expect(resolveStorefrontTier(null)).toBe("homeowner");
     expect(resolveStorefrontTier({ role: "user", pricingTier: "homeowner" })).toBe("homeowner");
     expect(resolveStorefrontTier({ role: "contractor", pricingTier: "homeowner" })).toBe("contractor");
-    expect(resolveStorefrontTier({ role: "admin", pricingTier: "homeowner" })).toBe("wholesale");
+    expect(resolveStorefrontTier({ role: "admin", pricingTier: "homeowner" })).toBe("homeowner");
+    expect(resolveStorefrontTier({ role: "admin", pricingTier: "wholesale" })).toBe("wholesale");
   });
 });
 
@@ -243,7 +244,9 @@ describe("Flip My Kitchen Phase 3 tiered quotes", () => {
     expect(quote.optionB.totalCostUsd).toBe(roundMoney(quote.optionB.materialCostUsd + 800));
     expect(quote.optionA.customerPriceUsd).toBe(quote.optionA.totalUsd);
     expect(quote.optionB.customerPriceUsd).toBe(quote.optionB.totalUsd);
-    expect(quote.optionA.supplierName).toBe("Door Supplier");
+    expect(quote.optionA.supplierName).toBe("Innovation (Eagle)");
+    expect(quote.optionA.wholesalePriceUsd).toBe(quote.optionA.totalCostUsd);
+    expect(quote.optionB.wholesalePriceUsd).toBe(roundMoney(quote.optionB.materialCostUsd + 800));
     expect(quote.optionB.supplierName).toBe("RTA Catalog");
     expect(quote.optionA.marginPercent).toBe(20);
     expect(quote.optionB.markupPercent).toBe(55);

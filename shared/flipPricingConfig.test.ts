@@ -11,7 +11,7 @@ describe("Flip pricing config defaults", () => {
     expect(normalizeFlipPricingConfig()).toEqual(FLIP_DEFAULT_PRICING_CONFIG);
     expect(normalizeFlipPricingConfig({})).toMatchObject({
       refaceMarginPercent: 20,
-      refaceSupplierName: "Door Supplier",
+      refaceSupplierName: "Innovation (Eagle)",
       newKitchenHomeownerMarkupPercent: 55,
       newKitchenContractorMarginPercent: 20,
       newKitchenSupplierName: "RTA Catalog",
