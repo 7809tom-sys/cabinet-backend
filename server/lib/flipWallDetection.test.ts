@@ -767,4 +767,166 @@ describe("Flip My Kitchen photo-estimated wall length", () => {
     expect(layout.adjacentWalls[0]!.items.some((item) => item.kind === "tall_cabinet")).toBe(true);
     expect(layout.adjacentWalls[0]!.items.find((item) => item.kind === "tall_cabinet")?.widthIn).toBe(18);
   });
+
+  it("states that L-corner wall length is inside-corner-to-end and includes the 24 in return", async () => {
+    mockContent(JSON.stringify(estimatedAiResponse));
+    await detectFlipWallWithAi({
+      imageDataUrl: "data:image/jpeg;base64,AAAA",
+      wallLabel: "Back wall",
+      wallKind: "back",
+      wallLengthIn: null,
+      ceilingHeightIn: 96,
+    });
+    const prompt = String(mockInvokeLLM.mock.calls[0]![0].messages[0]?.content);
+    expect(prompt).toContain("inside-corner-to-end");
+    expect(prompt).toContain("24 in depth of the perpendicular wall's base cabinet run");
+    expect(prompt).toContain("24 in perpendicular base depth + 120 in visible run = 144 in");
+    const userContent = mockInvokeLLM.mock.calls[0]![0].messages[1]?.content;
+    expect(Array.isArray(userContent)).toBe(true);
+    if (!Array.isArray(userContent)) throw new Error("Expected multimodal content");
+    const text = userContent.find(
+      (part) => typeof part === "object" && part.type === "text",
+    ) as { type: "text"; text: string } | undefined;
+    expect(text?.text).toContain("inside-corner-to-end");
+    expect(text?.text).toContain("24 in perpendicular base depth + 120 in visible run = 144 in");
+  });
+});
+
+function lCornerItem(
+  kind: string,
+  label: string,
+  leftIn: number,
+  widthIn: number,
+  extras: Record<string, unknown> = {},
+) {
+  return {
+    kind,
+    label,
+    bbox: [0.1, 0.55, 0.12, 0.3],
+    confidence: 0.9,
+    needsInput: false,
+    needsInputReason: "",
+    fronts:
+      kind === "base_cabinet" || kind === "wall_cabinet" || kind === "tall_cabinet"
+        ? [
+            {
+              kind: "door",
+              label: "Door",
+              bbox: [0.1, 0.55, 0.12, 0.3],
+              confidence: 0.9,
+              needsInput: false,
+              needsInputReason: "",
+            },
+          ]
+        : [],
+    notes: "",
+    leftIn,
+    widthIn,
+    heightIn: kind === "wall_cabinet" ? 30 : kind === "refrigerator" ? 70 : 34.5,
+    bottomIn: kind === "wall_cabinet" ? 54 : 0,
+    ...extras,
+  };
+}
+
+describe("Flip My Kitchen L-corner 24 in return calibration", () => {
+  const primaryVisibleRun = {
+    wall: {
+      corners: [
+        [0.06, 0.08],
+        [0.58, 0.08],
+        [0.58, 0.92],
+        [0.06, 0.92],
+      ],
+      ceilingHeightIn: 96,
+      ceilingConfidence: 0.9,
+      wallConfidence: 0.9,
+      notes: ["Project 60003 visible run"],
+      estimatedWallLengthIn: 120,
+    },
+    items: [
+      lCornerItem("range", "Range 30", 0, 30),
+      lCornerItem("base_cabinet", "B36", 30, 36),
+      lCornerItem("dishwasher", "DW 24", 66, 24),
+      lCornerItem("refrigerator", "Fridge 36", 90, 30),
+    ],
+    fiducials: [],
+    adjacentWalls: [
+      {
+        side: "left" as const,
+        cornerAngleDeg: 90,
+        label: "Left sink DW wall",
+        corners: [
+          [0.62, 0.12],
+          [0.94, 0.12],
+          [0.94, 0.88],
+          [0.62, 0.88],
+        ],
+        estimatedWallLengthIn: 120,
+        wallConfidence: 0.88,
+        items: [
+          lCornerItem("range", "Left range", 0, 30),
+          lCornerItem("base_cabinet", "Left B36", 30, 36),
+          lCornerItem("dishwasher", "Left DW", 66, 24),
+          lCornerItem("base_cabinet", "Left B30", 90, 30),
+        ],
+      },
+    ],
+  };
+
+  it("adds the 24 in corner return on both walls of a 144 × 144 L-kitchen matching project 60003", () => {
+    const parsed = parseFlipDetectionAiContent(JSON.stringify(primaryVisibleRun));
+    const layout = buildFlipWallDetection(parsed, {
+      wallLengthIn: undefined,
+      suppliedCeilingHeightIn: 96,
+      tapeConfirmed: false,
+    });
+    expect(layout.tapeLengthIn).toBe(144);
+    expect(layout.estimatedWallLengthIn).toBe(144);
+    expect(layout.adjacentWalls).toHaveLength(1);
+    expect(layout.adjacentWalls[0]!.tapeLengthIn).toBe(144);
+    expect(layout.adjacentWalls[0]!.estimatedWallLengthIn).toBe(144);
+    const firstPrimary = layout.items
+      .filter((item) => item.kind === "range" || item.kind === "base_cabinet")
+      .sort((a, b) => (a.leftIn ?? 0) - (b.leftIn ?? 0))[0];
+    expect(firstPrimary?.leftIn).toBeGreaterThanOrEqual(24);
+  });
+
+  it("does not double-count the 24 in return when a corner base already occupies the inside corner", () => {
+    const parsed = parseFlipDetectionAiContent(
+      JSON.stringify({
+        ...primaryVisibleRun,
+        wall: { ...primaryVisibleRun.wall, estimatedWallLengthIn: 144 },
+        items: [
+          lCornerItem("base_cabinet", "B24-left", 0, 24),
+          lCornerItem("range", "Range 30", 24, 30),
+          lCornerItem("base_cabinet", "B36", 54, 36),
+          lCornerItem("dishwasher", "DW 24", 90, 24),
+          lCornerItem("refrigerator", "Fridge 36", 114, 30),
+        ],
+        adjacentWalls: [
+          {
+            ...primaryVisibleRun.adjacentWalls[0]!,
+            estimatedWallLengthIn: 144,
+            items: [
+              lCornerItem("base_cabinet", "Left corner 36", 0, 36),
+              lCornerItem("dishwasher", "Left DW", 36, 24),
+              lCornerItem("base_cabinet", "Left B24", 60, 24),
+              lCornerItem("base_cabinet", "Left B36", 84, 36),
+              lCornerItem("base_cabinet", "Left B24b", 120, 24),
+            ],
+          },
+        ],
+      }),
+    );
+    const layout = buildFlipWallDetection(parsed, {
+      wallLengthIn: undefined,
+      suppliedCeilingHeightIn: 96,
+      tapeConfirmed: false,
+    });
+    expect(layout.tapeLengthIn).toBe(144);
+    expect(layout.estimatedWallLengthIn).toBe(144);
+    expect(layout.adjacentWalls[0]!.tapeLengthIn).toBe(144);
+    expect(layout.items.find((item) => item.label === "B24-left")?.leftIn).toBe(0);
+    expect(layout.adjacentWalls[0]!.items.find((item) => item.label === "Left corner 36")?.leftIn).toBe(0);
+  });
 });

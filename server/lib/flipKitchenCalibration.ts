@@ -58,7 +58,16 @@ export type FlipKitchenCalibrationInput = {
    * supplied wall length, matching tape-measured calibration.
    */
   tapeConfirmed?: boolean;
+  /**
+   * When true, this wall meets another wall at an inside 90° L-corner.
+   * Photo-estimated lengths may then include the 24 in perpendicular
+   * base-cabinet return depth.
+   */
+  insideCorner90?: boolean;
 };
+
+/** Standard base-cabinet depth that occupies an inside 90° L-corner. */
+export const FLIP_L_CORNER_RETURN_DEPTH_IN = 24;
 
 export type FlipKitchenCalibrationResult = {
   items: FlipPreparedItem[];
@@ -2374,6 +2383,99 @@ function expandPhotoEstimatedWallLength(
   return wallLengthIn;
 }
 
+const L_CORNER_START_TOLERANCE_IN = 2;
+const L_CORNER_GAP_MIN_IN = 18;
+const L_CORNER_GAP_MAX_IN = 30;
+const L_CORNER_VISIBLE_RUN_MIN_IN = 96;
+const L_CORNER_VISIBLE_RUN_MAX_IN = 128;
+const L_CORNER_FULL_WALL_MIN_IN = 132;
+const L_CORNER_CABINET_WIDTH_TOLERANCE_IN = 3;
+const L_CORNER_RETURN_NOTE =
+  "Included the 24 in perpendicular base-cabinet return at the inside 90° corner so the wall is measured inside-corner-to-end.";
+
+function leftmostBaseRowItem(items: readonly FlipPreparedItem[]): FlipPreparedItem | null {
+  let best: FlipPreparedItem | null = null;
+  for (const item of items) {
+    if (!hasSize(item) || !isBaseRowPackItem(item, items)) continue;
+    if (!best || !hasSize(best) || item.leftIn < best.leftIn) best = item;
+  }
+  return best;
+}
+
+function occupiesInsideCornerFootprint(items: readonly FlipPreparedItem[]): boolean {
+  const first = leftmostBaseRowItem(items);
+  if (!first || !hasSize(first) || first.leftIn > L_CORNER_START_TOLERANCE_IN) return false;
+  if (first.kind !== "base_cabinet" && first.kind !== "tall_cabinet") return false;
+  return (
+    Math.abs(first.widthIn - 24) <= L_CORNER_CABINET_WIDTH_TOLERANCE_IN ||
+    Math.abs(first.widthIn - 36) <= L_CORNER_CABINET_WIDTH_TOLERANCE_IN
+  );
+}
+
+function shiftPreparedItems(items: FlipPreparedItem[], deltaIn: number): void {
+  for (const item of items) {
+    if (typeof item.leftIn === "number" && Number.isFinite(item.leftIn)) {
+      item.leftIn = roundInches(item.leftIn + deltaIn);
+    }
+    if (typeof item.aiLeftIn === "number" && Number.isFinite(item.aiLeftIn)) {
+      item.aiLeftIn = roundInches(item.aiLeftIn + deltaIn);
+    }
+  }
+}
+
+/**
+ * On an L-corner photo the visible face-to-end run often omits the 24 in
+ * perpendicular base depth. Add that return unless a 24/36 in corner cabinet
+ * already occupies the inside-corner footprint.
+ */
+function applyFlipLCornerReturnDepth(
+  items: FlipPreparedItem[],
+  wallLengthIn: number,
+  tapeConfirmed: boolean,
+  insideCorner90: boolean,
+  notes: string[],
+): number {
+  if (tapeConfirmed || !insideCorner90) return wallLengthIn;
+  if (wallLengthIn >= L_CORNER_FULL_WALL_MIN_IN) return wallLengthIn;
+  if (occupiesInsideCornerFootprint(items)) {
+    const span = Math.max(wallLengthIn, maxItemRightIn(items), maxAiItemRightIn(items));
+    if (span >= wallLengthIn - 3) return wallLengthIn;
+  }
+
+  const first = leftmostBaseRowItem(items);
+  const span = Math.max(wallLengthIn, maxItemRightIn(items), maxAiItemRightIn(items));
+  const startsAfterReturn =
+    first != null &&
+    hasSize(first) &&
+    first.leftIn >= L_CORNER_GAP_MIN_IN &&
+    first.leftIn <= L_CORNER_GAP_MAX_IN;
+  const visibleRun =
+    (wallLengthIn >= L_CORNER_VISIBLE_RUN_MIN_IN && wallLengthIn <= L_CORNER_VISIBLE_RUN_MAX_IN) ||
+    (span >= L_CORNER_VISIBLE_RUN_MIN_IN && span <= L_CORNER_VISIBLE_RUN_MAX_IN);
+  if (!startsAfterReturn && !visibleRun) return wallLengthIn;
+
+  const measuredFromVisibleFace =
+    !startsAfterReturn &&
+    first != null &&
+    hasSize(first) &&
+    first.leftIn <= L_CORNER_START_TOLERANCE_IN;
+  if (measuredFromVisibleFace) {
+    shiftPreparedItems(items, FLIP_L_CORNER_RETURN_DEPTH_IN);
+  }
+
+  // Items that already start after the perpendicular face are in corner-origin
+  // coordinates. Only add the 24 in return when the run is still a visible-face
+  // underestimate; a 150 in span already includes the corner depth.
+  let next = roundInches(Math.max(wallLengthIn, span));
+  if (measuredFromVisibleFace || next <= L_CORNER_VISIBLE_RUN_MAX_IN) {
+    next = roundInches(next + FLIP_L_CORNER_RETURN_DEPTH_IN);
+  }
+  if (Math.abs(next - 144) <= 3) next = 144;
+  next = Math.min(MAX_FLIP_CALIBRATED_WALL_LENGTH_IN, next);
+  if (next > wallLengthIn + 0.05) pushNote(notes, L_CORNER_RETURN_NOTE);
+  return next;
+}
+
 function nearestCatalogValue(value: number, standards: readonly number[]): number {
   let best = standards[0]!;
   let bestDelta = Math.abs(value - best);
@@ -2548,6 +2650,8 @@ export function calibrateFlipKitchenDetection(
     return { items, notes, wallLengthIn: input.wallLengthIn };
   }
   const tapeConfirmed = input.tapeConfirmed !== false;
+  const insideCorner90 = input.insideCorner90 === true;
+  wallLengthIn = applyFlipLCornerReturnDepth(items, wallLengthIn, tapeConfirmed, insideCorner90, notes);
   wallLengthIn = expandPhotoEstimatedWallLength(items, wallLengthIn, tapeConfirmed, notes);
 
   const isAda = input.isAda === true;
@@ -2675,6 +2779,7 @@ export function calibrateFlipKitchenDetection(
   items = enforceFlipCatalogWallCabinetSizes(items, notes, wallLengthIn, input.wallHeightIn);
   keepUppersClearOfWindows(items, notes, wallLengthIn);
   wallLengthIn = expandPhotoEstimatedWallLength(items, wallLengthIn, tapeConfirmed, notes);
+  wallLengthIn = applyFlipLCornerReturnDepth(items, wallLengthIn, tapeConfirmed, insideCorner90, notes);
 
   if (notes.length > 0) {
     notes.unshift("Kitchen-logic calibration adjusted the AI estimates; original photo measurements are kept.");

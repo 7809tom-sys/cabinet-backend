@@ -248,6 +248,8 @@ When a tape-measured wall width is supplied, the system will correct perspective
 
 When no wall width is supplied, estimate the wall's total width in inches as estimatedWallLengthIn and estimate each cabinet and appliance leftIn, widthIn, heightIn and bottomIn directly from the photo. Use these standard kitchen scale anchors: 34.5 in standard base height (32.5 in if ADA), 30 in standard range/oven width, 24 in dishwasher width, 36 in fridge opening, 18 in single-door tall pantry, 24 in double-door tall pantry, 18 in backsplash height, and standard 30 in, 36 in and 42 in upper cabinet heights. Expand estimatedWallLengthIn so an 18 in pantry plus standard 30/36/48 in ranges and 30/33/36/42/48 in refrigerators fit without squeezing those appliances. Still return accurate photo-space boxes.
 
+For an L-shaped corner kitchen, each wall's estimatedWallLengthIn is measured inside-corner-to-end. That length INCLUDES the 24 in depth of the perpendicular wall's base cabinet run at the corner. For example, 24 in perpendicular base depth + 120 in visible run = 144 in. Do not report only the visible face-to-end run past the perpendicular cabinet face.
+
 Use these item kinds:
 - base_cabinet: a base cabinet box, including sink bases and drawer bases
 - wall_cabinet: a wall cabinet box
@@ -272,6 +274,7 @@ Rules:
 - Do not include countertops, backsplash, floor, ceiling, decor, people, or loose objects on a counter.
 - Keep every primary-wall cabinet, appliance and opening in items. Never mix adjacent-wall cabinets into the primary wall's items.
 - If an adjacent perpendicular or angled return wall is clearly visible in the same wide photo, such as an L-shaped 144 in × 144 in kitchen corner, detect the corner seam and return that second wall in adjacentWalls. Each adjacent wall needs its own 4-corner wall plane (corners), side (left or right relative to the primary wall), cornerAngleDeg (typically 90 or 45), label, estimatedWallLengthIn, wallConfidence, and its own items.
+- For an L-shaped 90° corner, measure each wall inside-corner-to-end. Include the 24 in depth of the perpendicular wall's base cabinets at the inside corner in estimatedWallLengthIn for BOTH walls. A 144 in × 144 in L-kitchen whose visible run past the perpendicular cabinet face is about 120 in is still 144 in on each wall.
 - If no adjacent return wall is clearly visible, return an empty adjacentWalls array.
 - Still exclude loose counter clutter, reflections, and islands that are not attached walls. Do not include anything that is not on the primary wall or a clearly visible attached return wall.
 - Do not invent hidden cabinets or measurements. If something is present but occluded or unreadable, use unknown, set needsInput true and say why. Do not return a hidden item unless part of it is visible.
@@ -543,6 +546,8 @@ export type BuildFlipDetectionInput = {
   isAda?: boolean;
   /** When false, the wall length is a photo estimate and may be expanded to fit standard widths. */
   tapeConfirmed?: boolean;
+  /** When true, this wall meets another wall at an inside 90° L-corner. */
+  insideCorner90?: boolean;
 };
 
 function hasPositiveWallLength(value: number | null | undefined): value is number {
@@ -801,6 +806,7 @@ function buildPreparedFlipWallPlane(
     fiducials,
     isAda: input.isAda === true,
     tapeConfirmed: !photoEstimated,
+    insideCorner90: input.insideCorner90 === true,
   });
   notes.push(...calibrated.notes);
   if (input.isAda === true && !notes.includes(FLIP_ADA_NOTICE)) {
@@ -821,13 +827,29 @@ function buildPreparedFlipWallPlane(
   };
 }
 
+export function isFlipInsideCorner90(angleDeg: number | null | undefined): boolean {
+  if (angleDeg == null || !Number.isFinite(angleDeg)) return true;
+  return Math.abs(angleDeg - 90) <= 15;
+}
+
 export function buildFlipWallDetection(
   ai: FlipDetectionAiResult,
   input: BuildFlipDetectionInput,
 ): FlipPreparedDetection {
-  const primary = buildPreparedFlipWallPlane(ai, input);
+  const adjacentAiWalls = (ai.adjacentWalls ?? []).slice(0, 2);
+  const primaryInsideCorner90 =
+    input.insideCorner90 === true ||
+    adjacentAiWalls.some(
+      (adjacent) =>
+        (adjacent.side === "left" || adjacent.side === "right") &&
+        isFlipInsideCorner90(adjacent.cornerAngleDeg),
+    );
+  const primary = buildPreparedFlipWallPlane(ai, {
+    ...input,
+    insideCorner90: primaryInsideCorner90,
+  });
   const adjacentWalls: FlipPreparedAdjacentWall[] = [];
-  for (const adjacent of (ai.adjacentWalls ?? []).slice(0, 2)) {
+  for (const adjacent of adjacentAiWalls) {
     const side = adjacent.side === "left" ? "left" : "right";
     const adjacentAi = adjacentWallAsPrimaryAi(
       adjacent,
@@ -840,6 +862,7 @@ export function buildFlipWallDetection(
         suppliedCeilingHeightIn: input.suppliedCeilingHeightIn ?? primary.ceilingHeightIn,
         isAda: input.isAda,
         tapeConfirmed: false,
+        insideCorner90: isFlipInsideCorner90(adjacent.cornerAngleDeg),
       });
       adjacentWalls.push({
         side,
@@ -1203,7 +1226,7 @@ async function invokeFlipWallDetection(input: DetectFlipWallInput, extraReminder
   const hasWallLength = hasPositiveWallLength(input.wallLengthIn);
   const scaleLine = hasWallLength
     ? `The customer tape-measured this wall's width at ${input.wallLengthIn} inches. Echo that width as estimatedWallLengthIn. Only detect items on this wall in the primary items array. If a clearly visible adjacent return wall is in the same photo, put that wall in adjacentWalls instead of mixing it into the primary items.`
-    : "No wall length was supplied. Estimate this wall's total width in inches as estimatedWallLengthIn, and estimate each cabinet and appliance leftIn, widthIn, heightIn and bottomIn directly from the photo. Use standard kitchen scale anchors: 34.5 in standard base height (32.5 in if ADA), 30 in standard range/oven width, 24 in dishwasher width, 36 in fridge opening, 18 in single-door tall pantry, 24 in double-door tall pantry, 18 in backsplash height, and standard 30 in, 36 in and 42 in upper cabinet heights. Expand estimatedWallLengthIn so an 18 in pantry and standard appliances fit without squeezing the range or fridge. Leave 2 to 3 in of trim clearance beside each window. Only detect items on this wall in the primary items array. If a clearly visible adjacent return wall is in the same photo, put that wall in adjacentWalls instead of mixing it into the primary items.";
+    : "No wall length was supplied. Estimate this wall's total width in inches as estimatedWallLengthIn, and estimate each cabinet and appliance leftIn, widthIn, heightIn and bottomIn directly from the photo. Use standard kitchen scale anchors: 34.5 in standard base height (32.5 in if ADA), 30 in standard range/oven width, 24 in dishwasher width, 36 in fridge opening, 18 in single-door tall pantry, 24 in double-door tall pantry, 18 in backsplash height, and standard 30 in, 36 in and 42 in upper cabinet heights. Expand estimatedWallLengthIn so an 18 in pantry and standard appliances fit without squeezing the range or fridge. For an L-shaped corner kitchen, measure estimatedWallLengthIn inside-corner-to-end, including the 24 in depth of the perpendicular wall's base cabinet run at the corner (24 in perpendicular base depth + 120 in visible run = 144 in). Leave 2 to 3 in of trim clearance beside each window. Only detect items on this wall in the primary items array. If a clearly visible adjacent return wall is in the same photo, put that wall in adjacentWalls instead of mixing it into the primary items.";
   const userLines = [
     `Wall label: ${wallLabel}.`,
     `Wall kind: ${wallKind}.`,
