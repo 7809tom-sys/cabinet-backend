@@ -1792,4 +1792,39 @@ describe("Project 60003 catalog size validation", () => {
     expect(result.items.find((entry) => entry.kind === "range")?.widthIn).toBe(30);
     expect(result.items.find((entry) => entry.kind === "dishwasher")?.widthIn).toBe(24);
   });
+
+  it("adds the 24 in L-corner return when a 120 in visible run meets a 90° wall", () => {
+    const result = calibrateFlipKitchenDetection({
+      items: [
+        item({ kind: "range", label: "Range 30", leftIn: 0, widthIn: 30 }),
+        item({ kind: "base_cabinet", label: "B36", leftIn: 30, widthIn: 36 }),
+        item({ kind: "dishwasher", label: "DW 24", leftIn: 66, widthIn: 24 }),
+        item({ kind: "base_cabinet", label: "B30", leftIn: 90, widthIn: 30 }),
+      ],
+      wallLengthIn: 120,
+      wallHeightIn: 96,
+      tapeConfirmed: false,
+      insideCorner90: true,
+    });
+    expect(result.wallLengthIn).toBe(144);
+    expect(result.items.find((entry) => entry.kind === "range")?.leftIn).toBeGreaterThanOrEqual(24);
+  });
+
+  it("does not add another 24 in when a 36 in corner base already spans the 144 in L-wall", () => {
+    const result = calibrateFlipKitchenDetection({
+      items: [
+        item({ kind: "base_cabinet", label: "Corner 36", leftIn: 0, widthIn: 36 }),
+        item({ kind: "dishwasher", label: "DW 24", leftIn: 36, widthIn: 24 }),
+        item({ kind: "base_cabinet", label: "B24", leftIn: 60, widthIn: 24 }),
+        item({ kind: "base_cabinet", label: "B36", leftIn: 84, widthIn: 36 }),
+        item({ kind: "base_cabinet", label: "B24b", leftIn: 120, widthIn: 24 }),
+      ],
+      wallLengthIn: 144,
+      wallHeightIn: 96,
+      tapeConfirmed: false,
+      insideCorner90: true,
+    });
+    expect(result.wallLengthIn).toBe(144);
+    expect(result.items.find((entry) => entry.label === "Corner 36")?.leftIn).toBe(0);
+  });
 });

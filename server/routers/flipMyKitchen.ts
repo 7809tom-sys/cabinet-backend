@@ -143,6 +143,20 @@ function numeric(value: unknown): number | null {
   return Number.isFinite(parsed) ? parsed : null;
 }
 
+/**
+ * Only a tape-confirmed wall length may be sent into vision detection or
+ * plane calibration. A previously saved photo estimate must not be echoed
+ * back to Gemini or used to lock the homography on a re-run.
+ */
+export function tapeConfirmedFlipDetectionLengthIn(wall: {
+  lengthIn: unknown;
+  tapeConfirmed?: boolean | null;
+}): number | null {
+  if (wall.tapeConfirmed !== true) return null;
+  const wallLength = numeric(wall.lengthIn);
+  return wallLength != null && wallLength > 0 ? wallLength : null;
+}
+
 function projectView(
   row: typeof flipProjects.$inferSelect,
   intake?: FlipIntakePreferences,
@@ -1300,8 +1314,7 @@ export const flipMyKitchenRouter = router({
         await assertCanUseFeature(db, ctx.user);
         const project = await ownedProject(db, ctx.user.id, input.projectId);
         const wall = await ownedWall(db, project.id, input.wallId);
-        const wallLength = numeric(wall.lengthIn);
-        const suppliedWallLength = wallLength != null && wallLength > 0 ? wallLength : null;
+        const suppliedWallLength = tapeConfirmedFlipDetectionLengthIn(wall);
         const [photo] = await db
           .select()
           .from(flipPhotos)
@@ -1343,11 +1356,11 @@ export const flipMyKitchenRouter = router({
             imageDataUrl,
             wallLabel: wall.label,
             wallKind: wall.kind,
-            wallLengthIn: wallLength != null && wallLength > 0 ? wallLength : null,
+            wallLengthIn: suppliedWallLength ?? undefined,
             ceilingHeightIn: projectCeiling,
           });
           prepared = buildFlipWallDetection(ai, {
-            wallLengthIn: wallLength != null && wallLength > 0 ? wallLength : null,
+            wallLengthIn: suppliedWallLength ?? undefined,
             suppliedCeilingHeightIn: projectCeiling,
             isAda: intake.isAda,
             tapeConfirmed: wall.tapeConfirmed,
