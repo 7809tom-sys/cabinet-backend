@@ -1569,6 +1569,10 @@ export const kitchenDesigns = mysqlTable("kitchen_designs", {
   projectName: varchar("projectName", { length: 256 }),
   roomLabel: varchar("roomLabel", { length: 256 }),
   roomType: varchar("roomType", { length: 32 }),
+  // Flip My Kitchen: test plans must never enter sales reports or forecasts.
+  // The linked project keeps the customer's photographs and wall measurements.
+  isTest: boolean("isTest").default(false).notNull(),
+  flipProjectId: int("flipProjectId"),
   roomData: json("roomData").$type<object>(), // walls, dimensions
   placedCabinets: json("placedCabinets").$type<object[]>(), // [{cabinetId, x, y, rotation, styleId}]
   designSchemaVersion: int("designSchemaVersion").default(1).notNull(),
@@ -6010,3 +6014,95 @@ export const multiUnitCustomRequests = mysqlTable("multi_unit_custom_requests", 
 }));
 export type MultiUnitCustomRequest = typeof multiUnitCustomRequests.$inferSelect;
 export type InsertMultiUnitCustomRequest = typeof multiUnitCustomRequests.$inferInsert;
+
+// ─── Flip My Kitchen (Phase 1: private test switches, photos, check screen) ──
+// Two owner-controlled switches, both Off until the owner changes them. The
+// feature table is deliberately a single row so an operator can never create
+// conflicting switch sets. Reface readiness is checked by the server: no real
+// supplier and prices are loaded in Phase 1, so Reface cannot be set to On.
+export const flipFeatureSettings = mysqlTable("flip_feature_settings", {
+  id: int("id").autoincrement().primaryKey(),
+  featureState: mysqlEnum("featureState", ["off", "test", "on"]).default("off").notNull(),
+  refaceState: mysqlEnum("refaceState", ["off", "test", "on"]).default("off").notNull(),
+  updatedByUserId: int("updatedByUserId"),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+});
+export type FlipFeatureSettings = typeof flipFeatureSettings.$inferSelect;
+export type InsertFlipFeatureSettings = typeof flipFeatureSettings.$inferInsert;
+
+// Testers are chosen by login. The owner adds an existing account by email;
+// access is always re-checked against this table and never trusted from the
+// browser. Removing a tester hides the feature immediately without touching
+// any saved project or design.
+export const flipTesters = mysqlTable("flip_testers", {
+  id: int("id").autoincrement().primaryKey(),
+  userId: int("userId").notNull(),
+  email: varchar("email", { length: 320 }).notNull(),
+  addedByUserId: int("addedByUserId"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, (t) => ({
+  testerUserUnique: uniqueIndex("flip_testers_user_uq").on(t.userId),
+  testerEmailIdx: index("flip_testers_email_idx").on(t.email),
+}));
+export type FlipTester = typeof flipTesters.$inferSelect;
+export type InsertFlipTester = typeof flipTesters.$inferInsert;
+
+// A project is one customer kitchen. It keeps the private photo keys, the
+// per-wall tape measurements and (once confirmed) the normal kitchenDesigns row
+// it opens in the existing Designer.
+export const flipProjects = mysqlTable("flip_projects", {
+  id: int("id").autoincrement().primaryKey(),
+  userId: int("userId").notNull(),
+  // Reserved for affiliate storefronts; Phase 1 house projects are NULL.
+  affiliateId: int("affiliateId"),
+  name: varchar("name", { length: 160 }).notNull(),
+  status: mysqlEnum("status", ["draft", "ready", "design_created"]).default("draft").notNull(),
+  isTest: boolean("isTest").default(false).notNull(),
+  designId: int("designId"),
+  ceilingHeightIn: decimal("ceilingHeightIn", { precision: 8, scale: 3 }),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => ({
+  projectUserIdx: index("flip_projects_user_idx").on(t.userId, t.updatedAt),
+  projectDesignIdx: index("flip_projects_design_idx").on(t.designId),
+}));
+export type FlipProject = typeof flipProjects.$inferSelect;
+export type InsertFlipProject = typeof flipProjects.$inferInsert;
+
+export const flipWalls = mysqlTable("flip_walls", {
+  id: int("id").autoincrement().primaryKey(),
+  projectId: int("projectId").notNull(),
+  sortOrder: int("sortOrder").default(0).notNull(),
+  label: varchar("label", { length: 120 }).notNull(),
+  kind: mysqlEnum("kind", ["back", "right", "front", "left", "other"]).default("other").notNull(),
+  lengthIn: decimal("lengthIn", { precision: 8, scale: 3 }),
+  tapeConfirmed: boolean("tapeConfirmed").default(false).notNull(),
+  tapeConfirmedByUserId: int("tapeConfirmedByUserId"),
+  tapeConfirmedAt: timestamp("tapeConfirmedAt"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => ({
+  wallProjectIdx: index("flip_walls_project_idx").on(t.projectId, t.sortOrder),
+}));
+export type FlipWall = typeof flipWalls.$inferSelect;
+export type InsertFlipWall = typeof flipWalls.$inferInsert;
+
+// Only the private storage key is stored. Bytes are EXIF-stripped and
+// re-encoded by the server before upload, never exposed through a public URL.
+export const flipPhotos = mysqlTable("flip_photos", {
+  id: int("id").autoincrement().primaryKey(),
+  projectId: int("projectId").notNull(),
+  wallId: int("wallId"),
+  kind: mysqlEnum("kind", ["wall", "wide", "corner"]).default("wall").notNull(),
+  storageKey: varchar("storageKey", { length: 512 }).notNull(),
+  mimeType: varchar("mimeType", { length: 64 }).default("image/jpeg").notNull(),
+  sizeBytes: int("sizeBytes").notNull(),
+  width: int("width").notNull(),
+  height: int("height").notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, (t) => ({
+  photoProjectIdx: index("flip_photos_project_idx").on(t.projectId, t.createdAt),
+  photoWallIdx: index("flip_photos_wall_idx").on(t.wallId),
+}));
+export type FlipPhoto = typeof flipPhotos.$inferSelect;
+export type InsertFlipPhoto = typeof flipPhotos.$inferInsert;

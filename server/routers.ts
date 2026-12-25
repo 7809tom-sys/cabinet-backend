@@ -122,6 +122,7 @@ import { vendorEmailRouter } from "./routers/vendorEmail";
 import { aiDoorDescriptionRouter } from "./routers/aiDoorDescription";
 import { kitchenRulesRouter } from "./routers/kitchenRules";
 import { multiUnitBuilderRouter } from "./routers/multiUnitBuilder";
+import { flipMyKitchenRouter } from "./routers/flipMyKitchen";
 import { loginTestAccount } from "./lib/loginTestAccount";
 import { testAccountsEnabled } from "./lib/testAccounts";
 
@@ -306,6 +307,7 @@ export const appRouter = router({
   aiDoorDescription: aiDoorDescriptionRouter,
   kitchenRules: kitchenRulesRouter,
   multiUnitBuilder: multiUnitBuilderRouter,
+  flipMyKitchen: flipMyKitchenRouter,
 });
 
 export type AppRouter = typeof appRouter;

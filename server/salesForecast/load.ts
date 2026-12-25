@@ -91,7 +91,10 @@ export async function runSalesForecast(input: {
       roomData: kitchenDesigns.roomData,
       trimSettings: kitchenDesigns.trimSettings,
       updatedAt: kitchenDesigns.updatedAt,
-    }).from(kitchenDesigns).where(gt(kitchenDesigns.id, cursor)).orderBy(kitchenDesigns.id).limit(200);
+    }).from(kitchenDesigns).where(and(
+      eq(kitchenDesigns.isTest, false),
+      gt(kitchenDesigns.id, cursor),
+    )).orderBy(kitchenDesigns.id).limit(200);
     if (batch.length === 0) break;
     cursor = batch[batch.length - 1]!.id;
     const ids = batch.map((row) => row.id);
