@@ -1155,6 +1155,7 @@ export const flipMyKitchenRouter = router({
             wallLengthIn: wallLength != null && wallLength > 0 ? wallLength : null,
             suppliedCeilingHeightIn: projectCeiling,
             isAda: intake.isAda,
+            tapeConfirmed: wall.tapeConfirmed,
           });
           prepared = {
             ...prepared,
@@ -1187,7 +1188,7 @@ export const flipMyKitchenRouter = router({
           prepared.estimatedWallLengthIn != null && prepared.estimatedWallLengthIn > 0
             ? prepared.estimatedWallLengthIn
             : prepared.tapeLengthIn;
-        if (suppliedWallLength == null && estimatedLength != null && estimatedLength > 0) {
+        if (!wall.tapeConfirmed && estimatedLength != null && estimatedLength > 0) {
           await db
             .update(flipWalls)
             .set({

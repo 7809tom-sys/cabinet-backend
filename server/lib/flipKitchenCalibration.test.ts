@@ -1515,3 +1515,191 @@ describe("Phase 2 live-test calibration regressions", () => {
     }
   });
 });
+
+describe("Project 60002 172 in back-wall labeled failure", () => {
+  const labeledFailure = [
+    item({
+      kind: "base_cabinet",
+      label: "Left base",
+      leftIn: 0,
+      widthIn: 24,
+      fronts: [front({ kind: "door", label: "Left base door", widthIn: 24 })],
+    }),
+    item({ kind: "range", label: "Range 30", leftIn: 24, widthIn: 30, aiWidthIn: 30 }),
+    item({
+      kind: "microwave",
+      label: "MW 30",
+      leftIn: 24,
+      widthIn: 30,
+      heightIn: 16,
+      bottomIn: 54,
+    }),
+    item({
+      kind: "wall_cabinet",
+      label: "Wall 30",
+      leftIn: 24,
+      widthIn: 30,
+      heightIn: 30,
+      bottomIn: 54,
+      fronts: [
+        front({ kind: "door", label: "Range upper left", widthIn: 15 }),
+        front({ kind: "door", label: "Range upper right", widthIn: 15 }),
+      ],
+    }),
+    item({
+      kind: "window",
+      label: "Back window",
+      leftIn: 54,
+      widthIn: 36,
+      heightIn: 36,
+      bottomIn: 42,
+    }),
+    item({
+      kind: "base_cabinet",
+      label: "Sink base",
+      leftIn: 54,
+      widthIn: 36,
+      fronts: [
+        front({ kind: "door", label: "Sink left", widthIn: 18 }),
+        front({ kind: "door", label: "Sink right", widthIn: 18 }),
+      ],
+    }),
+    item({ kind: "dishwasher", label: "DW 24", leftIn: 90, widthIn: 24, aiWidthIn: 24 }),
+    item({
+      kind: "wall_cabinet",
+      label: "Wall 24",
+      leftIn: 90,
+      widthIn: 24,
+      heightIn: 30,
+      bottomIn: 54,
+      fronts: [
+        front({ kind: "door", label: "DW upper left", widthIn: 12 }),
+        front({ kind: "door", label: "DW upper right", widthIn: 12 }),
+      ],
+    }),
+    item({
+      kind: "base_cabinet",
+      label: "Narrow base cabinet",
+      leftIn: 114,
+      widthIn: 12,
+      aiWidthIn: 12,
+      fronts: [front({ kind: "door", label: "Narrow base door", widthIn: 12 })],
+    }),
+    item({
+      kind: "refrigerator",
+      label: "Fridge 36",
+      leftIn: 126,
+      widthIn: 36,
+      aiWidthIn: 36,
+      heightIn: 70,
+    }),
+    item({
+      kind: "tall_cabinet",
+      label: "Pantry cabinet",
+      leftIn: 162,
+      widthIn: 10,
+      aiWidthIn: 10,
+      heightIn: 90,
+      fronts: [front({ kind: "door", label: "Pantry door", widthIn: 10, heightIn: 90 })],
+    }),
+  ];
+
+  it("snaps the single-door pantry to 18 in, keeps the 30 in range, and restores window clearance", () => {
+    const result = calibrateFlipKitchenDetection({
+      items: labeledFailure,
+      wallLengthIn: 172,
+      wallHeightIn: 96,
+      tapeConfirmed: false,
+    });
+    const pantry = byLabel(result.items, "Pantry cabinet");
+    const range = byLabel(result.items, "Range 30");
+    const fridge = byLabel(result.items, "Fridge 36");
+    const dishwasher = byLabel(result.items, "DW 24");
+    const windowItem = byLabel(result.items, "Back window");
+    const narrowBase = byLabel(result.items, "Narrow base cabinet");
+
+    expect(pantry.aiWidthIn).toBe(10);
+    expect(pantry.widthIn).toBe(18);
+    expect(pantry.widthIn).not.toBe(9);
+    expect(range.widthIn).toBe(30);
+    expect(fridge.widthIn).toBe(36);
+    expect(dishwasher.widthIn).toBe(24);
+    expect(result.wallLengthIn).toBeGreaterThanOrEqual(180);
+
+    const windowLeft = windowItem.leftIn ?? 0;
+    const windowRight = windowLeft + (windowItem.widthIn ?? 0);
+    for (const upper of result.items.filter((entry) => entry.kind === "wall_cabinet")) {
+      const upperLeft = upper.leftIn ?? 0;
+      const upperRight = upperLeft + (upper.widthIn ?? 0);
+      const gapLeft = windowLeft - upperRight;
+      const gapRight = upperLeft - windowRight;
+      const overlapsWindow = horizontalOverlapIn(upper, windowItem) > 0.001;
+      expect(overlapsWindow).toBe(false);
+      if (upperRight <= windowLeft + 0.001) {
+        expect(gapLeft).toBeGreaterThanOrEqual(2);
+      }
+      if (upperLeft >= windowRight - 0.001) {
+        expect(gapRight).toBeGreaterThanOrEqual(2);
+      }
+    }
+
+    const restoredUpper = result.items.find(
+      (entry) =>
+        entry.kind === "wall_cabinet" &&
+        horizontalOverlapIn(entry, narrowBase) >= 6,
+    );
+    expect(restoredUpper).toBeTruthy();
+    expect(restoredUpper!.widthIn ?? 0).toBeGreaterThanOrEqual(12);
+    expect(restoredUpper!.widthIn ?? 0).toBeLessThanOrEqual(18);
+  });
+
+  it("snaps a double-door tall pantry to 24 in or wider and never to 18 or 9", () => {
+    const result = calibrateFlipKitchenDetection({
+      items: [
+        item({
+          kind: "tall_cabinet",
+          label: "Double pantry",
+          leftIn: 0,
+          widthIn: 22,
+          aiWidthIn: 22,
+          heightIn: 90,
+          fronts: [
+            front({ kind: "door", label: "Left pantry door", widthIn: 11, heightIn: 90 }),
+            front({ kind: "door", label: "Right pantry door", widthIn: 11, heightIn: 90 }),
+          ],
+        }),
+        item({ kind: "range", label: "Range 30", leftIn: 24, widthIn: 30 }),
+      ],
+      wallLengthIn: 96,
+      wallHeightIn: 96,
+    });
+    const pantry = byLabel(result.items, "Double pantry");
+    expect(pantry.widthIn).toBeGreaterThanOrEqual(24);
+    expect(pantry.widthIn).not.toBe(18);
+    expect(pantry.widthIn).not.toBe(9);
+  });
+
+  it("never squeezes a standard 30 in range to make room for adjacent cabinets", () => {
+    const result = calibrateFlipKitchenDetection({
+      items: [
+        item({ kind: "base_cabinet", label: "B24", leftIn: 0, widthIn: 24 }),
+        item({ kind: "range", label: "Range 30", leftIn: 24, widthIn: 30, aiWidthIn: 30 }),
+        item({ kind: "base_cabinet", label: "B36", leftIn: 54, widthIn: 36 }),
+        item({
+          kind: "tall_cabinet",
+          label: "Pantry cabinet",
+          leftIn: 90,
+          widthIn: 10,
+          aiWidthIn: 10,
+          heightIn: 90,
+          fronts: [front({ kind: "door", label: "Pantry door", widthIn: 10 })],
+        }),
+      ],
+      wallLengthIn: 100,
+      wallHeightIn: 96,
+      tapeConfirmed: true,
+    });
+    expect(byLabel(result.items, "Range 30").widthIn).toBe(30);
+    expect(byLabel(result.items, "Pantry cabinet").widthIn).toBe(18);
+  });
+});
