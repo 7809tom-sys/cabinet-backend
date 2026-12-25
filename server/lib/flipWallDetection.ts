@@ -43,7 +43,7 @@ import {
 
 export const FLIP_WALL_DETECTION_MODEL =
   process.env.FLIP_DETECTION_MODEL?.trim() || "gemini-3-flash-preview";
-export const FLIP_WALL_DETECTION_PROMPT_VERSION = "flip-wall-detection-v7";
+export const FLIP_WALL_DETECTION_PROMPT_VERSION = "flip-wall-detection-v8";
 export const FLIP_CAMERA_ANGLES = ["straight_on", "slight_angle", "angled"] as const;
 export type FlipCameraAngle = (typeof FLIP_CAMERA_ANGLES)[number];
 export const FLIP_ANGLE_SHOT_WARNING =
@@ -298,6 +298,7 @@ Use these item kinds:
 
 Rules:
 - Return every visible cabinet, appliance and opening on this wall as its own item. Do not merge separate cabinets.
+- Never merge adjacent upper cabinets of different widths. A 24 in diagonal or corner wall cabinet (DCW24) beside a narrow 12 to 18 in single-door wall cabinet (W12, W15 or W18) is two cabinets. Look carefully for the vertical stile or seam and the separate door pull between a corner upper and the narrow upper immediately next to it, and emit TWO separate boxes (24 in corner upper + 12 in wall cabinet) instead of one 36 in upper.
 - A two-door cabinet is one cabinet with two door fronts. Do not split a two-door cabinet into two single-door cabinets.
 - Tall pantry widths: a single-door tall pantry is 18 in. A double-door tall pantry is 24 in or a standard wider 24, 30 or 36 in. Never return a 9 in tall pantry or a narrow filler width for a pantry. There is no 9 in tall pantry.
 - Window trim clearance: leave 2 to 3 in of trim or sill clearance on each side of a window opening between the window and the adjacent upper cabinets. Never cram an upper cabinet flush against window trim.
