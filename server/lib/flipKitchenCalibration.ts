@@ -82,6 +82,10 @@ const FLIP_SINGLE_DOOR_PANTRY_WIDTH_IN = 18;
 const FLIP_DOUBLE_DOOR_PANTRY_WIDTHS_IN = [24, 30, 36] as const;
 const FLIP_STANDARD_FRIDGE_WIDTHS_IN = [30, 33, 36, 42, 48] as const;
 const FLIP_STANDARD_DISHWASHER_WIDTHS_IN = [18, 24] as const;
+export const FLIP_CATALOG_WALL_CABINET_HEIGHTS_IN = [12, 15, 18, 24, 30, 36, 42] as const;
+export const FLIP_CATALOG_BRIDGE_HEIGHTS_IN = [12, 15, 18] as const;
+export const FLIP_CATALOG_WALL_CABINET_WIDTHS_IN = [9, 12, 15, 18, 21, 24, 27, 30, 33, 36] as const;
+const MIN_CATALOG_WALL_CABINET_WIDTH_IN = 9;
 const APPLIANCE_STANDARD_MATCH_TOLERANCE_IN = 2;
 const WINDOW_TRIM_CLEARANCE_IN = 2.5;
 const NARROW_UPPER_MIN_WIDTH_IN = 12;
@@ -171,6 +175,12 @@ const MISSING_UPPER_NOTE =
   "A narrow wall cabinet was restored over a narrow base between appliances.";
 const PHOTO_WALL_EXPAND_NOTE =
   "Photo-estimated wall length was expanded so an 18 in pantry and standard appliances fit without squeezing.";
+const CATALOG_HEIGHT_NOTE =
+  "Wall cabinet height was snapped to a standard catalog height.";
+const CATALOG_WIDTH_NOTE =
+  "Wall cabinet width was snapped to a standard catalog width.";
+const PHANTOM_WALL_CABINET_NOTE =
+  "A wall cabinet narrower than 9 in is not a catalog box and was treated as a filler or merged into the adjacent cabinet.";
 const FRIDGE_WIDTH_REASON =
   "Refrigerator width is outside the standard 24–42 in range — confirm the opening.";
 const MICROWAVE_WIDTH_REASON =
@@ -2333,6 +2343,16 @@ function maxItemRightIn(items: readonly FlipPreparedItem[]): number {
   }, 0);
 }
 
+function maxAiItemRightIn(items: readonly FlipPreparedItem[]): number {
+  return items.reduce((max, item) => {
+    if (item.kind === "window" || item.kind === "door_opening") return max;
+    const left = typeof item.aiLeftIn === "number" ? item.aiLeftIn : item.leftIn;
+    const width = typeof item.aiWidthIn === "number" ? item.aiWidthIn : item.widthIn;
+    if (typeof left !== "number" || typeof width !== "number") return max;
+    return Math.max(max, left + width);
+  }, 0);
+}
+
 function expandPhotoEstimatedWallLength(
   items: readonly FlipPreparedItem[],
   wallLengthIn: number,
@@ -2340,13 +2360,114 @@ function expandPhotoEstimatedWallLength(
   notes: string[],
 ): number {
   if (tapeConfirmed) return wallLengthIn;
-  const needed = Math.max(wallLengthIn, maxItemRightIn(items), baseRunRequiredLengthIn(items));
+  const needed = Math.max(
+    wallLengthIn,
+    maxItemRightIn(items),
+    baseRunRequiredLengthIn(items),
+    maxAiItemRightIn(items),
+  );
   const expanded = Math.min(MAX_FLIP_CALIBRATED_WALL_LENGTH_IN, roundInches(needed));
   if (expanded > wallLengthIn + 0.05) {
     pushNote(notes, PHOTO_WALL_EXPAND_NOTE);
     return expanded;
   }
   return wallLengthIn;
+}
+
+function nearestCatalogValue(value: number, standards: readonly number[]): number {
+  let best = standards[0]!;
+  let bestDelta = Math.abs(value - best);
+  for (const standard of standards) {
+    const delta = Math.abs(value - standard);
+    if (delta < bestDelta - 0.001 || (Math.abs(delta - bestDelta) <= 0.001 && standard < best)) {
+      best = standard;
+      bestDelta = delta;
+    }
+  }
+  return best;
+}
+
+function isRangeOrMicrowaveNeighbor(item: FlipPreparedItem, other: FlipPreparedItem): boolean {
+  if (!hasSize(item) || !hasSize(other)) return false;
+  if (other.kind !== "range" && other.kind !== "microwave" && other.kind !== "hood" && other.kind !== "wall_cabinet") {
+    return false;
+  }
+  return Math.abs(itemRight(item) - other.leftIn) <= 1.5 || Math.abs(itemRight(other) - item.leftIn) <= 1.5;
+}
+
+export function enforceFlipCatalogWallCabinetSizes(
+  items: FlipPreparedItem[],
+  notes: string[],
+  wallLengthIn: number,
+  wallHeightIn: number,
+): FlipPreparedItem[] {
+  const drop = new Set<FlipPreparedItem>();
+  const ceiling = Number.isFinite(wallHeightIn) && wallHeightIn > 0 ? wallHeightIn : 96;
+  for (const item of items) {
+    if (item.kind !== "wall_cabinet" || isLocked(item) || !hasSize(item)) continue;
+    if (item.widthIn + 0.001 < MIN_CATALOG_WALL_CABINET_WIDTH_IN) {
+      const rangeNeighbor = items.find(
+        (other) =>
+          other !== item &&
+          (other.kind === "range" || other.kind === "microwave" || other.kind === "hood") &&
+          isRangeOrMicrowaveNeighbor(item, other),
+      );
+      const cabinetNeighbor = items.find(
+        (other) =>
+          other !== item &&
+          other.kind === "wall_cabinet" &&
+          hasSize(other) &&
+          !drop.has(other) &&
+          isRangeOrMicrowaveNeighbor(item, other),
+      );
+      if (rangeNeighbor && cabinetNeighbor && hasSize(cabinetNeighbor)) {
+        const mergedLeft = Math.min(cabinetNeighbor.leftIn, item.leftIn);
+        const mergedRight = Math.max(itemRight(cabinetNeighbor), itemRight(item));
+        cabinetNeighbor.leftIn = roundInches(mergedLeft);
+        setWidth(cabinetNeighbor, mergedRight - mergedLeft);
+        drop.add(item);
+        pushNote(notes, PHANTOM_WALL_CABINET_NOTE);
+        continue;
+      }
+      if (rangeNeighbor) {
+        drop.add(item);
+        pushNote(notes, PHANTOM_WALL_CABINET_NOTE);
+        continue;
+      }
+      item.kind = "wall_filler";
+      pushNote(notes, PHANTOM_WALL_CABINET_NOTE);
+      continue;
+    }
+    const snappedWidth = nearestCatalogValue(item.widthIn, FLIP_CATALOG_WALL_CABINET_WIDTHS_IN);
+    if (Math.abs(snappedWidth - item.widthIn) > 0.05 && Math.abs(snappedWidth - item.widthIn) <= 2.6) {
+      if (item.leftIn + snappedWidth <= wallLengthIn + 0.05) {
+        setWidth(item, snappedWidth);
+        pushNote(notes, CATALOG_WIDTH_NOTE);
+      }
+    }
+    const height = item.heightIn ?? 0;
+    if (height > 0) {
+      const bridge = isApplianceBridge(item, items) || isOverApplianceBridgeLabel(item);
+      const standards = bridge ? FLIP_CATALOG_BRIDGE_HEIGHTS_IN : FLIP_CATALOG_WALL_CABINET_HEIGHTS_IN;
+      const snappedHeight = nearestCatalogValue(height, standards);
+      if (Math.abs(snappedHeight - height) > 0.05) {
+        item.heightIn = snappedHeight;
+        pushNote(notes, CATALOG_HEIGHT_NOTE);
+      } else if (!(FLIP_CATALOG_WALL_CABINET_HEIGHTS_IN as readonly number[]).includes(height)) {
+        item.heightIn = snappedHeight;
+        pushNote(notes, CATALOG_HEIGHT_NOTE);
+      }
+      const bottom = item.bottomIn ?? 0;
+      if (bottom + (item.heightIn ?? 0) > ceiling + 0.05) {
+        item.heightIn = nearestCatalogValue(
+          Math.max(12, ceiling - bottom),
+          bridge ? FLIP_CATALOG_BRIDGE_HEIGHTS_IN : FLIP_CATALOG_WALL_CABINET_HEIGHTS_IN,
+        );
+      }
+    }
+  }
+  if (drop.size === 0) return items;
+  return items.filter((item) => !drop.has(item));
 }
 
 function recoverMissingUppersOverNarrowBases(
@@ -2427,6 +2548,7 @@ export function calibrateFlipKitchenDetection(
     return { items, notes, wallLengthIn: input.wallLengthIn };
   }
   const tapeConfirmed = input.tapeConfirmed !== false;
+  wallLengthIn = expandPhotoEstimatedWallLength(items, wallLengthIn, tapeConfirmed, notes);
 
   const isAda = input.isAda === true;
   convertFalseWideFillers(items, notes);
@@ -2549,6 +2671,8 @@ export function calibrateFlipKitchenDetection(
   items = resolveFlipOpeningsOnWall(items, wallLengthIn, notes);
   items = keepCabinetsClearOfDoorOpenings(items, wallLengthIn, notes);
   items = recoverMissingUppersOverNarrowBases(items, notes, input.wallHeightIn);
+  keepUppersClearOfWindows(items, notes, wallLengthIn);
+  items = enforceFlipCatalogWallCabinetSizes(items, notes, wallLengthIn, input.wallHeightIn);
   keepUppersClearOfWindows(items, notes, wallLengthIn);
   wallLengthIn = expandPhotoEstimatedWallLength(items, wallLengthIn, tapeConfirmed, notes);
 

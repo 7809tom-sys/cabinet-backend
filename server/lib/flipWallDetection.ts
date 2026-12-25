@@ -39,7 +39,7 @@ import {
 
 export const FLIP_WALL_DETECTION_MODEL =
   process.env.FLIP_DETECTION_MODEL?.trim() || "gemini-3-flash-preview";
-export const FLIP_WALL_DETECTION_PROMPT_VERSION = "flip-wall-detection-v5";
+export const FLIP_WALL_DETECTION_PROMPT_VERSION = "flip-wall-detection-v6";
 /** Ample completion budget so multi-cabinet walls do not truncate mid-JSON. */
 export const FLIP_WALL_DETECTION_MAX_TOKENS = 16_000;
 
@@ -73,6 +73,40 @@ const fiducialSchema = z.object({
   confidence: numeric,
 });
 
+const flipDetectionItemSchema = z.object({
+  kind: z.string(),
+  label: z.string(),
+  bbox: bboxSchema,
+  confidence: numeric,
+  needsInput: z.boolean(),
+  needsInputReason: z.string(),
+  fronts: z.array(
+    z.object({
+      kind: z.string(),
+      label: z.string(),
+      bbox: bboxSchema,
+      confidence: numeric,
+      needsInput: z.boolean(),
+      needsInputReason: z.string(),
+    }),
+  ),
+  notes: z.string(),
+  leftIn: optionalNumeric,
+  widthIn: optionalNumeric,
+  heightIn: optionalNumeric,
+  bottomIn: optionalNumeric,
+});
+
+const flipAdjacentWallAiSchema = z.object({
+  side: z.enum(["left", "right"]),
+  cornerAngleDeg: numeric,
+  label: z.string(),
+  corners: z.array(z.array(numeric)),
+  estimatedWallLengthIn: optionalNumeric,
+  wallConfidence: numeric,
+  items: z.array(flipDetectionItemSchema),
+});
+
 const flipDetectionAiSchema = z.object({
   wall: z.object({
     corners: z.array(z.array(numeric)),
@@ -82,32 +116,9 @@ const flipDetectionAiSchema = z.object({
     notes: z.array(z.string()),
     estimatedWallLengthIn: optionalNumeric,
   }),
-  items: z.array(
-    z.object({
-      kind: z.string(),
-      label: z.string(),
-      bbox: bboxSchema,
-      confidence: numeric,
-      needsInput: z.boolean(),
-      needsInputReason: z.string(),
-      fronts: z.array(
-        z.object({
-          kind: z.string(),
-          label: z.string(),
-          bbox: bboxSchema,
-          confidence: numeric,
-          needsInput: z.boolean(),
-          needsInputReason: z.string(),
-        }),
-      ),
-      notes: z.string(),
-      leftIn: optionalNumeric,
-      widthIn: optionalNumeric,
-      heightIn: optionalNumeric,
-      bottomIn: optionalNumeric,
-    }),
-  ),
+  items: z.array(flipDetectionItemSchema),
   fiducials: z.array(fiducialSchema).optional().default([]),
+  adjacentWalls: z.array(flipAdjacentWallAiSchema).optional(),
 });
 
 export type FlipDetectionAiResult = z.infer<typeof flipDetectionAiSchema>;
@@ -126,6 +137,60 @@ const jsonFront = {
     needsInputReason: { type: "string" },
   },
   required: ["kind", "label", "bbox", "confidence", "needsInput", "needsInputReason"],
+} as const;
+const jsonItem = {
+  type: "object",
+  additionalProperties: false,
+  properties: {
+    kind: { type: "string", enum: [...FLIP_ITEM_KINDS] },
+    label: { type: "string" },
+    bbox: jsonBbox,
+    confidence: { type: "number" },
+    needsInput: { type: "boolean" },
+    needsInputReason: { type: "string" },
+    fronts: { type: "array", items: jsonFront },
+    notes: { type: "string" },
+    leftIn: { type: "number" },
+    widthIn: { type: "number" },
+    heightIn: { type: "number" },
+    bottomIn: { type: "number" },
+  },
+  required: [
+    "kind",
+    "label",
+    "bbox",
+    "confidence",
+    "needsInput",
+    "needsInputReason",
+    "fronts",
+    "notes",
+    "leftIn",
+    "widthIn",
+    "heightIn",
+    "bottomIn",
+  ],
+} as const;
+const jsonAdjacentWall = {
+  type: "object",
+  additionalProperties: false,
+  properties: {
+    side: { type: "string", enum: ["left", "right"] },
+    cornerAngleDeg: { type: "number" },
+    label: { type: "string" },
+    corners: { type: "array", items: jsonNumberArray },
+    estimatedWallLengthIn: { type: "number" },
+    wallConfidence: { type: "number" },
+    items: { type: "array", items: jsonItem },
+  },
+  required: [
+    "side",
+    "cornerAngleDeg",
+    "label",
+    "corners",
+    "estimatedWallLengthIn",
+    "wallConfidence",
+    "items",
+  ],
 } as const;
 const jsonFiducial = {
   type: "object",
@@ -168,46 +233,16 @@ export const flipWallDetectionJsonSchema = {
       },
       items: {
         type: "array",
-        items: {
-          type: "object",
-          additionalProperties: false,
-          properties: {
-            kind: { type: "string", enum: [...FLIP_ITEM_KINDS] },
-            label: { type: "string" },
-            bbox: jsonBbox,
-            confidence: { type: "number" },
-            needsInput: { type: "boolean" },
-            needsInputReason: { type: "string" },
-            fronts: { type: "array", items: jsonFront },
-            notes: { type: "string" },
-            leftIn: { type: "number" },
-            widthIn: { type: "number" },
-            heightIn: { type: "number" },
-            bottomIn: { type: "number" },
-          },
-          required: [
-            "kind",
-            "label",
-            "bbox",
-            "confidence",
-            "needsInput",
-            "needsInputReason",
-            "fronts",
-            "notes",
-            "leftIn",
-            "widthIn",
-            "heightIn",
-            "bottomIn",
-          ],
-        },
+        items: jsonItem,
       },
       fiducials: { type: "array", items: jsonFiducial },
+      adjacentWalls: { type: "array", items: jsonAdjacentWall },
     },
-    required: ["wall", "items", "fiducials"],
+    required: ["wall", "items", "fiducials", "adjacentWalls"],
   },
 } as const;
 
-export const FLIP_WALL_DETECTION_SYSTEM_PROMPT = `You are a careful kitchen surveyor reading one straight-on photograph of one kitchen wall. Return a structured layout for THIS wall only.
+export const FLIP_WALL_DETECTION_SYSTEM_PROMPT = `You are a careful kitchen surveyor reading one photograph of a kitchen wall. The primary wall (wall + items) is the main straight-on wall plane.
 
 When a tape-measured wall width is supplied, the system will correct perspective using the wall corners you return, that width and the wall height. Return accurate photo-space boxes. Also echo the supplied width as estimatedWallLengthIn. You may leave item inch fields at 0 when a tape width is supplied.
 
@@ -235,7 +270,10 @@ Rules:
 - If a standard US single-gang light switch or outlet wall plate is clearly visible and flush on this wall's backsplash, optionally return it in fiducials as switch_plate or outlet_plate. A standard single-gang plate is about 2.75 by 4.5 inches. Do not return double-gang, mid-size, oversized or decorative plates, and do not return a plate that is not on this wall. If none are clearly visible, return an empty fiducials array. Fiducials are not cabinets or appliances.
 - A cabinet box covers the whole cabinet body. Return a sink base as base_cabinet and the sink itself as sink. Do not return a base cabinet for a range, refrigerator, dishwasher, hood or microwave; return the appliance.
 - Do not include countertops, backsplash, floor, ceiling, decor, people, or loose objects on a counter.
-- Do not include anything that is not on this wall. Adjacent walls, an island, and reflections are out of scope.
+- Keep every primary-wall cabinet, appliance and opening in items. Never mix adjacent-wall cabinets into the primary wall's items.
+- If an adjacent perpendicular or angled return wall is clearly visible in the same wide photo, such as an L-shaped 144 in × 144 in kitchen corner, detect the corner seam and return that second wall in adjacentWalls. Each adjacent wall needs its own 4-corner wall plane (corners), side (left or right relative to the primary wall), cornerAngleDeg (typically 90 or 45), label, estimatedWallLengthIn, wallConfidence, and its own items.
+- If no adjacent return wall is clearly visible, return an empty adjacentWalls array.
+- Still exclude loose counter clutter, reflections, and islands that are not attached walls. Do not include anything that is not on the primary wall or a clearly visible attached return wall.
 - Do not invent hidden cabinets or measurements. If something is present but occluded or unreadable, use unknown, set needsInput true and say why. Do not return a hidden item unless part of it is visible.
 - Use 'unknown' rather than guessing the type of an object. If you can see a cabinet but cannot determine its type or full extent, return your best box and kind, set needsInput true and explain.
 - Coordinates are normalized 0..1 over the full photograph, origin at the top-left. A box is [x, y, width, height].
@@ -469,6 +507,23 @@ function resolveCeiling(
 export type FlipPreparedFront = Omit<FlipFront, "uid"> & { uid: string };
 export type FlipPreparedItem = Omit<FlipDetectedItem, "id">;
 
+export type FlipAdjacentWallAi = NonNullable<FlipDetectionAiResult["adjacentWalls"]>[number];
+
+export type FlipPreparedAdjacentWall = {
+  side: "left" | "right";
+  cornerAngleDeg: number;
+  label: string;
+  tapeLengthIn: number;
+  estimatedWallLengthIn: number | null;
+  ceilingHeightIn: number;
+  ceilingConfidence: number;
+  ceilingSource: FlipCeilingSource;
+  wallConfidence: number;
+  wallQuad: FlipWallQuad;
+  notes: string[];
+  items: FlipPreparedItem[];
+};
+
 export type FlipPreparedDetection = {
   tapeLengthIn: number;
   estimatedWallLengthIn: number | null;
@@ -479,6 +534,7 @@ export type FlipPreparedDetection = {
   wallQuad: FlipWallQuad;
   notes: string[];
   items: FlipPreparedItem[];
+  adjacentWalls: FlipPreparedAdjacentWall[];
 };
 
 export type BuildFlipDetectionInput = {
@@ -559,10 +615,30 @@ function mappedBoxFromAiInches(item: {
   };
 }
 
-export function buildFlipWallDetection(
+function adjacentWallAsPrimaryAi(
+  adjacent: FlipAdjacentWallAi,
+  ceilingHeightIn: number,
+  ceilingConfidence: number,
+): FlipDetectionAiResult {
+  return {
+    wall: {
+      corners: adjacent.corners,
+      ceilingHeightIn,
+      ceilingConfidence,
+      wallConfidence: adjacent.wallConfidence,
+      notes: [`Adjacent ${adjacent.side} return wall: ${adjacent.label}`],
+      estimatedWallLengthIn: adjacent.estimatedWallLengthIn,
+    },
+    items: adjacent.items,
+    fiducials: [],
+    adjacentWalls: [],
+  };
+}
+
+function buildPreparedFlipWallPlane(
   ai: FlipDetectionAiResult,
   input: BuildFlipDetectionInput,
-): FlipPreparedDetection {
+): Omit<FlipPreparedDetection, "adjacentWalls"> {
   const suppliedWallLengthIn = hasPositiveWallLength(input.wallLengthIn) ? input.wallLengthIn : null;
   const estimatedFromPhoto = suppliedWallLengthIn == null;
   const wallLengthIn = suppliedWallLengthIn ?? resolveFlipEstimatedWallLengthIn(ai);
@@ -743,6 +819,51 @@ export function buildFlipWallDetection(
     notes,
     items: calibrated.items,
   };
+}
+
+export function buildFlipWallDetection(
+  ai: FlipDetectionAiResult,
+  input: BuildFlipDetectionInput,
+): FlipPreparedDetection {
+  const primary = buildPreparedFlipWallPlane(ai, input);
+  const adjacentWalls: FlipPreparedAdjacentWall[] = [];
+  for (const adjacent of (ai.adjacentWalls ?? []).slice(0, 2)) {
+    const side = adjacent.side === "left" ? "left" : "right";
+    const adjacentAi = adjacentWallAsPrimaryAi(
+      adjacent,
+      primary.ceilingHeightIn,
+      primary.ceilingConfidence,
+    );
+    try {
+      const prepared = buildPreparedFlipWallPlane(adjacentAi, {
+        wallLengthIn: null,
+        suppliedCeilingHeightIn: input.suppliedCeilingHeightIn ?? primary.ceilingHeightIn,
+        isAda: input.isAda,
+        tapeConfirmed: false,
+      });
+      adjacentWalls.push({
+        side,
+        cornerAngleDeg: Number.isFinite(adjacent.cornerAngleDeg) ? adjacent.cornerAngleDeg : 90,
+        label: sanitizeText(adjacent.label, 120) || (side === "left" ? "Left return wall" : "Right return wall"),
+        tapeLengthIn: prepared.tapeLengthIn,
+        estimatedWallLengthIn: prepared.estimatedWallLengthIn,
+        ceilingHeightIn: prepared.ceilingHeightIn,
+        ceilingConfidence: prepared.ceilingConfidence,
+        ceilingSource: prepared.ceilingSource,
+        wallConfidence: prepared.wallConfidence,
+        wallQuad: prepared.wallQuad,
+        notes: prepared.notes,
+        items: prepared.items,
+      });
+    } catch (error) {
+      console.error("Flip adjacent wall calibration failed", {
+        side,
+        label: adjacent.label,
+        reason: error instanceof Error ? error.message : String(error),
+      });
+    }
+  }
+  return { ...primary, adjacentWalls };
 }
 
 export type DetectFlipWallInput = {
@@ -965,6 +1086,11 @@ export function normalizeFlipDetectionPayload(parsed: unknown): unknown {
   const corners = Array.isArray(wall.corners)
     ? wall.corners.map(asCorner).filter((corner): corner is [number, number] => corner != null)
     : [];
+  const adjacentRaw = Array.isArray(nested.adjacentWalls)
+    ? nested.adjacentWalls
+    : Array.isArray(nested.adjacent_walls)
+      ? nested.adjacent_walls
+      : [];
   return {
     wall: {
       corners,
@@ -981,6 +1107,33 @@ export function normalizeFlipDetectionPayload(parsed: unknown): unknown {
           .map(normalizeFiducial)
           .filter((fiducial): fiducial is Record<string, unknown> => fiducial != null)
       : [],
+    adjacentWalls: adjacentRaw
+      .map(normalizeAdjacentWall)
+      .filter((entry): entry is Record<string, unknown> => entry != null),
+  };
+}
+
+function normalizeAdjacentWall(raw: unknown): Record<string, unknown> | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const wall = raw as Record<string, unknown>;
+  const sideToken = asString(wall.side).trim().toLowerCase();
+  const side = sideToken === "left" || sideToken === "right" ? sideToken : null;
+  if (!side) return null;
+  const corners = Array.isArray(wall.corners)
+    ? wall.corners.map(asCorner).filter((corner): corner is [number, number] => corner != null)
+    : [];
+  const items = Array.isArray(wall.items)
+    ? wall.items.map(normalizeItem).filter((item): item is Record<string, unknown> => item != null)
+    : [];
+  return {
+    side,
+    cornerAngleDeg: asFiniteNumber(wall.cornerAngleDeg ?? wall.corner_angle_deg) ?? 90,
+    label: asString(wall.label) || (side === "left" ? "Left return wall" : "Right return wall"),
+    corners,
+    estimatedWallLengthIn:
+      asFiniteNumber(wall.estimatedWallLengthIn ?? wall.estimated_wall_length_in) ?? undefined,
+    wallConfidence: asFiniteNumber(wall.wallConfidence ?? wall.wall_confidence) ?? 0,
+    items,
   };
 }
 
@@ -1049,14 +1202,14 @@ async function invokeFlipWallDetection(input: DetectFlipWallInput, extraReminder
       : "No ceiling height was supplied. Estimate the ceiling height in inches from the photo; if the ceiling is not visible, return 96 and lower ceilingConfidence.";
   const hasWallLength = hasPositiveWallLength(input.wallLengthIn);
   const scaleLine = hasWallLength
-    ? `The customer tape-measured this wall's width at ${input.wallLengthIn} inches. Echo that width as estimatedWallLengthIn. Only detect items on this wall.`
-    : "No wall length was supplied. Estimate this wall's total width in inches as estimatedWallLengthIn, and estimate each cabinet and appliance leftIn, widthIn, heightIn and bottomIn directly from the photo. Use standard kitchen scale anchors: 34.5 in standard base height (32.5 in if ADA), 30 in standard range/oven width, 24 in dishwasher width, 36 in fridge opening, 18 in single-door tall pantry, 24 in double-door tall pantry, 18 in backsplash height, and standard 30 in, 36 in and 42 in upper cabinet heights. Expand estimatedWallLengthIn so an 18 in pantry and standard appliances fit without squeezing the range or fridge. Leave 2 to 3 in of trim clearance beside each window. Only detect items on this wall.";
+    ? `The customer tape-measured this wall's width at ${input.wallLengthIn} inches. Echo that width as estimatedWallLengthIn. Only detect items on this wall in the primary items array. If a clearly visible adjacent return wall is in the same photo, put that wall in adjacentWalls instead of mixing it into the primary items.`
+    : "No wall length was supplied. Estimate this wall's total width in inches as estimatedWallLengthIn, and estimate each cabinet and appliance leftIn, widthIn, heightIn and bottomIn directly from the photo. Use standard kitchen scale anchors: 34.5 in standard base height (32.5 in if ADA), 30 in standard range/oven width, 24 in dishwasher width, 36 in fridge opening, 18 in single-door tall pantry, 24 in double-door tall pantry, 18 in backsplash height, and standard 30 in, 36 in and 42 in upper cabinet heights. Expand estimatedWallLengthIn so an 18 in pantry and standard appliances fit without squeezing the range or fridge. Leave 2 to 3 in of trim clearance beside each window. Only detect items on this wall in the primary items array. If a clearly visible adjacent return wall is in the same photo, put that wall in adjacentWalls instead of mixing it into the primary items.";
   const userLines = [
     `Wall label: ${wallLabel}.`,
     `Wall kind: ${wallKind}.`,
     scaleLine,
     ceilingLine,
-    "Return the wall corners, estimatedWallLengthIn, wall confidence, notes, all visible items with their front subdivisions and inch estimates, and any clearly visible standard single-gang switch or outlet plates in fiducials.",
+    "Return the wall corners, estimatedWallLengthIn, wall confidence, notes, all visible items with their front subdivisions and inch estimates, any clearly visible standard single-gang switch or outlet plates in fiducials, and adjacentWalls (empty when no return wall is clearly visible).",
   ];
   if (extraReminder) userLines.push(extraReminder);
   return invokeLLM({
