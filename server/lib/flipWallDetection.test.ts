@@ -802,6 +802,45 @@ describe("Flip My Kitchen photo-estimated wall length", () => {
     expect(text?.text).toContain("inside-corner-to-end");
     expect(text?.text).toContain("24 in perpendicular base depth + 120 in visible run = 144 in");
   });
+
+  it("passes island and front-sink-wall role context into the detection prompt", async () => {
+    mockContent(JSON.stringify(aiResponse));
+    await detectFlipWallWithAi({
+      imageDataUrl: "data:image/jpeg;base64,AAAA",
+      wallLabel: "Island",
+      wallKind: "island",
+      wallLengthIn: 72,
+      ceilingHeightIn: 96,
+    });
+    const islandContent = mockInvokeLLM.mock.calls[0]![0].messages[1]?.content;
+    expect(Array.isArray(islandContent)).toBe(true);
+    if (!Array.isArray(islandContent)) throw new Error("Expected multimodal content");
+    const islandText = islandContent.find(
+      (part) => typeof part === "object" && part.type === "text",
+    ) as { type: "text"; text: string } | undefined;
+    expect(islandText?.text).toContain("standalone kitchen island");
+    expect(islandText?.text).toContain("base cabinets and appliances only");
+    expect(islandText?.text).toContain("Do not expect perimeter wall upper cabinets");
+    expect(islandText?.text).toContain("Do not invent corner wall returns");
+
+    mockInvokeLLM.mockReset();
+    mockContent(JSON.stringify(aiResponse));
+    await detectFlipWallWithAi({
+      imageDataUrl: "data:image/jpeg;base64,AAAA",
+      wallLabel: "Front Sink Wall",
+      wallKind: "front",
+      wallLengthIn: 144,
+      ceilingHeightIn: 96,
+    });
+    const frontContent = mockInvokeLLM.mock.calls[0]![0].messages[1]?.content;
+    expect(Array.isArray(frontContent)).toBe(true);
+    if (!Array.isArray(frontContent)) throw new Error("Expected multimodal content");
+    const frontText = frontContent.find(
+      (part) => typeof part === "object" && part.type === "text",
+    ) as { type: "text"; text: string } | undefined;
+    expect(frontText?.text).toContain("Front Sink Wall");
+    expect(frontText?.text).toContain("front perimeter wall");
+  });
 });
 
 function lCornerItem(
