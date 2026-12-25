@@ -36,11 +36,20 @@ import {
   FLIP_FEATURE_STATES,
   FLIP_WALL_KINDS,
   clampFlipRefaceForFeature,
+  defaultFlipWallLabel,
+  persistFlipWallKind,
+  persistFlipWallLabel,
   resolveFlipAccess,
   resolveFlipDesignerRoom,
+  resolveFlipWallKind,
   type FlipFeatureState,
   type FlipWallKind,
 } from "@shared/flipMyKitchen";
+import {
+  FLIP_KITCHEN_SHAPES,
+  FLIP_WALL_ENDS,
+  resolveFlipWallGraph,
+} from "@shared/flipWallGraph";
 import {
   FLIP_CABINET_KINDS,
   FLIP_FRONT_KINDS,
@@ -99,6 +108,11 @@ import {
   saveStoredFlipIntake,
 } from "../lib/flipIntakeStore";
 import {
+  loadStoredFlipLayout,
+  resolveFlipStoredLayout,
+  saveStoredFlipLayout,
+} from "../lib/flipLayoutStore";
+import {
   buildFlipDesignerLayout,
   flipDesignerLayoutNeedsRefresh,
   type FlipDesignerSourceWall,
@@ -128,10 +142,23 @@ const wallKindInput = z.enum(FLIP_WALL_KINDS);
 const flipGoalInput = z.enum(FLIP_GOALS);
 const flipRoomTypeInput = z.enum(FLIP_ROOM_TYPES);
 const flipDesignerModeInput = z.enum(FLIP_DESIGNER_MODES);
+const flipKitchenShapeInput = z.enum(FLIP_KITCHEN_SHAPES);
+const flipWallEndInput = z.enum(FLIP_WALL_ENDS);
+const flipWallConnectionInput = z.object({
+  fromWallId: z.number().int().positive(),
+  fromEnd: flipWallEndInput,
+  toWallId: z.number().int().positive(),
+  toEnd: flipWallEndInput,
+  angleDeg: z.number().positive().lt(360),
+});
 const flipIntakeFields = {
   isAda: z.boolean().optional(),
   goal: flipGoalInput.optional(),
   roomType: flipRoomTypeInput.optional(),
+};
+const flipLayoutFields = {
+  kitchenShape: flipKitchenShapeInput.optional(),
+  wallConnections: z.array(flipWallConnectionInput).max(24).optional(),
 };
 const MAX_WALLS = 12;
 const MAX_PHOTO_BYTES = 15 * 1024 * 1024;
@@ -189,7 +216,7 @@ function wallView(row: typeof flipWalls.$inferSelect) {
     projectId: row.projectId,
     sortOrder: row.sortOrder,
     label: row.label,
-    kind: row.kind,
+    kind: resolveFlipWallKind(row.kind, row.label),
     lengthIn: numeric(row.lengthIn),
     tapeConfirmed: row.tapeConfirmed,
     tapeConfirmedByUserId: row.tapeConfirmedByUserId,
@@ -736,8 +763,19 @@ async function loadProjectView(db: Database, project: typeof flipProjects.$infer
     detectionNotes: detections.map((detection) => detection.notes),
     roomData,
   });
+  const storedLayout = await loadStoredFlipLayout({
+    userId: project.userId,
+    projectId: project.id,
+    detectionNotes: detections.map((detection) => detection.notes),
+    roomData,
+  });
+  const graph = resolveFlipWallGraph({
+    kitchenShape: storedLayout.kitchenShape,
+    wallConnections: storedLayout.wallConnections,
+    walls,
+  });
   return {
-    project: projectView(project, intake),
+    project: { ...projectView(project, intake), ...graph },
     walls: walls.map((wall) => ({
       ...wallView(wall),
       photos: views.filter((photo) => photo.wallId === wall.id),
@@ -1175,6 +1213,7 @@ export const flipMyKitchenRouter = router({
           .object({
             name: z.string().trim().min(1).max(160).optional(),
             ...flipIntakeFields,
+            ...flipLayoutFields,
           })
           .optional(),
       )
@@ -1206,13 +1245,18 @@ export const flipMyKitchenRouter = router({
               projectId: id,
               sortOrder: index,
               label: wall.label,
-              kind: wall.kind,
+              kind: persistFlipWallKind(wall.kind),
             })),
           );
           return id;
         });
         await saveStoredFlipIntake(ctx.user.id, projectId, intake);
-        return { id: projectId, ...flipIntakeView(intake) };
+        const layout = resolveFlipStoredLayout(
+          { kitchenShape: null, wallConnections: [] },
+          input,
+        );
+        await saveStoredFlipLayout(ctx.user.id, projectId, layout);
+        return { id: projectId, ...flipIntakeView(intake), ...layout };
       }),
 
     update: protectedProcedure
@@ -1222,6 +1266,7 @@ export const flipMyKitchenRouter = router({
           name: z.string().trim().min(1).max(160).optional(),
           ceilingHeightIn: z.number().positive().max(240).nullable().optional(),
           ...flipIntakeFields,
+          ...flipLayoutFields,
         }),
       )
       .mutation(async ({ ctx, input }) => {
@@ -1231,6 +1276,9 @@ export const flipMyKitchenRouter = router({
         const project = await ownedProject(db, ctx.user.id, input.id);
         const stored = await loadStoredFlipIntake({ userId: project.userId, projectId: project.id });
         const intake = resolveFlipIntake(stored, input);
+        const storedLayout = await loadStoredFlipLayout({ userId: project.userId, projectId: project.id });
+        const layout = resolveFlipStoredLayout(storedLayout, input);
+        await saveStoredFlipLayout(project.userId, project.id, layout);
         await db
           .update(flipProjects)
           .set({
@@ -1263,6 +1311,7 @@ export const flipMyKitchenRouter = router({
           name: z.string().trim().min(1).max(160).optional(),
           ceilingHeightIn: z.number().positive().max(240).nullable().optional(),
           ...flipIntakeFields,
+          ...flipLayoutFields,
           walls: z
             .array(
               z.object({
@@ -1306,6 +1355,9 @@ export const flipMyKitchenRouter = router({
         const now = new Date();
         const storedIntake = await loadStoredFlipIntake({ userId: project.userId, projectId: project.id });
         const intake = resolveFlipIntake(storedIntake, input);
+        const storedLayout = await loadStoredFlipLayout({ userId: project.userId, projectId: project.id });
+        const layout = resolveFlipStoredLayout(storedLayout, input);
+        await saveStoredFlipLayout(project.userId, project.id, layout);
         await db.transaction(async (tx) => {
           await tx
             .update(flipProjects)
@@ -1319,12 +1371,13 @@ export const flipMyKitchenRouter = router({
             .where(eq(flipProjects.id, project.id));
           for (let index = 0; index < input.walls.length; index += 1) {
             const wall = input.walls[index]!;
+            const resolvedKind = resolveFlipWallKind(wall.kind, wall.label);
             await tx
               .update(flipWalls)
               .set({
                 sortOrder: index,
-                label: wall.label,
-                kind: wall.kind,
+                label: persistFlipWallLabel(resolvedKind, wall.label),
+                kind: persistFlipWallKind(resolvedKind),
                 lengthIn: wall.lengthIn == null ? null : wall.lengthIn.toFixed(3),
                 tapeConfirmed: wall.tapeConfirmed,
                 tapeConfirmedByUserId: wall.tapeConfirmed ? ctx.user.id : null,
@@ -1394,7 +1447,7 @@ export const flipMyKitchenRouter = router({
           const ai = await detectFlipWallWithAi({
             imageDataUrl,
             wallLabel: wall.label,
-            wallKind: wall.kind,
+            wallKind: resolveFlipWallKind(wall.kind, wall.label),
             wallLengthIn: suppliedWallLength ?? undefined,
             ceilingHeightIn: projectCeiling,
           });
@@ -1694,13 +1747,16 @@ export const flipMyKitchenRouter = router({
         if (existing.length >= MAX_WALLS) {
           throw new TRPCError({ code: "BAD_REQUEST", message: `A Flip My Kitchen project can have up to ${MAX_WALLS} walls.` });
         }
-        const kind: FlipWallKind = input.kind ?? "other";
-        const label = input.label?.trim() || `Wall ${existing.length + 1}`;
+        const kind: FlipWallKind = resolveFlipWallKind(input.kind ?? "other", input.label);
+        const label = persistFlipWallLabel(
+          kind,
+          input.label?.trim() || defaultFlipWallLabel(kind, existing.length + 1),
+        );
         const result = await db.insert(flipWalls).values({
           projectId: project.id,
           sortOrder: Math.max(-1, ...existing.map((wall) => wall.sortOrder)) + 1,
           label,
-          kind,
+          kind: persistFlipWallKind(kind),
         });
         const id = Number((result as unknown as [{ insertId: number }])[0].insertId);
         const [wall] = await db.select().from(flipWalls).where(eq(flipWalls.id, id)).limit(1);
@@ -1949,6 +2005,11 @@ export const flipMyKitchenRouter = router({
           projectId: project.id,
           detectionNotes: detections.map((detection) => detection.notes),
         });
+        const storedLayout = await loadStoredFlipLayout({
+          userId: project.userId,
+          projectId: project.id,
+          detectionNotes: detections.map((detection) => detection.notes),
+        });
         const layoutWalls: FlipDesignerSourceWall[] = [];
         for (const wall of photographedWalls) {
           const detection = detections.find(
@@ -1964,7 +2025,8 @@ export const flipMyKitchenRouter = router({
           if (stale.length > 0) continue;
           layoutWalls.push({
             id: wall.id,
-            kind: wall.kind,
+            kind: resolveFlipWallKind(wall.kind, wall.label),
+            label: wall.label,
             lengthIn: numeric(wall.lengthIn),
             items: detectedItems
               .filter((item) => item.wallId === wall.id && item.detectionId === detection.id)
@@ -1990,6 +2052,8 @@ export const flipMyKitchenRouter = router({
           isAda: intake.isAda,
           flipIntake: intake,
           walls: layoutWalls,
+          kitchenShape: storedLayout.kitchenShape,
+          wallConnections: storedLayout.wallConnections,
         });
         const roomData = layout.roomData;
         const placedCabinets = layout.placedCabinets;
@@ -2085,6 +2149,8 @@ export const flipMyKitchenRouter = router({
           goal: intake.goal,
           roomType: intake.roomType,
           walls: quoteWallsFromView(view.walls, view.project.ceilingHeightIn),
+          kitchenShape: view.project.kitchenShape,
+          wallConnections: view.project.wallConnections,
         });
         return {
           ...quote,
@@ -2095,6 +2161,8 @@ export const flipMyKitchenRouter = router({
             goal: intake.goal,
             roomType: intake.roomType,
             walls: quoteWallsFromView(view.walls, view.project.ceilingHeightIn),
+            kitchenShape: view.project.kitchenShape,
+            wallConnections: view.project.wallConnections,
           }),
         };
       }),
@@ -2129,6 +2197,8 @@ export const flipMyKitchenRouter = router({
           roomType: intake.roomType,
           mode: input.mode,
           walls: quoteWallsFromView(view.walls, view.project.ceilingHeightIn),
+          kitchenShape: view.project.kitchenShape,
+          wallConnections: view.project.wallConnections,
         });
       }),
   }),

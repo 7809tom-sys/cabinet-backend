@@ -1,12 +1,16 @@
 import { describe, expect, it } from "vitest";
+import { z } from "zod";
 import {
   clampFlipRefaceForFeature,
   FLIP_DEFAULT_ROOM_DIMENSION_IN,
+  FLIP_WALL_KINDS,
   flipRoomDimensionWalls,
   formatInches,
   parseInchInput,
+  persistFlipWallKind,
   resolveFlipAccess,
   resolveFlipDesignerRoom,
+  resolveFlipWallKind,
 } from "./flipMyKitchen";
 
 describe("Flip My Kitchen switch access", () => {
@@ -70,6 +74,26 @@ describe("Flip My Kitchen inch entry", () => {
     expect(formatInches(70.25)).toBe("70 1/4");
     expect(formatInches(14.999)).toBe("15");
     expect(formatInches(0.125)).toBe("1/8");
+  });
+});
+
+describe("Flip My Kitchen explicit wall kinds", () => {
+  const wallKindInput = z.enum(FLIP_WALL_KINDS);
+
+  it.each(["back", "front", "left", "right", "island", "peninsula", "other"] as const)(
+    "accepts %s as a wall kind",
+    (kind) => {
+      expect(wallKindInput.parse(kind)).toBe(kind);
+    },
+  );
+
+  it("maps a legacy right wall whose label contains island or peninsula", () => {
+    expect(resolveFlipWallKind("right", "Kitchen Island")).toBe("island");
+    expect(resolveFlipWallKind("right", "Breakfast peninsula")).toBe("peninsula");
+    expect(resolveFlipWallKind("other", "Island")).toBe("island");
+    expect(persistFlipWallKind("island")).toBe("other");
+    expect(persistFlipWallKind("peninsula")).toBe("other");
+    expect(persistFlipWallKind("front")).toBe("front");
   });
 });
 

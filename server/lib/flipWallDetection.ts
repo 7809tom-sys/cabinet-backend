@@ -19,6 +19,10 @@ import {
   calibrateFlipKitchenDetection,
   type FlipMappedFiducial,
 } from "./flipKitchenCalibration";
+import {
+  FLIP_WALL_KIND_LABELS,
+  resolveFlipWallKind,
+} from "../../shared/flipMyKitchen";
 
 /**
  * Phase 2 wall detection. The model returns photo-space boxes and the wall's
@@ -1469,9 +1473,25 @@ function parseAiContent(content: unknown, finishReason?: string | null): FlipDet
 const JSON_ONLY_RETRY_REMINDER =
   "Return JSON only, matching the schema exactly. Do not wrap the JSON in markdown fences or add commentary. Use numbers for coordinates and confidence, booleans for needsInput, and the listed item kind strings.";
 
+export function flipWallDetectionRolePrompt(wallKind: string, wallLabel: string): string {
+  const label = wallLabel.replace(/\s+/g, " ").trim().slice(0, 120) || "Wall";
+  const kind = resolveFlipWallKind(wallKind, label);
+  if (kind === "island") {
+    return `This elevation is a standalone kitchen island labeled "${label}". Detect base cabinets and appliances only. Do not expect perimeter wall upper cabinets. Do not invent corner wall returns or adjacentWalls for this island.`;
+  }
+  if (kind === "peninsula") {
+    return `This elevation is a peninsula labeled "${label}", attached to the kitchen on one end. Detect the peninsula run, including the attached end. Do not treat the free end as a second perimeter wall corner.`;
+  }
+  if (kind === "back" || kind === "front" || kind === "left" || kind === "right") {
+    const identity = label || FLIP_WALL_KIND_LABELS[kind];
+    return `This elevation is the ${identity} (${kind} perimeter wall). Use that exact perimeter wall identity so the role in the room is clear.`;
+  }
+  return `This elevation is labeled "${label}" (other wall).`;
+}
+
 async function invokeFlipWallDetection(input: DetectFlipWallInput, extraReminder?: string) {
   const wallLabel = input.wallLabel.replace(/\s+/g, " ").trim().slice(0, 120) || "Wall";
-  const wallKind = input.wallKind.replace(/[^a-z]/gi, "").slice(0, 24) || "other";
+  const wallKind = resolveFlipWallKind(input.wallKind, wallLabel);
   const ceilingLine =
     input.ceilingHeightIn != null && Number.isFinite(input.ceilingHeightIn)
       ? `The customer supplied this ceiling height: ${input.ceilingHeightIn} inches. Echo it and use it as the wall height.`
@@ -1483,6 +1503,7 @@ async function invokeFlipWallDetection(input: DetectFlipWallInput, extraReminder
   const userLines = [
     `Wall label: ${wallLabel}.`,
     `Wall kind: ${wallKind}.`,
+    flipWallDetectionRolePrompt(wallKind, wallLabel),
     scaleLine,
     ceilingLine,
     "Return the wall corners, estimatedWallLengthIn, wall confidence, notes, all visible items with their front subdivisions and inch estimates, any clearly visible standard single-gang switch or outlet plates in fiducials, adjacentWalls (empty when no return wall is clearly visible), cameraAngle (straight_on, slight_angle or angled), isAngleShot, and angleShotReason.",
