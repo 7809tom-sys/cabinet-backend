@@ -6,6 +6,12 @@
  * separate base/upper depth planes, 3-inch cabinet snapping, paired-door
  * grouping and an optional switch-plate cross-check. Customer-edited or
  * tape-confirmed items are left unchanged.
+ *
+ * A later deterministic pass anchors implausibly short or bottom-cropped base
+ * cabinets and dishwashers to the standard 34.5 in box height, keeps every
+ * cabinet and appliance inside the tape-measured wall, flags edge-cropped
+ * appliances for homeowner confirmation, and keeps upper cabinets from
+ * expanding across a detected window.
  */
 
 import { randomUUID } from "crypto";
@@ -74,6 +80,19 @@ const PLATE_NUDGE_MAX = 1.12;
 const PLATE_PRIMARY_MIN = 0.75;
 const PLATE_PRIMARY_MAX = 1.25;
 const WALL_RESIDUAL_ABSORB_IN = 8;
+const STANDARD_BASE_HEIGHT_IN = 34.5;
+const IMPLAUSIBLE_BASE_HEIGHT_IN = 30;
+const PHOTO_BOTTOM_CROP_RATIO = 0.97;
+const WALL_EDGE_TOLERANCE_IN = 0.5;
+const RANGE_HOOD_MICROWAVE_MIN_WIDTH_IN = 27;
+const DISHWASHER_MIN_WIDTH_IN = 22;
+const FRIDGE_MIN_WIDTH_IN = 28;
+const WINDOW_OVERLAP_MIN_IN = 0.5;
+const BASE_HEIGHT_ANCHOR_NOTE =
+  'Base height anchored to standard 34.5 in (photo bottom cropped/partially occluded).';
+const WALL_BOUNDS_SHIFT_NOTE = "Cabinet was shifted to stay inside the wall bounds.";
+const EDGE_CROPPED_APPLIANCE_REASON =
+  "Appliance appears cropped at the photo edge — confirm full width.";
 
 function roundInches(value: number): number {
   return Math.round(value * 1000) / 1000;
@@ -105,6 +124,152 @@ function hasSize(item: FlipPreparedItem): item is FlipPreparedItem & {
 
 function itemRight(item: FlipPreparedItem): number {
   return (item.leftIn ?? 0) + (item.widthIn ?? 0);
+}
+
+function itemTop(item: FlipPreparedItem): number {
+  return (item.bottomIn ?? 0) + (item.heightIn ?? 0);
+}
+
+function appendItemNote(item: FlipPreparedItem, note: string): void {
+  const current = item.notes?.trim() ?? "";
+  if (current.includes(note)) return;
+  item.notes = current ? `${current} ${note}` : note;
+}
+
+function pushNote(notes: string[], note: string): void {
+  if (!notes.includes(note)) notes.push(note);
+}
+
+function appendNeedsInputReason(item: FlipPreparedItem, reason: string): void {
+  const current = item.needsInputReason?.trim() ?? "";
+  if (current.includes(reason)) {
+    item.needsInput = true;
+    return;
+  }
+  item.needsInput = true;
+  item.needsInputReason = current ? `${current} ${reason}` : reason;
+}
+
+function itemText(item: FlipPreparedItem): string {
+  return `${item.label} ${item.notes ?? ""} ${item.needsInputReason ?? ""}`.toLowerCase();
+}
+
+function isSpecialLowOrWallHung(item: FlipPreparedItem): boolean {
+  const text = itemText(item);
+  if (
+    /wall[- ]hung|floating|wall[- ]mount|vanity|knee[- ]wall|low cabinet|desk height/.test(text)
+  ) {
+    return true;
+  }
+  const bottom = item.bottomIn ?? 0;
+  const height = item.heightIn ?? 0;
+  return bottom >= 6 && height > 0 && height < IMPLAUSIBLE_BASE_HEIGHT_IN;
+}
+
+function isBottomCropped(item: FlipPreparedItem): boolean {
+  if (item.bbox) {
+    const photoBottom = item.bbox[1] + item.bbox[3];
+    if (Number.isFinite(photoBottom) && photoBottom >= PHOTO_BOTTOM_CROP_RATIO) return true;
+  }
+  const text = itemText(item);
+  return /bottom[- ]crop|floor cropped|toe[- ]kick cropped|partially occluded|blocked by (the )?island/.test(
+    text,
+  );
+}
+
+function isStandardBaseHeightKind(item: FlipPreparedItem): boolean {
+  return item.kind === "base_cabinet" || item.kind === "dishwasher";
+}
+
+function detectedWidthIn(item: FlipPreparedItem): number | null {
+  if (typeof item.aiWidthIn === "number" && Number.isFinite(item.aiWidthIn) && item.aiWidthIn > 0) {
+    return item.aiWidthIn;
+  }
+  if (typeof item.widthIn === "number" && Number.isFinite(item.widthIn) && item.widthIn > 0) {
+    return item.widthIn;
+  }
+  return null;
+}
+
+function touchesWallEdge(item: FlipPreparedItem, wallLengthIn: number): boolean {
+  if (!hasSize(item)) return false;
+  const left = item.leftIn;
+  const right = itemRight(item);
+  const aiLeft = typeof item.aiLeftIn === "number" && Number.isFinite(item.aiLeftIn) ? item.aiLeftIn : left;
+  const aiWidth = detectedWidthIn(item) ?? item.widthIn;
+  const aiRight = aiLeft + aiWidth;
+  return (
+    left <= WALL_EDGE_TOLERANCE_IN ||
+    right >= wallLengthIn - WALL_EDGE_TOLERANCE_IN ||
+    aiLeft <= WALL_EDGE_TOLERANCE_IN ||
+    aiRight >= wallLengthIn - WALL_EDGE_TOLERANCE_IN
+  );
+}
+
+function applianceMinWidthIn(kind: FlipPreparedItem["kind"]): number | null {
+  if (kind === "range" || kind === "hood" || kind === "microwave") {
+    return RANGE_HOOD_MICROWAVE_MIN_WIDTH_IN;
+  }
+  if (kind === "dishwasher") return DISHWASHER_MIN_WIDTH_IN;
+  if (kind === "refrigerator") return FRIDGE_MIN_WIDTH_IN;
+  return null;
+}
+
+function windowItems(items: readonly FlipPreparedItem[]): FlipPreparedItem[] {
+  return items.filter((item) => item.kind === "window" && hasSize(item));
+}
+
+function horizontalOverlap(
+  leftA: number,
+  widthA: number,
+  leftB: number,
+  widthB: number,
+): number {
+  return Math.max(0, Math.min(leftA + widthA, leftB + widthB) - Math.max(leftA, leftB));
+}
+
+function verticalOverlap(a: FlipPreparedItem, b: FlipPreparedItem): number {
+  if (
+    typeof a.bottomIn !== "number" ||
+    typeof a.heightIn !== "number" ||
+    typeof b.bottomIn !== "number" ||
+    typeof b.heightIn !== "number"
+  ) {
+    return Number.POSITIVE_INFINITY;
+  }
+  return Math.max(0, Math.min(itemTop(a), itemTop(b)) - Math.max(a.bottomIn, b.bottomIn));
+}
+
+function spanOverlapsWindow(
+  leftIn: number,
+  widthIn: number,
+  bottomIn: number | null | undefined,
+  heightIn: number | null | undefined,
+  windows: readonly FlipPreparedItem[],
+): boolean {
+  for (const windowItem of windows) {
+    if (!hasSize(windowItem)) continue;
+    if (horizontalOverlap(leftIn, widthIn, windowItem.leftIn, windowItem.widthIn) < WINDOW_OVERLAP_MIN_IN) {
+      continue;
+    }
+    if (
+      typeof bottomIn === "number" &&
+      typeof heightIn === "number" &&
+      typeof windowItem.bottomIn === "number" &&
+      typeof windowItem.heightIn === "number"
+    ) {
+      const overlap =
+        Math.min(bottomIn + heightIn, itemTop(windowItem)) - Math.max(bottomIn, windowItem.bottomIn);
+      if (overlap < WINDOW_OVERLAP_MIN_IN) continue;
+    }
+    return true;
+  }
+  return false;
+}
+
+function itemOverlapsWindow(item: FlipPreparedItem, windows: readonly FlipPreparedItem[]): boolean {
+  if (!hasSize(item)) return false;
+  return spanOverlapsWindow(item.leftIn, item.widthIn, item.bottomIn, item.heightIn, windows);
 }
 
 function overlapWidth(a: FlipPreparedItem, b: FlipPreparedItem): number {
@@ -456,14 +621,23 @@ export function mergePairedUpperDoors(items: FlipPreparedItem[], notes: string[]
       FLIP_DOUBLE_DOOR_MATCH_TOLERANCE_IN,
     );
     if (matched == null) continue;
-    const heightIn =
+    const windows = windowItems(items);
+    const mergedHeight =
       typeof left.heightIn === "number" && typeof right.heightIn === "number"
         ? roundInches((left.heightIn + right.heightIn) / 2)
         : left.heightIn ?? right.heightIn;
-    const bottomIn =
+    const mergedBottom =
       typeof left.bottomIn === "number" && typeof right.bottomIn === "number"
         ? roundInches(Math.min(left.bottomIn, right.bottomIn))
         : left.bottomIn ?? right.bottomIn;
+    if (
+      spanOverlapsWindow(left.leftIn, combined, mergedBottom, mergedHeight, windows) ||
+      spanOverlapsWindow(left.leftIn, matched, mergedBottom, mergedHeight, windows)
+    ) {
+      continue;
+    }
+    const heightIn = mergedHeight;
+    const bottomIn = mergedBottom;
     const cabinet: FlipPreparedItem = {
       ...left,
       label: left.label.includes("2-door") || left.label.includes("two-door")
@@ -500,6 +674,7 @@ function sinkOverlaps(items: readonly FlipPreparedItem[], cabinet: FlipPreparedI
 }
 
 function snapCabinetsAndPanels(items: FlipPreparedItem[], notes: string[]): void {
+  const windows = windowItems(items);
   for (const item of items) {
     if (isLocked(item) || !hasSize(item)) continue;
     if (item.kind === "base_cabinet" || item.kind === "wall_cabinet" || item.kind === "tall_cabinet") {
@@ -518,6 +693,17 @@ function snapCabinetsAndPanels(items: FlipPreparedItem[], notes: string[]): void
             FLIP_STANDARD_DOUBLE_DOOR_UPPER_WIDTHS_IN,
             FLIP_DOUBLE_DOOR_MATCH_TOLERANCE_IN,
           ) ?? next;
+      }
+      if (
+        item.kind === "wall_cabinet" &&
+        next > item.widthIn &&
+        spanOverlapsWindow(item.leftIn, next, item.bottomIn, item.heightIn, windows) &&
+        !spanOverlapsWindow(item.leftIn, item.widthIn, item.bottomIn, item.heightIn, windows)
+      ) {
+        notes.push(
+          `Upper cabinet width ${roundInches(item.widthIn)} in was not expanded across a detected window.`,
+        );
+        continue;
       }
       if (next !== item.widthIn) {
         notes.push(`Cabinet width ${roundInches(item.widthIn)} in snapped to ${next} in.`);
@@ -732,6 +918,140 @@ function applySwitchPlateCrossCheck(
   return { applied: true };
 }
 
+function anchorStandardBaseHeights(items: FlipPreparedItem[], notes: string[]): void {
+  let anchored = 0;
+  for (const item of items) {
+    if (!isStandardBaseHeightKind(item) || isLocked(item) || isSpecialLowOrWallHung(item)) continue;
+    const height = item.heightIn;
+    const short = typeof height !== "number" || !Number.isFinite(height) || height < IMPLAUSIBLE_BASE_HEIGHT_IN;
+    const cropped = isBottomCropped(item);
+    if (!short && !cropped) continue;
+    if (typeof height === "number" && Number.isFinite(height) && height >= STANDARD_BASE_HEIGHT_IN) {
+      item.bottomIn = 0;
+      continue;
+    }
+    if (typeof item.aiHeightIn !== "number" || !Number.isFinite(item.aiHeightIn)) {
+      item.aiHeightIn = typeof height === "number" && Number.isFinite(height) ? height : item.aiHeightIn;
+    }
+    item.heightIn = STANDARD_BASE_HEIGHT_IN;
+    item.bottomIn = 0;
+    appendItemNote(item, BASE_HEIGHT_ANCHOR_NOTE);
+    anchored += 1;
+  }
+  if (anchored > 0) {
+    notes.push(BASE_HEIGHT_ANCHOR_NOTE);
+  }
+}
+
+function keepUppersClearOfWindows(
+  items: FlipPreparedItem[],
+  notes: string[],
+  wallLengthIn: number,
+): void {
+  const windows = windowItems(items);
+  if (windows.length === 0) return;
+  const minRemainIn = 9;
+  for (const item of items) {
+    if (item.kind !== "wall_cabinet" || isLocked(item) || !hasSize(item)) continue;
+    for (const windowItem of windows) {
+      if (!hasSize(windowItem) || !itemOverlapsWindow(item, [windowItem])) continue;
+      if (verticalOverlap(item, windowItem) < WINDOW_OVERLAP_MIN_IN) continue;
+      const cabinetLeft = item.leftIn;
+      const cabinetRight = itemRight(item);
+      const windowLeft = windowItem.leftIn;
+      const windowRight = itemRight(windowItem);
+      const leftRemain = Math.max(0, windowLeft - cabinetLeft);
+      const rightRemain = Math.max(0, cabinetRight - windowRight);
+      if (leftRemain >= minRemainIn && leftRemain >= rightRemain) {
+        setWidth(item, leftRemain);
+      } else if (rightRemain >= minRemainIn) {
+        item.leftIn = roundInches(windowRight);
+        setWidth(item, rightRemain);
+      } else {
+        const width = item.widthIn;
+        const leftSlot = windowLeft - width;
+        const rightSlot = windowRight;
+        const preferLeft =
+          leftSlot >= 0 &&
+          (cabinetLeft + width / 2 <= (windowLeft + windowRight) / 2 || rightSlot + width > wallLengthIn);
+        item.leftIn = roundInches(preferLeft ? Math.max(0, leftSlot) : Math.min(rightSlot, Math.max(0, wallLengthIn - width)));
+      }
+      appendItemNote(item, "Upper cabinet was kept clear of the detected window span.");
+      pushNote(notes, "An upper cabinet was kept clear of a detected window opening.");
+      break;
+    }
+  }
+}
+
+function overlapsNeighbor(
+  item: FlipPreparedItem,
+  items: readonly FlipPreparedItem[],
+  leftIn: number,
+): boolean {
+  if (!hasSize(item)) return false;
+  const right = leftIn + item.widthIn;
+  return items.some((other) => {
+    if (other === item || !hasSize(other)) return false;
+    if (flipItemDepthPlane(other.kind) !== flipItemDepthPlane(item.kind)) return false;
+    if (other.kind === "window" || other.kind === "sink" || item.kind === "sink") return false;
+    const overlap = Math.max(0, Math.min(right, itemRight(other)) - Math.max(leftIn, other.leftIn));
+    return overlap > 0.25;
+  });
+}
+
+function clampItemsToWallBounds(
+  items: FlipPreparedItem[],
+  wallLengthIn: number,
+  notes: string[],
+): void {
+  const sized = items
+    .filter((item) => hasSize(item) && item.kind !== "window" && item.kind !== "door_opening")
+    .sort((a, b) => (a.leftIn ?? 0) - (b.leftIn ?? 0));
+  for (const item of sized) {
+    if (!hasSize(item) || isLocked(item)) continue;
+    const originalLeft = item.leftIn;
+    let nextLeft = originalLeft;
+    if (nextLeft < 0) nextLeft = 0;
+    if (item.widthIn <= wallLengthIn && nextLeft + item.widthIn > wallLengthIn) {
+      nextLeft = Math.max(0, wallLengthIn - item.widthIn);
+    } else if (item.widthIn > wallLengthIn) {
+      nextLeft = 0;
+    }
+    if (Math.abs(nextLeft - originalLeft) < 0.001) continue;
+    if (overlapsNeighbor(item, items, nextLeft) && !overlapsNeighbor(item, items, originalLeft)) {
+      const packedFromRight = Math.max(0, wallLengthIn - item.widthIn);
+      if (!overlapsNeighbor(item, items, packedFromRight)) {
+        nextLeft = packedFromRight;
+      }
+    }
+    item.leftIn = roundInches(nextLeft);
+    appendItemNote(item, WALL_BOUNDS_SHIFT_NOTE);
+    pushNote(
+      notes,
+      `${item.label} was shifted to stay inside the ${roundInches(wallLengthIn)} in wall bounds.`,
+    );
+  }
+}
+
+function flagEdgeCroppedAppliances(
+  items: FlipPreparedItem[],
+  wallLengthIn: number,
+  notes: string[],
+): void {
+  for (const item of items) {
+    if (isLocked(item) || !hasSize(item)) continue;
+    const minWidth = applianceMinWidthIn(item.kind);
+    if (minWidth == null) continue;
+    const liveWidth = item.widthIn;
+    const detected = detectedWidthIn(item) ?? liveWidth;
+    if (liveWidth >= minWidth) continue;
+    if (detected >= minWidth && liveWidth >= minWidth) continue;
+    if (!touchesWallEdge(item, wallLengthIn)) continue;
+    appendNeedsInputReason(item, EDGE_CROPPED_APPLIANCE_REASON);
+    pushNote(notes, `${item.label}: ${EDGE_CROPPED_APPLIANCE_REASON}`);
+  }
+}
+
 /**
  * Calibrate AI-detected kitchen items after perspective correction.
  * Original `ai*` measurements stay on each item; live widths and left edges
@@ -748,6 +1068,7 @@ export function calibrateFlipKitchenDetection(
   }
 
   convertFalseWideFillers(items, notes);
+  anchorStandardBaseHeights(items, notes);
 
   const locks = identifyApplianceLocks(items);
   const planeScales = collectPlaneScales(locks);
@@ -783,6 +1104,7 @@ export function calibrateFlipKitchenDetection(
   lockApplianceStacks(locks, notes);
   items = mergePairedUpperDoors(items, notes);
   snapCabinetsAndPanels(items, notes);
+  keepUppersClearOfWindows(items, notes, wallLengthIn);
 
   const refreshed = identifyApplianceLocks(items);
   alignApplianceStacks(refreshed);
@@ -800,7 +1122,7 @@ export function calibrateFlipKitchenDetection(
     ["base_cabinet", "tall_cabinet", "base_filler", "end_panel", "range", "refrigerator", "dishwasher"],
     wallLengthIn,
   );
-  packUpperRun(items, wallLengthIn, Array.from(stackedUppers));
+  packUpperRun(items, wallLengthIn, [...stackedUppers, ...windowItems(items)]);
   reconcileRunToWall(
     items,
     ["base_cabinet", "tall_cabinet", "base_filler", "end_panel", "range", "refrigerator", "dishwasher"],
@@ -816,7 +1138,11 @@ export function calibrateFlipKitchenDetection(
   packUpperRun(
     items,
     wallLengthIn,
-    [refreshed.rangeBridge, refreshed.fridgeBridge].filter((item): item is FlipPreparedItem => item != null),
+    [
+      refreshed.rangeBridge,
+      refreshed.fridgeBridge,
+      ...windowItems(items),
+    ].filter((item): item is FlipPreparedItem => item != null),
   );
   alignApplianceStacks(refreshed);
   normalizeFridgeEndPanels(items);
@@ -827,6 +1153,11 @@ export function calibrateFlipKitchenDetection(
   );
   alignApplianceStacks(refreshed);
   alignSinks(items);
+  keepUppersClearOfWindows(items, notes, wallLengthIn);
+  clampItemsToWallBounds(items, wallLengthIn, notes);
+  alignApplianceStacks(identifyApplianceLocks(items));
+  clampItemsToWallBounds(items, wallLengthIn, notes);
+  flagEdgeCroppedAppliances(items, wallLengthIn, notes);
 
   if (notes.length > 0) {
     notes.unshift("Kitchen-logic calibration adjusted the AI estimates; original photo measurements are kept.");

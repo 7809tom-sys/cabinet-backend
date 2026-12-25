@@ -385,3 +385,223 @@ describe("Switch-plate cross-check and customer overrides", () => {
     expect(byLabel(result.items, "RANGE-taped").widthIn).toBe(31);
   });
 });
+
+describe("Project 30006 and 30007 real-photo calibration guards", () => {
+  it("anchors cropped or implausibly short base and dishwasher heights to 34.5 in", () => {
+    const croppedDoor = front({
+      kind: "door",
+      label: "Cropped base door",
+      widthIn: 18,
+      heightIn: 14.375,
+    });
+    croppedDoor.needsInput = true;
+    croppedDoor.needsInputReason = "Door is cropped at the bottom of the photo.";
+    const result = calibrateFlipKitchenDetection({
+      items: [
+        item({
+          kind: "base_cabinet",
+          label: "B18-cropped",
+          leftIn: 0,
+          widthIn: 18,
+          heightIn: 14.375,
+          aiHeightIn: 14.375,
+          bbox: [0.05, 0.62, 0.18, 0.37],
+          fronts: [croppedDoor],
+        }),
+        item({
+          kind: "dishwasher",
+          label: "DW-short",
+          leftIn: 18,
+          widthIn: 24,
+          heightIn: 25.375,
+          aiHeightIn: 25.375,
+          bbox: [0.24, 0.7, 0.16, 0.2],
+        }),
+        item({
+          kind: "wall_cabinet",
+          label: "W3030",
+          leftIn: 0,
+          widthIn: 30,
+          heightIn: 30,
+          bottomIn: 54,
+        }),
+        item({
+          kind: "wall_cabinet",
+          label: "BRIDGE-18",
+          leftIn: 36,
+          widthIn: 30,
+          heightIn: 18,
+          bottomIn: 72,
+        }),
+        item({
+          kind: "tall_cabinet",
+          label: "PANTRY-90",
+          leftIn: 72,
+          widthIn: 24,
+          heightIn: 90,
+          bottomIn: 0,
+        }),
+      ],
+      wallLengthIn: 120,
+      wallHeightIn: 96,
+    });
+    const base = byLabel(result.items, "B18-cropped");
+    const dishwasher = byLabel(result.items, "DW-short");
+    expect(base.heightIn).toBe(34.5);
+    expect(base.bottomIn).toBe(0);
+    expect(base.aiHeightIn).toBe(14.375);
+    expect(base.notes).toContain("Base height anchored to standard 34.5 in");
+    expect(base.fronts[0]!.needsInput).toBe(true);
+    expect(base.fronts[0]!.heightIn).toBe(14.375);
+    expect(base.fronts[0]!.needsInputReason).toContain("cropped at the bottom");
+    expect(dishwasher.heightIn).toBe(34.5);
+    expect(dishwasher.bottomIn).toBe(0);
+    expect(dishwasher.aiHeightIn).toBe(25.375);
+    expect(byLabel(result.items, "W3030").heightIn).toBe(30);
+    expect(byLabel(result.items, "BRIDGE-18").heightIn).toBe(18);
+    expect(byLabel(result.items, "PANTRY-90").heightIn).toBe(90);
+    expect(result.notes.join(" ")).toContain("Base height anchored to standard 34.5 in");
+  });
+
+  it("does not rewrite a customer-edited or wall-hung base height", () => {
+    const result = calibrateFlipKitchenDetection({
+      items: [
+        item({
+          kind: "base_cabinet",
+          label: "B-edited",
+          leftIn: 0,
+          widthIn: 24,
+          heightIn: 22,
+          source: "customer",
+        }),
+        item({
+          kind: "base_cabinet",
+          label: "Wall-hung base",
+          leftIn: 30,
+          widthIn: 24,
+          heightIn: 18,
+          bottomIn: 12,
+        }),
+      ],
+      wallLengthIn: 96,
+      wallHeightIn: 96,
+    });
+    expect(byLabel(result.items, "B-edited").heightIn).toBe(22);
+    expect(byLabel(result.items, "Wall-hung base").heightIn).toBe(18);
+  });
+
+  it("shifts a 24 in pantry back inside a 120 in wall", () => {
+    const result = calibrateFlipKitchenDetection({
+      items: [
+        item({
+          kind: "tall_cabinet",
+          label: "PANTRY-24",
+          leftIn: 102,
+          widthIn: 24,
+          heightIn: 90,
+        }),
+      ],
+      wallLengthIn: 120,
+      wallHeightIn: 96,
+    });
+    const pantry = byLabel(result.items, "PANTRY-24");
+    expect(pantry.leftIn).toBeGreaterThanOrEqual(0);
+    expect((pantry.leftIn ?? 0) + (pantry.widthIn ?? 0)).toBeLessThanOrEqual(120);
+    expect(pantry.leftIn).toBe(96);
+    expect(pantry.notes).toContain("shifted to stay inside the wall bounds");
+    expect(result.notes.join(" ")).toContain("shifted to stay inside the 120 in wall bounds");
+  });
+
+  it("flags an edge-cropped range and microwave instead of trusting a short width", () => {
+    const result = calibrateFlipKitchenDetection({
+      items: [
+        item({
+          kind: "range",
+          label: "RANGE-cropped",
+          leftIn: 0,
+          widthIn: 23,
+          aiWidthIn: 23,
+        }),
+        item({
+          kind: "hood",
+          label: "HOOD-cropped",
+          leftIn: 0,
+          widthIn: 23,
+          aiWidthIn: 23,
+          heightIn: 18,
+          bottomIn: 60,
+        }),
+        item({
+          kind: "microwave",
+          label: "MW-cropped",
+          leftIn: 0.2,
+          widthIn: 10,
+          aiWidthIn: 10,
+          heightIn: 16,
+          bottomIn: 54,
+        }),
+      ],
+      wallLengthIn: 120,
+      wallHeightIn: 96,
+    });
+    for (const label of ["RANGE-cropped", "HOOD-cropped", "MW-cropped"]) {
+      const appliance = byLabel(result.items, label);
+      expect(appliance.needsInput).toBe(true);
+      expect(appliance.needsInputReason).toContain(
+        "Appliance appears cropped at the photo edge — confirm full width.",
+      );
+    }
+  });
+
+  it("does not merge or expand an upper across a detected window", () => {
+    const result = calibrateFlipKitchenDetection({
+      items: [
+        item({
+          kind: "wall_cabinet",
+          label: "upper-left",
+          leftIn: 12,
+          widthIn: 15,
+          fronts: [front({ kind: "door", label: "Left door", widthIn: 15 })],
+        }),
+        item({
+          kind: "window",
+          label: "Sink window",
+          leftIn: 28,
+          widthIn: 24,
+          heightIn: 36,
+          bottomIn: 42,
+        }),
+        item({
+          kind: "wall_cabinet",
+          label: "upper-right",
+          leftIn: 27.2,
+          widthIn: 15.2,
+          fronts: [front({ kind: "door", label: "Right door", widthIn: 15.2 })],
+        }),
+        item({
+          kind: "wall_cabinet",
+          label: "corner-upper",
+          leftIn: 20,
+          widthIn: 18,
+          heightIn: 30,
+          bottomIn: 54,
+          fronts: [
+            front({ kind: "door", label: "Corner left", widthIn: 9 }),
+            front({ kind: "door", label: "Corner right", widthIn: 9 }),
+          ],
+        }),
+      ],
+      wallLengthIn: 120,
+      wallHeightIn: 96,
+    });
+    expect(result.items.some((entry) => entry.label === "upper-left")).toBe(true);
+    expect(result.items.some((entry) => entry.label === "upper-right")).toBe(true);
+    const windowItem = byLabel(result.items, "Sink window");
+    for (const upper of result.items.filter((entry) => entry.kind === "wall_cabinet")) {
+      const overlap =
+        Math.min((upper.leftIn ?? 0) + (upper.widthIn ?? 0), (windowItem.leftIn ?? 0) + (windowItem.widthIn ?? 0)) -
+        Math.max(upper.leftIn ?? 0, windowItem.leftIn ?? 0);
+      expect(overlap).toBeLessThan(0.5);
+    }
+  });
+});
