@@ -1,5 +1,5 @@
 /**
- * Flip My Kitchen — Phase 2 API.
+ * Flip My Kitchen — Phase 3 API.
  *
  * Phase 1 is the private-test foundation and the photo/check-screen flow:
  *  - two owner-controlled Off/Test/On switches;
@@ -12,8 +12,9 @@
  * confidence, needs-input review, front-level confidence, gap checks, customer
  * edits, and detected windows/door openings in the existing room format.
  *
- * Cabinet generation, Instant Design, pricing and checkout remain Phase 3.
- * They read these same switch, confirmation and detection records.
+ * Phase 3 adds ADA / intake preferences, a side-by-side Reface vs New Kitchen
+ * estimate, and a deterministic 3D Designer handoff. Preferences stay in
+ * existing JSON metadata so this phase needs no schema migration.
  */
 import { randomUUID } from "node:crypto";
 import { TRPCError } from "@trpc/server";
@@ -52,6 +53,20 @@ import {
   type FlipItemKind,
   type FlipWallDetection,
 } from "@shared/flipLayout";
+import {
+  FLIP_DESIGNER_MODES,
+  FLIP_GOALS,
+  FLIP_ROOM_TYPES,
+  flipIntakeView,
+  stripFlipIntakeNotes,
+  withFlipIntakeNote,
+  type FlipIntakePreferences,
+} from "@shared/flipIntake";
+import {
+  buildFlipDesignerHandoff,
+  buildFlipSideBySideQuote,
+  type FlipQuoteWall,
+} from "@shared/flipQuote";
 import { adminProcedure, protectedProcedure, publicProcedure, router } from "../_core/trpc";
 import { getDb, isOwnerIdentity } from "../db";
 import { processFlipPhotoBuffer } from "../lib/flipPhoto";
@@ -64,6 +79,11 @@ import {
   MAX_FLIP_ITEMS_PER_WALL,
   type FlipPreparedDetection,
 } from "../lib/flipWallDetection";
+import {
+  loadStoredFlipIntake,
+  resolveFlipIntake,
+  saveStoredFlipIntake,
+} from "../lib/flipIntakeStore";
 import {
   PRIVATE_BUCKET,
   storageDeleteFromBucket,
@@ -86,6 +106,14 @@ type FlipDetectedItemRow = typeof flipDetectedItems.$inferSelect;
 
 const featureStateInput = z.enum(FLIP_FEATURE_STATES);
 const wallKindInput = z.enum(FLIP_WALL_KINDS);
+const flipGoalInput = z.enum(FLIP_GOALS);
+const flipRoomTypeInput = z.enum(FLIP_ROOM_TYPES);
+const flipDesignerModeInput = z.enum(FLIP_DESIGNER_MODES);
+const flipIntakeFields = {
+  isAda: z.boolean().optional(),
+  goal: flipGoalInput.optional(),
+  roomType: flipRoomTypeInput.optional(),
+};
 const MAX_WALLS = 12;
 const MAX_PHOTO_BYTES = 15 * 1024 * 1024;
 
@@ -103,7 +131,10 @@ function numeric(value: unknown): number | null {
   return Number.isFinite(parsed) ? parsed : null;
 }
 
-function projectView(row: typeof flipProjects.$inferSelect) {
+function projectView(
+  row: typeof flipProjects.$inferSelect,
+  intake?: FlipIntakePreferences,
+) {
   return {
     id: row.id,
     userId: row.userId,
@@ -115,6 +146,7 @@ function projectView(row: typeof flipProjects.$inferSelect) {
     ceilingHeightIn: numeric(row.ceilingHeightIn),
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
+    ...flipIntakeView(intake ?? { isAda: false, goal: "compare", roomType: "kitchen" }),
   };
 }
 
@@ -308,7 +340,7 @@ function flipDetectionView(
     ceilingConfidence: numeric(row.ceilingConfidence),
     ceilingSource: row.ceilingSource as FlipCeilingSource,
     wallConfidence: numeric(row.wallConfidence),
-    notes: Array.isArray(row.notes) ? row.notes : [],
+    notes: stripFlipIntakeNotes(Array.isArray(row.notes) ? row.notes : []),
     error: row.error,
     stale: staleReasons.length > 0,
     staleReasons,
@@ -535,8 +567,23 @@ async function loadProjectView(db: Database, project: typeof flipProjects.$infer
     list.push(item);
     itemsByWall.set(item.wallId, list);
   }
+  let roomData: unknown;
+  if (project.designId != null) {
+    const [design] = await db
+      .select({ roomData: kitchenDesigns.roomData })
+      .from(kitchenDesigns)
+      .where(eq(kitchenDesigns.id, project.designId))
+      .limit(1);
+    roomData = design?.roomData;
+  }
+  const intake = await loadStoredFlipIntake({
+    userId: project.userId,
+    projectId: project.id,
+    detectionNotes: detections.map((detection) => detection.notes),
+    roomData,
+  });
   return {
-    project: projectView(project),
+    project: projectView(project, intake),
     walls: walls.map((wall) => ({
       ...wallView(wall),
       photos: views.filter((photo) => photo.wallId === wall.id),
@@ -552,6 +599,80 @@ async function loadProjectView(db: Database, project: typeof flipProjects.$infer
     })),
     otherPhotos: views.filter((photo) => photo.wallId == null),
   };
+}
+
+async function persistProjectIntake(
+  db: Database,
+  project: typeof flipProjects.$inferSelect,
+  intake: FlipIntakePreferences,
+): Promise<void> {
+  await saveStoredFlipIntake(project.userId, project.id, intake);
+  const detections = await db
+    .select({ id: flipWallDetections.id, notes: flipWallDetections.notes })
+    .from(flipWallDetections)
+    .where(eq(flipWallDetections.projectId, project.id));
+  for (const detection of detections) {
+    await db
+      .update(flipWallDetections)
+      .set({ notes: withFlipIntakeNote(Array.isArray(detection.notes) ? detection.notes : [], intake) })
+      .where(eq(flipWallDetections.id, detection.id));
+  }
+  if (project.designId != null) {
+    const [design] = await db
+      .select({ id: kitchenDesigns.id, roomData: kitchenDesigns.roomData })
+      .from(kitchenDesigns)
+      .where(eq(kitchenDesigns.id, project.designId))
+      .limit(1);
+    if (design) {
+      const current =
+        design.roomData && typeof design.roomData === "object"
+          ? (design.roomData as Record<string, unknown>)
+          : {};
+      await db
+        .update(kitchenDesigns)
+        .set({
+          roomData: {
+            ...current,
+            isAda: intake.isAda,
+            flipIntake: intake,
+          },
+        })
+        .where(eq(kitchenDesigns.id, design.id));
+    }
+  }
+}
+
+function quoteWallsFromView(
+  walls: Array<{
+    id: number;
+    label: string;
+    kind: string;
+    lengthIn: number | null;
+    sortOrder: number;
+    detection: FlipWallDetection | null;
+  }>,
+  ceilingHeightIn: number | null,
+): FlipQuoteWall[] {
+  return walls.map((wall) => ({
+    id: wall.id,
+    label: wall.label,
+    kind: wall.kind,
+    lengthIn: wall.lengthIn,
+    sortOrder: wall.sortOrder,
+    ceilingHeightIn: wall.detection?.ceilingHeightIn ?? ceilingHeightIn,
+    items: (wall.detection?.items ?? []).map((item) => ({
+      id: item.id,
+      kind: item.kind,
+      label: item.label,
+      leftIn: item.leftIn,
+      widthIn: item.widthIn,
+      heightIn: item.heightIn,
+      bottomIn: item.bottomIn,
+      needsInput: item.needsInput,
+      needsInputReason: item.needsInputReason,
+      fronts: item.fronts,
+    })),
+  }));
 }
 
 async function deletePhotoObjects(db: Database, photos: Array<typeof flipPhotos.$inferSelect>): Promise<number[]> {
@@ -785,16 +906,32 @@ export const flipMyKitchenRouter = router({
         .from(flipProjects)
         .where(eq(flipProjects.userId, ctx.user.id))
         .orderBy(desc(flipProjects.updatedAt), desc(flipProjects.id));
-      return rows.map(projectView);
+      return Promise.all(
+        rows.map(async (row) => {
+          const intake = await loadStoredFlipIntake({ userId: row.userId, projectId: row.id });
+          return projectView(row, intake);
+        }),
+      );
     }),
 
     create: protectedProcedure
-      .input(z.object({ name: z.string().trim().min(1).max(160).optional() }).optional())
+      .input(
+        z
+          .object({
+            name: z.string().trim().min(1).max(160).optional(),
+            ...flipIntakeFields,
+          })
+          .optional(),
+      )
       .mutation(async ({ ctx, input }) => {
         const db = await getDb();
         if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database not available" });
         const { settings } = await assertCanUseFeature(db, ctx.user);
         const name = input?.name?.trim() || "My kitchen";
+        const intake = resolveFlipIntake(
+          { isAda: false, goal: "compare", roomType: "kitchen" },
+          input,
+        );
         const projectId = await db.transaction(async (tx) => {
           const result = await tx.insert(flipProjects).values({
             userId: ctx.user.id,
@@ -819,7 +956,39 @@ export const flipMyKitchenRouter = router({
           );
           return id;
         });
-        return { id: projectId };
+        await saveStoredFlipIntake(ctx.user.id, projectId, intake);
+        return { id: projectId, ...flipIntakeView(intake) };
+      }),
+
+    update: protectedProcedure
+      .input(
+        z.object({
+          id: z.number().int().positive(),
+          name: z.string().trim().min(1).max(160).optional(),
+          ceilingHeightIn: z.number().positive().max(240).nullable().optional(),
+          ...flipIntakeFields,
+        }),
+      )
+      .mutation(async ({ ctx, input }) => {
+        const db = await getDb();
+        if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database not available" });
+        await assertCanUseFeature(db, ctx.user);
+        const project = await ownedProject(db, ctx.user.id, input.id);
+        const stored = await loadStoredFlipIntake({ userId: project.userId, projectId: project.id });
+        const intake = resolveFlipIntake(stored, input);
+        await db
+          .update(flipProjects)
+          .set({
+            ...(input.name !== undefined ? { name: input.name } : {}),
+            ...(input.ceilingHeightIn !== undefined
+              ? { ceilingHeightIn: input.ceilingHeightIn == null ? null : input.ceilingHeightIn.toFixed(3) }
+              : {}),
+            updatedAt: new Date(),
+          })
+          .where(eq(flipProjects.id, project.id));
+        const fresh = await ownedProject(db, ctx.user.id, project.id);
+        await persistProjectIntake(db, fresh, intake);
+        return loadProjectView(db, fresh);
       }),
 
     get: protectedProcedure
@@ -838,6 +1007,7 @@ export const flipMyKitchenRouter = router({
           id: z.number().int().positive(),
           name: z.string().trim().min(1).max(160).optional(),
           ceilingHeightIn: z.number().positive().max(240).nullable().optional(),
+          ...flipIntakeFields,
           walls: z
             .array(
               z.object({
@@ -879,6 +1049,8 @@ export const flipMyKitchenRouter = router({
           }
         }
         const now = new Date();
+        const storedIntake = await loadStoredFlipIntake({ userId: project.userId, projectId: project.id });
+        const intake = resolveFlipIntake(storedIntake, input);
         await db.transaction(async (tx) => {
           await tx
             .update(flipProjects)
@@ -908,11 +1080,18 @@ export const flipMyKitchenRouter = router({
           }
         });
         const fresh = await ownedProject(db, ctx.user.id, project.id);
+        await persistProjectIntake(db, fresh, intake);
         return loadProjectView(db, fresh);
       }),
 
     detectWall: protectedProcedure
-      .input(z.object({ projectId: z.number().int().positive(), wallId: z.number().int().positive() }))
+      .input(
+        z.object({
+          projectId: z.number().int().positive(),
+          wallId: z.number().int().positive(),
+          ...flipIntakeFields,
+        }),
+      )
       .mutation(async ({ ctx, input }) => {
         const db = await getDb();
         if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database not available" });
@@ -945,6 +1124,12 @@ export const flipMyKitchenRouter = router({
           });
         }
         const projectCeiling = numeric(project.ceilingHeightIn);
+        const storedIntake = await loadStoredFlipIntake({
+          userId: project.userId,
+          projectId: project.id,
+        });
+        const intake = resolveFlipIntake(storedIntake, input);
+        await persistProjectIntake(db, project, intake);
         let prepared: FlipPreparedDetection;
         try {
           let response: Response;
@@ -967,7 +1152,12 @@ export const flipMyKitchenRouter = router({
           prepared = buildFlipWallDetection(ai, {
             wallLengthIn: wallLength,
             suppliedCeilingHeightIn: projectCeiling,
+            isAda: intake.isAda,
           });
+          prepared = {
+            ...prepared,
+            notes: withFlipIntakeNote(prepared.notes, intake),
+          };
         } catch (error) {
           console.error("Flip My Kitchen wall detection failed", {
             projectId: project.id,
@@ -1580,9 +1770,16 @@ export const flipMyKitchenRouter = router({
           }
         }
 
+        const intake = await loadStoredFlipIntake({
+          userId: project.userId,
+          projectId: project.id,
+          detectionNotes: detections.map((detection) => detection.notes),
+        });
         const roomData = {
           width,
           depth,
+          isAda: intake.isAda,
+          flipIntake: intake,
           ...(ceiling != null && ceiling > 0 ? { ceilingHeight: ceiling } : {}),
           ...(openings.length > 0
             ? {
@@ -1607,7 +1804,7 @@ export const flipMyKitchenRouter = router({
               : project.name,
             roomData,
             placedCabinets: [],
-            roomType: "kitchen",
+            roomType: intake.roomType === "bathroom_vanity" ? "bathroom" : "kitchen",
             layoutSource: "flip-my-kitchen",
             isTest: project.isTest,
             flipProjectId: project.id,
@@ -1626,6 +1823,82 @@ export const flipMyKitchenRouter = router({
           return { designId, isTest: project.isTest };
         });
         return design;
+      }),
+
+    getQuote: protectedProcedure
+      .input(
+        z.object({
+          id: z.number().int().positive(),
+          ...flipIntakeFields,
+        }),
+      )
+      .query(async ({ ctx, input }) => {
+        const db = await getDb();
+        if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database not available" });
+        await assertCanUseFeature(db, ctx.user);
+        const project = await ownedProject(db, ctx.user.id, input.id);
+        const view = await loadProjectView(db, project);
+        const intake = resolveFlipIntake(
+          {
+            isAda: view.project.isAda,
+            goal: view.project.goal,
+            roomType: view.project.roomType,
+          },
+          input,
+        );
+        const quote = buildFlipSideBySideQuote({
+          projectId: project.id,
+          name: project.name,
+          ceilingHeightIn: view.project.ceilingHeightIn,
+          isAda: intake.isAda,
+          goal: intake.goal,
+          roomType: intake.roomType,
+          walls: quoteWallsFromView(view.walls, view.project.ceilingHeightIn),
+        });
+        return {
+          ...quote,
+          designerHandoff: buildFlipDesignerHandoff({
+            projectId: project.id,
+            ceilingHeightIn: view.project.ceilingHeightIn,
+            isAda: intake.isAda,
+            goal: intake.goal,
+            roomType: intake.roomType,
+            walls: quoteWallsFromView(view.walls, view.project.ceilingHeightIn),
+          }),
+        };
+      }),
+
+    getDesignerHandoff: protectedProcedure
+      .input(
+        z.object({
+          id: z.number().int().positive(),
+          mode: flipDesignerModeInput.optional(),
+          ...flipIntakeFields,
+        }),
+      )
+      .query(async ({ ctx, input }) => {
+        const db = await getDb();
+        if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database not available" });
+        await assertCanUseFeature(db, ctx.user);
+        const project = await ownedProject(db, ctx.user.id, input.id);
+        const view = await loadProjectView(db, project);
+        const intake = resolveFlipIntake(
+          {
+            isAda: view.project.isAda,
+            goal: view.project.goal,
+            roomType: view.project.roomType,
+          },
+          input,
+        );
+        return buildFlipDesignerHandoff({
+          projectId: project.id,
+          ceilingHeightIn: view.project.ceilingHeightIn,
+          isAda: intake.isAda,
+          goal: intake.goal,
+          roomType: intake.roomType,
+          mode: input.mode,
+          walls: quoteWallsFromView(view.walls, view.project.ceilingHeightIn),
+        });
       }),
   }),
 });

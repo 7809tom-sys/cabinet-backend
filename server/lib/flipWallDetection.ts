@@ -14,6 +14,7 @@ import {
   type FlipItemKind,
   type FlipWallQuad,
 } from "../../shared/flipLayout";
+import { FLIP_ADA_NOTICE } from "../../shared/flipIntake";
 import {
   calibrateFlipKitchenDetection,
   type FlipMappedFiducial,
@@ -600,6 +601,9 @@ export function buildFlipWallDetection(
     isAda: input.isAda === true,
   });
   notes.push(...calibrated.notes);
+  if (input.isAda === true && !notes.includes(FLIP_ADA_NOTICE)) {
+    notes.push(FLIP_ADA_NOTICE);
+  }
 
   return {
     tapeLengthIn: roundInches(wallLengthIn),
