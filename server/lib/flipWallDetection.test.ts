@@ -552,6 +552,9 @@ describe("Flip My Kitchen photo-estimated wall length", () => {
     expect(prompt).toContain("inspect the full upper run between the refrigerator, window and range");
     expect(prompt).toContain("12 to 18 in wall cabinet");
     expect(prompt).toContain("Never squeeze a range, refrigerator or dishwasher");
+    expect(prompt).toContain("Never merge adjacent upper cabinets of different widths");
+    expect(prompt).toContain("DCW24");
+    expect(prompt).toContain("TWO separate boxes");
   });
 
   it("expands a photo-estimated 172 in wall so the project 60002 pantry can be 18 in", () => {

@@ -102,6 +102,13 @@ const NARROW_UPPER_MAX_WIDTH_IN = 18;
 const MAX_FLIP_CALIBRATED_WALL_LENGTH_IN = 360;
 const PAIRED_GAP_MAX_IN = 1.25;
 const PAIRED_EDGE_TOLERANCE_IN = 2.5;
+const PAIRED_UPPER_WIDTH_MATCH_TOLERANCE_IN = 4;
+const CORNER_UPPER_WIDTH_IN = 24;
+const CORNER_UPPER_WIDTH_TOLERANCE_IN = 2;
+const CORNER_BASE_WIDTH_IN = 36;
+const CORNER_GAP_MIN_IN = 9;
+const CORNER_GAP_MAX_IN = 18;
+const CORNER_WALL_EDGE_TOLERANCE_IN = 3;
 const STACK_OVERLAP_MIN = 0.35;
 const PLATE_WIDTH_MIN_IN = 1.9;
 const PLATE_WIDTH_MAX_IN = 3.7;
@@ -190,6 +197,10 @@ const CATALOG_WIDTH_NOTE =
   "Wall cabinet width was snapped to a standard catalog width.";
 const PHANTOM_WALL_CABINET_NOTE =
   "A wall cabinet narrower than 9 in is not a catalog box and was treated as a filler or merged into the adjacent cabinet.";
+const CORNER_GAP_UPPER_NOTE =
+  "A 9 to 18 in gap beside a 24 in corner upper was filled with a separate narrow wall cabinet instead of stretching the corner upper.";
+const CORNER_UPPER_WIDTH_NOTE =
+  "A 24 in diagonal or corner wall cabinet was kept at 24 in and was not stretched to absorb a neighboring upper.";
 const FRIDGE_WIDTH_REASON =
   "Refrigerator width is outside the standard 24–42 in range — confirm the opening.";
 const MICROWAVE_WIDTH_REASON =
@@ -532,6 +543,85 @@ function isSingleDoorUpper(item: FlipPreparedItem): boolean {
   if (item.kind !== "wall_cabinet" || isLocked(item) || !hasSize(item)) return false;
   if (item.fronts.length === 0) return true;
   return item.fronts.length === 1 && item.fronts[0]?.kind === "door";
+}
+
+function looksLikeDiagonalCornerUpper(item: FlipPreparedItem): boolean {
+  return /\b(dcw\d*|wdc\d*|diagonal|corner[- ]?(upper|wall)|wall[- ]?corner)\b/.test(itemText(item));
+}
+
+function looksLikeCornerBase(item: FlipPreparedItem): boolean {
+  return /\b(erb\d*|lsb\d*|ls36|ber36|corner[- ]?base|blind[- ]?corner)\b/.test(itemText(item));
+}
+
+function isThirtySixInchCornerBase(
+  item: FlipPreparedItem,
+  wallLengthIn: number,
+): boolean {
+  if (item.kind !== "base_cabinet" || !hasSize(item)) return false;
+  if (Math.abs(item.widthIn - CORNER_BASE_WIDTH_IN) > CORNER_UPPER_WIDTH_TOLERANCE_IN) return false;
+  if (looksLikeCornerBase(item)) return true;
+  return item.leftIn <= CORNER_WALL_EDGE_TOLERANCE_IN || itemRight(item) >= wallLengthIn - CORNER_WALL_EDGE_TOLERANCE_IN;
+}
+
+function overlappingCornerBase(
+  upper: FlipPreparedItem,
+  items: readonly FlipPreparedItem[],
+  wallLengthIn: number,
+): FlipPreparedItem | null {
+  if (!hasSize(upper)) return null;
+  let best: FlipPreparedItem | null = null;
+  let bestOverlap = 0;
+  for (const item of items) {
+    if (!isThirtySixInchCornerBase(item, wallLengthIn) || !hasSize(item)) continue;
+    const overlap = overlapWidth(upper, item);
+    if (overlap > bestOverlap) {
+      best = item;
+      bestOverlap = overlap;
+    }
+  }
+  return bestOverlap >= 12 ? best : null;
+}
+
+function isTwentyFourInchCornerUpper(
+  item: FlipPreparedItem,
+  items: readonly FlipPreparedItem[],
+  wallLengthIn: number,
+): boolean {
+  if (item.kind !== "wall_cabinet" || !hasSize(item)) return false;
+  const liveWidth = item.widthIn;
+  const detectedWidth = detectedWidthIn(item) ?? liveWidth;
+  const twentyFour =
+    Math.abs(liveWidth - CORNER_UPPER_WIDTH_IN) <= CORNER_UPPER_WIDTH_TOLERANCE_IN ||
+    Math.abs(detectedWidth - CORNER_UPPER_WIDTH_IN) <= CORNER_UPPER_WIDTH_TOLERANCE_IN;
+  if (!twentyFour && !looksLikeDiagonalCornerUpper(item)) return false;
+  if (looksLikeDiagonalCornerUpper(item) && (twentyFour || Math.abs(liveWidth - CORNER_UPPER_WIDTH_IN) <= 12)) {
+    return overlappingCornerBase(item, items, wallLengthIn) != null || item.leftIn <= CORNER_WALL_EDGE_TOLERANCE_IN;
+  }
+  if (!twentyFour) return false;
+  const atWallEnd =
+    item.leftIn <= CORNER_WALL_EDGE_TOLERANCE_IN ||
+    itemRight(item) >= wallLengthIn - CORNER_WALL_EDGE_TOLERANCE_IN;
+  return atWallEnd && overlappingCornerBase(item, items, wallLengthIn) != null;
+}
+
+function adjacentUpperWidthsDiffer(left: FlipPreparedItem, right: FlipPreparedItem): boolean {
+  if (!hasSize(left) || !hasSize(right)) return true;
+  const narrower = Math.min(left.widthIn, right.widthIn);
+  const wider = Math.max(left.widthIn, right.widthIn);
+  if (wider - narrower <= PAIRED_UPPER_WIDTH_MATCH_TOLERANCE_IN) {
+    const leftSnap = snapFlipCabinetWidth(left.widthIn, FLIP_CABINET_SNAP_TOLERANCE_IN);
+    const rightSnap = snapFlipCabinetWidth(right.widthIn, FLIP_CABINET_SNAP_TOLERANCE_IN);
+    if (leftSnap === rightSnap) return false;
+    // Photo-split halves of one 2-door upper can drift a few inches; a 24 in
+    // corner beside a 12–18 in wall cabinet is a real catalog mismatch.
+    if (narrower <= 18 && wider >= 24) return true;
+    return false;
+  }
+  return true;
+}
+
+function snapCornerGapWidth(gapIn: number): number {
+  return nearestFlipStandardWidth(gapIn, [9, 12, 15, 18], 2) ?? roundInches(gapIn);
 }
 
 function standardApplianceFloorIn(item: FlipPreparedItem): number | null {
@@ -928,6 +1018,8 @@ export function mergePairedUpperDoors(items: FlipPreparedItem[], notes: string[]
     const gap = right.leftIn - itemRight(left);
     if (gap > PAIRED_GAP_MAX_IN || gap < -1) continue;
     if (!sameUpperRow(left, right)) continue;
+    if (adjacentUpperWidthsDiffer(left, right)) continue;
+    if (looksLikeDiagonalCornerUpper(left) || looksLikeDiagonalCornerUpper(right)) continue;
     const combined = roundInches(left.widthIn + right.widthIn + Math.max(0, gap));
     const matched = nearestFlipStandardWidth(
       combined,
@@ -1033,6 +1125,17 @@ function snapCabinetsAndPanels(items: FlipPreparedItem[], notes: string[]): void
         );
         continue;
       }
+      if (
+        item.kind === "wall_cabinet" &&
+        next > CORNER_UPPER_WIDTH_IN + 0.05 &&
+        (looksLikeDiagonalCornerUpper(item) ||
+          Math.abs((detectedWidthIn(item) ?? item.widthIn) - CORNER_UPPER_WIDTH_IN) <=
+            CORNER_UPPER_WIDTH_TOLERANCE_IN) &&
+        item.widthIn <= CORNER_UPPER_WIDTH_IN + CORNER_UPPER_WIDTH_TOLERANCE_IN
+      ) {
+        next = CORNER_UPPER_WIDTH_IN;
+        pushNote(notes, CORNER_UPPER_WIDTH_NOTE);
+      }
       if (next !== item.widthIn) {
         notes.push(`Cabinet width ${roundInches(item.widthIn)} in snapped to ${next} in.`);
         setWidth(item, next);
@@ -1100,6 +1203,13 @@ function packUpperRun(
       if (!hasSize(block)) continue;
       if (originalLeft >= block.leftIn - 1 && cursor < itemRight(block)) {
         cursor = itemRight(block);
+      }
+    }
+    const previous = run[run.indexOf(item) - 1];
+    if (previous && hasSize(previous) && isTwentyFourInchCornerUpper(previous, items, wallLengthIn)) {
+      const gap = originalLeft - itemRight(previous);
+      if (gap >= CORNER_GAP_MIN_IN - 0.5 && gap <= CORNER_GAP_MAX_IN + 0.5) {
+        cursor = Math.max(cursor, originalLeft);
       }
     }
     item.leftIn = roundInches(cursor);
@@ -2542,7 +2652,10 @@ export function enforceFlipCatalogWallCabinetSizes(
     }
     const snappedWidth = nearestCatalogValue(item.widthIn, FLIP_CATALOG_WALL_CABINET_WIDTHS_IN);
     if (Math.abs(snappedWidth - item.widthIn) > 0.05 && Math.abs(snappedWidth - item.widthIn) <= 2.6) {
-      if (item.leftIn + snappedWidth <= wallLengthIn + 0.05) {
+      const cornerUpper = isTwentyFourInchCornerUpper(item, items, wallLengthIn);
+      if (cornerUpper && snappedWidth > CORNER_UPPER_WIDTH_IN + 0.05) {
+        pushNote(notes, CORNER_UPPER_WIDTH_NOTE);
+      } else if (item.leftIn + snappedWidth <= wallLengthIn + 0.05) {
         setWidth(item, snappedWidth);
         pushNote(notes, CATALOG_WIDTH_NOTE);
       }
@@ -2570,6 +2683,183 @@ export function enforceFlipCatalogWallCabinetSizes(
   }
   if (drop.size === 0) return items;
   return items.filter((item) => !drop.has(item));
+}
+
+function makeRestoredNarrowUpper(
+  leftIn: number,
+  widthIn: number,
+  heightIn: number,
+  bottomIn: number,
+  wallHeightIn: number,
+  template: FlipPreparedItem,
+): FlipPreparedItem {
+  const ceiling = Number.isFinite(wallHeightIn) && wallHeightIn > 0 ? wallHeightIn : 96;
+  const safeHeight = Math.min(heightIn, Math.max(12, ceiling - bottomIn));
+  return {
+    kind: "wall_cabinet",
+    label: `Wall cabinet ${roundInches(widthIn)} in`,
+    leftIn: roundInches(leftIn),
+    widthIn: roundInches(widthIn),
+    heightIn: safeHeight,
+    bottomIn,
+    aiLeftIn: roundInches(leftIn),
+    aiWidthIn: roundInches(widthIn),
+    aiHeightIn: safeHeight,
+    aiBottomIn: bottomIn,
+    confidence: Math.min(template.confidence, 0.7),
+    needsInput: true,
+    needsInputReason:
+      "A narrow upper beside a 24 in corner cabinet was missing from the photo detection and was restored for review.",
+    tapeConfirmed: false,
+    source: "ai",
+    fronts: [],
+    notes: CORNER_GAP_UPPER_NOTE,
+    bbox: template.bbox,
+  };
+}
+
+function adjacentUpperHeight(item: FlipPreparedItem, neighbor: FlipPreparedItem | null): number {
+  const own = typeof item.heightIn === "number" && item.heightIn > 0 ? item.heightIn : 30;
+  const other = neighbor && typeof neighbor.heightIn === "number" && neighbor.heightIn > 0 ? neighbor.heightIn : own;
+  return own >= 24 || other >= 24 ? Math.max(own, other) : own;
+}
+
+function keepCornerUppersAtTwentyFour(
+  items: FlipPreparedItem[],
+  notes: string[],
+  wallLengthIn: number,
+): void {
+  for (const item of items) {
+    if (!isTwentyFourInchCornerUpper(item, items, wallLengthIn) || isLocked(item) || !hasSize(item)) continue;
+    const detected = detectedWidthIn(item) ?? item.widthIn;
+    if (item.widthIn <= CORNER_UPPER_WIDTH_IN + CORNER_UPPER_WIDTH_TOLERANCE_IN) continue;
+    if (Math.abs(detected - CORNER_UPPER_WIDTH_IN) > CORNER_UPPER_WIDTH_TOLERANCE_IN && !looksLikeDiagonalCornerUpper(item)) {
+      continue;
+    }
+    const onLeftHalf = item.leftIn <= wallLengthIn / 2;
+    if (onLeftHalf) {
+      setWidth(item, CORNER_UPPER_WIDTH_IN);
+    } else {
+      const nextLeft = roundInches(itemRight(item) - CORNER_UPPER_WIDTH_IN);
+      item.leftIn = nextLeft;
+      setWidth(item, CORNER_UPPER_WIDTH_IN);
+    }
+    pushNote(notes, CORNER_UPPER_WIDTH_NOTE);
+  }
+}
+
+function splitMergedCornerAndNarrowUpper(
+  items: FlipPreparedItem[],
+  notes: string[],
+  wallLengthIn: number,
+  wallHeightIn: number,
+): FlipPreparedItem[] {
+  const additions: FlipPreparedItem[] = [];
+  for (const item of items) {
+    if (item.kind !== "wall_cabinet" || isLocked(item) || !hasSize(item)) continue;
+    if (Math.abs(item.widthIn - 36) > 2) continue;
+    const cornerBase = overlappingCornerBase(item, items, wallLengthIn);
+    if (!cornerBase) continue;
+    const atLeft = item.leftIn <= CORNER_WALL_EDGE_TOLERANCE_IN;
+    const atRight = itemRight(item) >= wallLengthIn - CORNER_WALL_EDGE_TOLERANCE_IN;
+    if (!atLeft && !atRight) continue;
+    const doorWidths = item.fronts
+      .filter((front) => front.kind === "door" && typeof front.widthIn === "number")
+      .map((front) => front.widthIn as number)
+      .sort((a, b) => b - a);
+    const unequalCornerPair =
+      doorWidths.length >= 2 &&
+      Math.abs(doorWidths[0]! - 24) <= 3 &&
+      doorWidths[1]! >= 9 &&
+      doorWidths[1]! <= 18;
+    const detectedWasTwentyFour =
+      Math.abs((detectedWidthIn(item) ?? item.widthIn) - CORNER_UPPER_WIDTH_IN) <= CORNER_UPPER_WIDTH_TOLERANCE_IN ||
+      looksLikeDiagonalCornerUpper(item);
+    if (!unequalCornerPair && !detectedWasTwentyFour) continue;
+    const gapWidth = snapCornerGapWidth(item.widthIn - CORNER_UPPER_WIDTH_IN);
+    if (gapWidth < CORNER_GAP_MIN_IN || gapWidth > CORNER_GAP_MAX_IN) continue;
+    const heightIn = adjacentUpperHeight(item, null);
+    const bottomIn = typeof item.bottomIn === "number" ? item.bottomIn : DEFAULT_UPPER_BOTTOM_IN;
+    if (atLeft) {
+      setWidth(item, CORNER_UPPER_WIDTH_IN);
+      additions.push(
+        makeRestoredNarrowUpper(item.leftIn + CORNER_UPPER_WIDTH_IN, gapWidth, heightIn, bottomIn, wallHeightIn, item),
+      );
+    } else {
+      const nextLeft = roundInches(itemRight(item) - CORNER_UPPER_WIDTH_IN);
+      additions.push(makeRestoredNarrowUpper(item.leftIn, gapWidth, heightIn, bottomIn, wallHeightIn, item));
+      item.leftIn = nextLeft;
+      setWidth(item, CORNER_UPPER_WIDTH_IN);
+    }
+    pushNote(notes, CORNER_UPPER_WIDTH_NOTE);
+    pushNote(notes, CORNER_GAP_UPPER_NOTE);
+  }
+  return additions.length === 0 ? items : [...items, ...additions];
+}
+
+function restoreNarrowUpperBesideCornerUpper(
+  items: FlipPreparedItem[],
+  notes: string[],
+  wallLengthIn: number,
+  wallHeightIn: number,
+): FlipPreparedItem[] {
+  keepCornerUppersAtTwentyFour(items, notes, wallLengthIn);
+  items = splitMergedCornerAndNarrowUpper(items, notes, wallLengthIn, wallHeightIn);
+  const windows = windowItems(items);
+  const additions: FlipPreparedItem[] = [];
+  const uppers = items
+    .filter((item) => item.kind === "wall_cabinet" && hasSize(item))
+    .sort((a, b) => (a.leftIn ?? 0) - (b.leftIn ?? 0));
+
+  for (const corner of uppers) {
+    if (!isTwentyFourInchCornerUpper(corner, items, wallLengthIn) || !hasSize(corner)) continue;
+    if (corner.widthIn > CORNER_UPPER_WIDTH_IN + CORNER_UPPER_WIDTH_TOLERANCE_IN) {
+      setWidth(corner, CORNER_UPPER_WIDTH_IN);
+      pushNote(notes, CORNER_UPPER_WIDTH_NOTE);
+    }
+    const cornerBase = overlappingCornerBase(corner, items, wallLengthIn);
+    const next = uppers.find(
+      (other) => other !== corner && hasSize(other) && other.leftIn >= itemRight(corner) - 0.5 && upperVerticalOverlap(corner, other),
+    );
+    const previous = [...uppers]
+      .reverse()
+      .find(
+        (other) =>
+          other !== corner && hasSize(other) && itemRight(other) <= corner.leftIn + 0.5 && upperVerticalOverlap(corner, other),
+      );
+
+    const tryFill = (gapLeft: number, gapRight: number, neighbor: FlipPreparedItem | null) => {
+      const gap = roundInches(gapRight - gapLeft);
+      if (gap < CORNER_GAP_MIN_IN - 0.5 || gap > CORNER_GAP_MAX_IN + 0.5) return;
+      if (spanOverlapsWindow(gapLeft, gap, corner.bottomIn, corner.heightIn, windows)) return;
+      const alreadyFilled = items.concat(additions).some((other) => {
+        if (other === corner || other.kind !== "wall_cabinet" || !hasSize(other)) return false;
+        return horizontalOverlap(gapLeft, gap, other.leftIn, other.widthIn) >= Math.min(6, gap * 0.5);
+      });
+      if (alreadyFilled) return;
+      if (cornerBase && hasSize(cornerBase)) {
+        const overlap = horizontalOverlap(gapLeft, gap, cornerBase.leftIn, cornerBase.widthIn);
+        if (overlap < Math.min(6, gap * 0.5)) return;
+      }
+      const widthIn = snapCornerGapWidth(gap);
+      const heightIn = adjacentUpperHeight(corner, neighbor);
+      const bottomIn = typeof corner.bottomIn === "number" ? corner.bottomIn : DEFAULT_UPPER_BOTTOM_IN;
+      additions.push(makeRestoredNarrowUpper(gapLeft, widthIn, heightIn, bottomIn, wallHeightIn, corner));
+    };
+
+    if (next && hasSize(next)) tryFill(itemRight(corner), next.leftIn, next);
+    else if (corner.leftIn <= CORNER_WALL_EDGE_TOLERANCE_IN && cornerBase && hasSize(cornerBase)) {
+      tryFill(itemRight(corner), Math.min(itemRight(cornerBase), wallLengthIn), next ?? null);
+    }
+    if (previous && hasSize(previous)) tryFill(itemRight(previous), corner.leftIn, previous);
+    else if (itemRight(corner) >= wallLengthIn - CORNER_WALL_EDGE_TOLERANCE_IN && cornerBase && hasSize(cornerBase)) {
+      tryFill(Math.max(cornerBase.leftIn, 0), corner.leftIn, previous ?? null);
+    }
+  }
+
+  if (additions.length === 0) return items;
+  pushNote(notes, CORNER_GAP_UPPER_NOTE);
+  return [...items, ...additions];
 }
 
 function recoverMissingUppersOverNarrowBases(
@@ -2694,6 +2984,7 @@ export function calibrateFlipKitchenDetection(
   lockOutOfRangeDishwashers(items, wallLengthIn, notes);
   items = mergePairedUpperDoors(items, notes);
   snapCabinetsAndPanels(items, notes);
+  items = restoreNarrowUpperBesideCornerUpper(items, notes, wallLengthIn, input.wallHeightIn);
   wallLengthIn = expandPhotoEstimatedWallLength(items, wallLengthIn, tapeConfirmed, notes);
   keepUppersClearOfWindows(items, notes, wallLengthIn);
   deoverlapUpperRow(items, wallLengthIn, notes);
@@ -2775,8 +3066,10 @@ export function calibrateFlipKitchenDetection(
   items = resolveFlipOpeningsOnWall(items, wallLengthIn, notes);
   items = keepCabinetsClearOfDoorOpenings(items, wallLengthIn, notes);
   items = recoverMissingUppersOverNarrowBases(items, notes, input.wallHeightIn);
+  items = restoreNarrowUpperBesideCornerUpper(items, notes, wallLengthIn, input.wallHeightIn);
   keepUppersClearOfWindows(items, notes, wallLengthIn);
   items = enforceFlipCatalogWallCabinetSizes(items, notes, wallLengthIn, input.wallHeightIn);
+  items = restoreNarrowUpperBesideCornerUpper(items, notes, wallLengthIn, input.wallHeightIn);
   keepUppersClearOfWindows(items, notes, wallLengthIn);
   wallLengthIn = expandPhotoEstimatedWallLength(items, wallLengthIn, tapeConfirmed, notes);
   wallLengthIn = applyFlipLCornerReturnDepth(items, wallLengthIn, tapeConfirmed, insideCorner90, notes);
