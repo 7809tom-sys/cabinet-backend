@@ -143,6 +143,7 @@ describe("Flip My Kitchen Phase 3 server wiring", () => {
     expect(source).toContain("isAda: z.boolean().optional()");
     expect(source).toContain('goal: flipGoalInput.optional()');
     expect(source).toContain("roomType: flipRoomTypeInput.optional()");
+    expect(source).toContain("refaceMaterialId: z.string().trim().min(1).max(80).nullable().optional()");
     expect(source).toContain("isAda: intake.isAda");
     expect(source).toContain("flipIntakeView");
     expect(read("shared/flipIntake.ts")).toContain("Designed to ADA guidelines. Verify with local code.");
@@ -172,8 +173,15 @@ describe("Flip My Kitchen Phase 3 server wiring", () => {
     expect(source).toContain("getPricingConfig: protectedProcedure");
     expect(source).toContain("updatePricingConfig: adminProcedure");
     expect(source).toContain("loadFlipPricingConfig");
+    expect(source).toContain("refaceMaterials: z.array(flipRefaceMaterialInput)");
+    expect(source).toContain("defaultRefaceMaterialId: z.string().trim().min(1).max(80).optional()");
+    expect(source).toContain("refaceMaterialId: z.string().trim().min(1).max(80).nullable().optional()");
+    expect(source).toContain("refaceMaterialId: view.project.refaceMaterialId");
     expect(read("drizzle/schema.ts")).not.toContain("refaceMarginPercent");
+    expect(read("drizzle/schema.ts")).not.toContain("refaceMaterialId");
     expect(read("server/lib/flipPricingConfigStore.ts")).toContain("flip-my-kitchen/pricing-config.json");
+    expect(read("server/lib/flipIntakeStore.ts")).toContain("intake.json");
+    expect(read("shared/flipPricingConfig.ts")).toContain("FLIP_DEFAULT_REFACE_MATERIALS");
     expect(resolveStorefrontTier(null)).toBe("homeowner");
     expect(resolveStorefrontTier({ role: "user", pricingTier: "homeowner" })).toBe("homeowner");
     expect(resolveStorefrontTier({ role: "contractor", pricingTier: "homeowner" })).toBe("contractor");

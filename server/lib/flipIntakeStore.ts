@@ -26,15 +26,28 @@ export function flipIntakeStorageKey(userId: number, projectId: number): string 
 
 export function readFlipIntakeFromRoomData(roomData: unknown): FlipIntakePreferences | null {
   if (!roomData || typeof roomData !== "object") return null;
-  const record = roomData as { flipIntake?: unknown; isAda?: unknown; goal?: unknown; roomType?: unknown };
+  const record = roomData as {
+    flipIntake?: unknown;
+    isAda?: unknown;
+    goal?: unknown;
+    roomType?: unknown;
+    refaceMaterialId?: unknown;
+  };
   if (record.flipIntake && typeof record.flipIntake === "object") {
     return normalizeFlipIntake(record.flipIntake as Partial<FlipIntakePreferences>);
   }
-  if (record.isAda === true || record.goal != null || record.roomType != null) {
+  if (
+    record.isAda === true ||
+    record.goal != null ||
+    record.roomType != null ||
+    record.refaceMaterialId != null
+  ) {
     return normalizeFlipIntake({
       isAda: record.isAda === true,
       goal: record.goal as FlipIntakePreferences["goal"] | undefined,
       roomType: record.roomType as FlipIntakePreferences["roomType"] | undefined,
+      refaceMaterialId:
+        typeof record.refaceMaterialId === "string" ? record.refaceMaterialId : undefined,
     });
   }
   return null;

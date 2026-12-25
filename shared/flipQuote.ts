@@ -3,8 +3,9 @@
  *
  * Prices here are planning allowances derived from detected door, drawer,
  * panel and hardware quantities. They are an estimate / starting range, not
- * catalog SKU prices. Reface has no live supplier prices yet, so this module
- * never invents a SKU or a fake catalog line.
+ * catalog SKU prices. Reface uses the selected Innovation (Eagle) material
+ * rates from FlipPricingConfig. This module never invents a SKU or a fake
+ * catalog line.
  */
 
 import {
@@ -41,9 +42,11 @@ import {
   FLIP_DEFAULT_PRICING_CONFIG,
   markupBpsFromMultiplier,
   normalizeFlipPricingConfig,
+  resolveFlipRefaceMaterial,
   sellMultiplierFromGrossMarginPercent,
   sellMultiplierFromMarkupPercent,
   type FlipPricingConfig,
+  type FlipRefaceMaterial,
 } from "./flipPricingConfig";
 import { stitchFlipWallLayout } from "./flipLayoutStitch";
 import { resolveFlipWallKind } from "./flipMyKitchen";
@@ -82,6 +85,7 @@ export type FlipQuotePricingInput = {
   pricingTier?: PricingTier | string | null;
   tierMarkupBps?: Partial<TierMarkupBps> | null;
   pricingConfig?: Partial<FlipPricingConfig> | null;
+  refaceMaterialId?: string | null;
 };
 
 export type FlipResolvedQuotePricing = {
@@ -93,14 +97,16 @@ export type FlipResolvedQuotePricing = {
 };
 
 /**
- * Planning unit allowances used only because live reface SKU prices are not
- * loaded. Each figure is a starting allowance per measured square foot or
- * hardware piece, never a catalog SKU price.
+ * Planning unit allowances used only because live catalog SKU prices are not
+ * loaded. Reface door rates now come from the selected Innovation (Eagle)
+ * material. New Kitchen still uses these RTA planning figures. Each figure is
+ * a starting allowance per measured square foot or hardware piece, never a
+ * catalog SKU price.
  */
 export const FLIP_PLANNING_ALLOWANCES = {
-  refaceDoorPerSqFtUsd: 32,
-  refaceDrawerFrontPerSqFtUsd: 24,
-  refaceEndPanelPerSqFtUsd: 18,
+  refaceDoorPerSqFtUsd: 23.5,
+  refaceDrawerFrontPerSqFtUsd: 18,
+  refaceEndPanelPerSqFtUsd: 14,
   hingeEachUsd: 4.5,
   pullEachUsd: 7,
   newBaseBoxPerSqFtUsd: 42,
@@ -150,6 +156,7 @@ export type FlipQuoteProjectInput = {
   pricingTier?: PricingTier | string | null;
   tierMarkupBps?: Partial<TierMarkupBps> | null;
   pricingConfig?: Partial<FlipPricingConfig> | null;
+  refaceMaterialId?: string | null;
   kitchenShape?: FlipKitchenShape | null;
   wallConnections?: readonly FlipWallConnection[] | null;
 };
@@ -212,6 +219,10 @@ export type FlipQuoteOption = {
   marginPercent: number;
   grossMarginPercent: number;
   supplierName: string;
+  refaceMaterialId?: string;
+  refaceMaterialLabel?: string;
+  refaceDoorRatePerSqFtUsd?: number;
+  refaceMinPieceSqFt?: number;
 };
 
 export type FlipNewConstructionHandoff = {
@@ -417,7 +428,16 @@ function wallsForCounting(
   }));
 }
 
-function countLayout(walls: readonly FlipQuoteWall[], isAda: boolean): CountedLayout {
+function billablePieceSqFt(widthIn: number, heightIn: number, minPieceSqFt: number): number {
+  const measured = inchesToSqFt(widthIn, heightIn);
+  return minPieceSqFt > 0 ? Math.max(measured, minPieceSqFt) : measured;
+}
+
+function countLayout(
+  walls: readonly FlipQuoteWall[],
+  isAda: boolean,
+  minPieceSqFt = 0,
+): CountedLayout {
   const counts: CountedLayout = {
     baseCabinets: 0,
     wallCabinets: 0,
@@ -466,7 +486,7 @@ function countLayout(walls: readonly FlipQuoteWall[], isAda: boolean): CountedLa
         counts.doors += inferredDoors;
         counts.hinges += inferredDoors * hingeCountForDoor(doorHeight);
         counts.pulls += inferredDoors;
-        counts.doorSqFt += inferredDoors * inchesToSqFt(doorWidth, doorHeight);
+        counts.doorSqFt += inferredDoors * billablePieceSqFt(doorWidth, doorHeight, minPieceSqFt);
         continue;
       }
       for (const front of fronts) {
@@ -475,12 +495,12 @@ function countLayout(walls: readonly FlipQuoteWall[], isAda: boolean): CountedLa
         if (front.kind === "drawer_front") {
           counts.drawerFronts += 1;
           counts.pulls += 1;
-          if (frontWidth != null) counts.drawerSqFt += inchesToSqFt(frontWidth, frontHeight);
+          if (frontWidth != null) counts.drawerSqFt += billablePieceSqFt(frontWidth, frontHeight, minPieceSqFt);
         } else {
           counts.doors += 1;
           counts.hinges += hingeCountForDoor(frontHeight);
           counts.pulls += 1;
-          if (frontWidth != null) counts.doorSqFt += inchesToSqFt(frontWidth, frontHeight);
+          if (frontWidth != null) counts.doorSqFt += billablePieceSqFt(frontWidth, frontHeight, minPieceSqFt);
         }
       }
     }
@@ -560,6 +580,15 @@ export function resolveFlipTierMarkupBps(
 
 function resolveFlipConfig(input?: FlipQuotePricingInput | null): FlipPricingConfig {
   return normalizeFlipPricingConfig(input?.pricingConfig ?? FLIP_DEFAULT_PRICING_CONFIG);
+}
+
+function resolveQuoteRefaceMaterial(pricing?: FlipQuotePricingInput | null): FlipRefaceMaterial {
+  const config = resolveFlipConfig(pricing);
+  return resolveFlipRefaceMaterial(
+    config.refaceMaterials,
+    pricing?.refaceMaterialId,
+    config.defaultRefaceMaterialId,
+  );
 }
 
 function resolveFlipRefaceSellMultiplier(
@@ -699,11 +728,12 @@ export function buildFlipRefaceQuote(
 ): FlipQuoteOption {
   const resolved = resolveFlipQuotePricing(pricing, "reface");
   const config = resolveFlipConfig(pricing);
-  const counts = countLayout(walls, isAda);
+  const material = resolveQuoteRefaceMaterial(pricing);
+  const counts = countLayout(walls, isAda, material.minPieceSqFt);
   const lines = [
-    line("reface-doors", "Replacement doors (planning allowance)", counts.doorSqFt, "sq_ft", FLIP_PLANNING_ALLOWANCES.refaceDoorPerSqFtUsd),
-    line("reface-drawers", "Replacement drawer fronts (planning allowance)", counts.drawerSqFt, "sq_ft", FLIP_PLANNING_ALLOWANCES.refaceDrawerFrontPerSqFtUsd),
-    line("reface-end-panels", "Exposed end panels (planning allowance)", counts.endPanelSqFt, "sq_ft", FLIP_PLANNING_ALLOWANCES.refaceEndPanelPerSqFtUsd),
+    line("reface-doors", `Replacement doors (${material.label})`, counts.doorSqFt, "sq_ft", material.doorPerSqFtUsd),
+    line("reface-drawers", `Replacement drawer fronts (${material.label})`, counts.drawerSqFt, "sq_ft", material.drawerFrontPerSqFtUsd),
+    line("reface-end-panels", `Exposed end panels (${material.label})`, counts.endPanelSqFt, "sq_ft", material.endPanelPerSqFtUsd),
     line("reface-hinges", "Hinge hardware (planning allowance)", counts.hinges, "each", FLIP_PLANNING_ALLOWANCES.hingeEachUsd),
     line("reface-pulls", "Pull hardware (planning allowance)", counts.pulls, "each", FLIP_PLANNING_ALLOWANCES.pullEachUsd),
   ];
@@ -730,6 +760,10 @@ export function buildFlipRefaceQuote(
     totalUsd: markedUpUsd,
     pricingTier: resolved.pricingTier,
     tierLabel: resolved.tierLabel,
+    refaceMaterialId: material.id,
+    refaceMaterialLabel: material.label,
+    refaceDoorRatePerSqFtUsd: material.doorPerSqFtUsd,
+    refaceMinPieceSqFt: material.minPieceSqFt,
     ...quoteCostFields(
       materialSubtotalUsd,
       0,
@@ -845,6 +879,7 @@ export function buildFlipSideBySideQuote(input: FlipQuoteProjectInput): FlipSide
     pricingTier: input.pricingTier,
     tierMarkupBps: input.tierMarkupBps,
     pricingConfig: input.pricingConfig,
+    refaceMaterialId: input.refaceMaterialId,
   };
   const resolved = resolveFlipQuotePricing(pricing, "new_kitchen");
   const optionA = buildFlipRefaceQuote(input.walls, isAda, pricing);
@@ -873,12 +908,14 @@ export function buildFlipDesignerHandoff(
     isAda: input.isAda === true,
     goal: input.goal ?? "compare",
     roomType: input.roomType ?? "kitchen",
+    refaceMaterialId: input.refaceMaterialId,
   };
   const mode = designerModeFromGoal(intake.goal, input.mode);
   const pricing: FlipQuotePricingInput = {
     pricingTier: input.pricingTier,
     tierMarkupBps: input.tierMarkupBps,
     pricingConfig: input.pricingConfig,
+    refaceMaterialId: input.refaceMaterialId,
   };
   const resolved = resolveFlipQuotePricing(pricing);
   const reface = buildFlipRefaceQuote(input.walls, intake.isAda, pricing);
