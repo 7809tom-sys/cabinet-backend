@@ -95,7 +95,7 @@ describe("Flip My Kitchen AI wall detection request", () => {
     expect(call.responseFormat.json_schema.strict).toBe(true);
     expect(call.responseFormat.json_schema.schema).toMatchObject({
       additionalProperties: false,
-      required: ["wall", "items", "fiducials"],
+      required: ["wall", "items", "fiducials", "adjacentWalls"],
     });
     expect(call.messages[0]?.role).toBe("system");
     expect(String(call.messages[0]?.content)).toContain("Do not invent hidden cabinets");
@@ -118,6 +118,8 @@ describe("Flip My Kitchen AI wall detection request", () => {
     expect(text?.text).toContain("120 inches");
     expect(text?.text).toContain("96 inches");
     expect(text?.text).toContain("Only detect items on this wall");
+    expect(String(call.messages[0]?.content)).toContain("adjacentWalls");
+    expect(String(call.messages[0]?.content)).not.toContain("Adjacent walls, an island, and reflections are out of scope.");
     expect(JSON.stringify(call.messages)).not.toContain("http://");
     expect(JSON.stringify(call.messages)).not.toContain("https://");
   });
@@ -689,5 +691,80 @@ describe("Flip My Kitchen photo-estimated wall length", () => {
     const base = layout.items.find((item) => item.kind === "base_cabinet");
     expect(base).toBeTruthy();
     expect(base!.leftIn).toBeGreaterThanOrEqual(110);
+  });
+
+  it("keeps a missing adjacentWalls payload backward compatible and defaults to no return wall", async () => {
+    mockContent(JSON.stringify(aiResponse));
+    const result = await detectFlipWallWithAi({
+      imageDataUrl: "data:image/jpeg;base64,AAAA",
+      wallLabel: "Back wall",
+      wallKind: "back",
+      wallLengthIn: 120,
+      ceilingHeightIn: 96,
+    });
+    expect(result.adjacentWalls ?? []).toEqual([]);
+    const layout = buildFlipWallDetection(result, {
+      wallLengthIn: 120,
+      suppliedCeilingHeightIn: 96,
+    });
+    expect(layout.adjacentWalls).toEqual([]);
+  });
+
+  it("calibrates a clearly visible adjacent return wall without mixing it into the primary items", () => {
+    const parsed = parseFlipDetectionAiContent(
+      JSON.stringify({
+        ...aiResponse,
+        adjacentWalls: [
+          {
+            side: "right",
+            cornerAngleDeg: 90,
+            label: "Right return wall",
+            corners: [
+              [0.62, 0.12],
+              [0.94, 0.12],
+              [0.94, 0.88],
+              [0.62, 0.88],
+            ],
+            estimatedWallLengthIn: 144,
+            wallConfidence: 0.86,
+            items: [
+              {
+                kind: "tall_cabinet",
+                label: "Return pantry",
+                bbox: [0.62, 0.2, 0.05, 0.68],
+                confidence: 0.9,
+                needsInput: false,
+                needsInputReason: "",
+                fronts: [
+                  {
+                    kind: "door",
+                    label: "Pantry door",
+                    bbox: [0.62, 0.2, 0.05, 0.68],
+                    confidence: 0.9,
+                    needsInput: false,
+                    needsInputReason: "",
+                  },
+                ],
+                notes: "",
+                leftIn: 0,
+                widthIn: 10,
+                heightIn: 90,
+                bottomIn: 0,
+              },
+            ],
+          },
+        ],
+      }),
+    );
+    expect(parsed.adjacentWalls).toHaveLength(1);
+    const layout = buildFlipWallDetection(parsed, {
+      wallLengthIn: 120,
+      suppliedCeilingHeightIn: 96,
+    });
+    expect(layout.items.every((item) => item.label !== "Return pantry")).toBe(true);
+    expect(layout.adjacentWalls).toHaveLength(1);
+    expect(layout.adjacentWalls[0]!.side).toBe("right");
+    expect(layout.adjacentWalls[0]!.items.some((item) => item.kind === "tall_cabinet")).toBe(true);
+    expect(layout.adjacentWalls[0]!.items.find((item) => item.kind === "tall_cabinet")?.widthIn).toBe(18);
   });
 });

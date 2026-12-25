@@ -18,7 +18,7 @@
  */
 import { randomUUID } from "node:crypto";
 import { TRPCError } from "@trpc/server";
-import { and, asc, desc, eq, or } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, or } from "drizzle-orm";
 import { z } from "zod";
 import {
   flipDetectedItems,
@@ -77,8 +77,15 @@ import {
   FLIP_WALL_DETECTION_PROMPT_VERSION,
   MAX_FLIP_FRONTS_PER_CABINET,
   MAX_FLIP_ITEMS_PER_WALL,
+  type FlipPreparedAdjacentWall,
   type FlipPreparedDetection,
 } from "../lib/flipWallDetection";
+import {
+  getFlipBenchmarkSummary,
+  runFlipBenchmark,
+  summarizeFlipProjectPriceCompare,
+  type FlipBenchmarkMode,
+} from "../lib/flipBenchmarkHarness";
 import {
   loadStoredFlipIntake,
   resolveFlipIntake,
@@ -466,6 +473,93 @@ async function replaceWallDetection(
   });
 }
 
+function adjacentPreparedAsDetection(adjacent: FlipPreparedAdjacentWall): FlipPreparedDetection {
+  return {
+    tapeLengthIn: adjacent.tapeLengthIn,
+    estimatedWallLengthIn: adjacent.estimatedWallLengthIn,
+    ceilingHeightIn: adjacent.ceilingHeightIn,
+    ceilingConfidence: adjacent.ceilingConfidence,
+    ceilingSource: adjacent.ceilingSource,
+    wallConfidence: adjacent.wallConfidence,
+    wallQuad: adjacent.wallQuad,
+    notes: adjacent.notes,
+    items: adjacent.items,
+    adjacentWalls: [],
+  };
+}
+
+function matchAdjacentWallSlot(
+  walls: Array<typeof flipWalls.$inferSelect>,
+  occupiedWallIds: ReadonlySet<number>,
+  primaryWallId: number,
+  adjacent: FlipPreparedAdjacentWall,
+): typeof flipWalls.$inferSelect | null {
+  const label = adjacent.label.trim().toLowerCase();
+  const candidates = walls.filter((entry) => entry.id !== primaryWallId && !occupiedWallIds.has(entry.id));
+  return (
+    candidates.find((entry) => entry.kind === adjacent.side) ??
+    candidates.find((entry) => entry.label.trim().toLowerCase() === label) ??
+    candidates.find((entry) => entry.label.trim().toLowerCase().includes(adjacent.side)) ??
+    null
+  );
+}
+
+async function populateAdjacentFlipWallsFromWidePhoto(
+  db: Database,
+  input: {
+    projectId: number;
+    primaryWallId: number;
+    photoId: number;
+    adjacentWalls: readonly FlipPreparedAdjacentWall[];
+  },
+): Promise<void> {
+  if (input.adjacentWalls.length === 0) return;
+  const [walls, photos] = await Promise.all([
+    db
+      .select()
+      .from(flipWalls)
+      .where(eq(flipWalls.projectId, input.projectId))
+      .orderBy(asc(flipWalls.sortOrder), asc(flipWalls.id)),
+    db
+      .select({ wallId: flipPhotos.wallId, kind: flipPhotos.kind })
+      .from(flipPhotos)
+      .where(eq(flipPhotos.projectId, input.projectId)),
+  ]);
+  const occupiedWallIds = new Set<number>(
+    photos
+      .filter((photo) => photo.kind === "wall" && photo.wallId != null)
+      .map((photo) => photo.wallId as number),
+  );
+  occupiedWallIds.add(input.primaryWallId);
+  for (const adjacent of input.adjacentWalls) {
+    const slot = matchAdjacentWallSlot(walls, occupiedWallIds, input.primaryWallId, adjacent);
+    if (!slot) continue;
+    await replaceWallDetection(db, {
+      projectId: input.projectId,
+      wallId: slot.id,
+      photoId: input.photoId,
+      prepared: adjacentPreparedAsDetection(adjacent),
+    });
+    const estimatedLength =
+      adjacent.estimatedWallLengthIn != null && adjacent.estimatedWallLengthIn > 0
+        ? adjacent.estimatedWallLengthIn
+        : adjacent.tapeLengthIn;
+    if (!slot.tapeConfirmed && estimatedLength != null && estimatedLength > 0) {
+      await db
+        .update(flipWalls)
+        .set({
+          lengthIn: estimatedLength.toFixed(3),
+          tapeConfirmed: false,
+          tapeConfirmedByUserId: null,
+          tapeConfirmedAt: null,
+          updatedAt: new Date(),
+        })
+        .where(and(eq(flipWalls.id, slot.id), eq(flipWalls.projectId, input.projectId)));
+    }
+    occupiedWallIds.add(slot.id);
+  }
+}
+
 async function recordDetectionFailure(
   db: Database,
   input: {
@@ -788,6 +882,107 @@ export const flipMyKitchenRouter = router({
       authenticated: Boolean(ctx.user),
     };
   }),
+
+  adminBenchmarkSummary: adminProcedure.query(async () => {
+    return getFlipBenchmarkSummary();
+  }),
+
+  runAdminBenchmark: adminProcedure
+    .input(
+      z
+        .object({
+          mode: z.enum(["calibration_regression", "live_vision"]).optional(),
+        })
+        .optional(),
+    )
+    .mutation(async ({ input }) => {
+      const mode: FlipBenchmarkMode = input?.mode ?? "calibration_regression";
+      try {
+        return await runFlipBenchmark(mode);
+      } catch (error) {
+        const message = error instanceof Error ? error.message : "The Flip benchmark could not run.";
+        throw new TRPCError({
+          code: /GEMINI_API_KEY|live_vision/i.test(message) ? "PRECONDITION_FAILED" : "INTERNAL_SERVER_ERROR",
+          message,
+        });
+      }
+    }),
+
+  adminProjectPriceCompare: adminProcedure
+    .input(
+      z
+        .object({
+          limit: z.number().int().positive().max(50).optional(),
+        })
+        .optional(),
+    )
+    .query(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database not available" });
+      const limit = input?.limit ?? 20;
+      const projects = await db
+        .select()
+        .from(flipProjects)
+        .orderBy(desc(flipProjects.updatedAt), desc(flipProjects.id))
+        .limit(limit);
+      if (projects.length === 0) return { projects: [] };
+      const projectIds = projects.map((project) => project.id);
+      const [walls, items, detections] = await Promise.all([
+        db
+          .select()
+          .from(flipWalls)
+          .where(inArray(flipWalls.projectId, projectIds))
+          .orderBy(asc(flipWalls.sortOrder), asc(flipWalls.id)),
+        db
+          .select()
+          .from(flipDetectedItems)
+          .where(inArray(flipDetectedItems.projectId, projectIds))
+          .orderBy(asc(flipDetectedItems.wallId), asc(flipDetectedItems.sortOrder), asc(flipDetectedItems.id)),
+        db
+          .select()
+          .from(flipWallDetections)
+          .where(inArray(flipWallDetections.projectId, projectIds)),
+      ]);
+      return {
+        projects: projects.map((project) => {
+          const projectWalls = walls.filter((wall) => wall.projectId === project.id);
+          const projectItems = items.filter((item) => item.projectId === project.id);
+          const projectDetections = detections
+            .filter((detection) => detection.projectId === project.id)
+            .sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime());
+          return summarizeFlipProjectPriceCompare({
+            projectId: project.id,
+            name: project.name,
+            status: project.status,
+            isTest: project.isTest,
+            updatedAt: project.updatedAt,
+            ceilingHeightIn: numeric(project.ceilingHeightIn),
+            promptVersion: projectDetections[0]?.promptVersion ?? null,
+            walls: projectWalls.map((wall) => ({
+              id: wall.id,
+              label: wall.label,
+              kind: wall.kind,
+              lengthIn: numeric(wall.lengthIn),
+              sortOrder: wall.sortOrder,
+              items: projectItems
+                .filter((item) => item.wallId === wall.id)
+                .map((item) => ({
+                  id: item.id,
+                  kind: item.kind,
+                  label: item.label,
+                  leftIn: numeric(item.leftIn),
+                  widthIn: numeric(item.widthIn),
+                  heightIn: numeric(item.heightIn),
+                  bottomIn: numeric(item.bottomIn),
+                  needsInput: item.needsInput,
+                  needsInputReason: item.needsInputReason,
+                  fronts: item.fronts,
+                })),
+            })),
+          });
+        }),
+      };
+    }),
 
   admin: router({
     get: adminProcedure.query(async ({ ctx }) => {
@@ -1200,8 +1395,18 @@ export const flipMyKitchenRouter = router({
             })
             .where(and(eq(flipWalls.id, wall.id), eq(flipWalls.projectId, project.id)));
         }
+        await populateAdjacentFlipWallsFromWidePhoto(db, {
+          projectId: project.id,
+          primaryWallId: wall.id,
+          photoId: photo.id,
+          adjacentWalls: prepared.adjacentWalls,
+        });
         const fresh = await ownedProject(db, ctx.user.id, project.id);
-        return loadProjectView(db, fresh);
+        const view = await loadProjectView(db, fresh);
+        return {
+          ...view,
+          adjacentWalls: prepared.adjacentWalls,
+        };
       }),
 
     saveDetection: protectedProcedure

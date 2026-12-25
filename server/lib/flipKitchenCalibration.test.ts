@@ -1703,3 +1703,93 @@ describe("Project 60002 172 in back-wall labeled failure", () => {
     expect(byLabel(result.items, "Pantry cabinet").widthIn).toBe(18);
   });
 });
+
+describe("Project 60003 catalog size validation", () => {
+  it("snaps a 20 in fridge bridge to a catalog height and never keeps a 6 in wall cabinet", () => {
+    const result = calibrateFlipKitchenDetection({
+      items: [
+        item({ kind: "base_cabinet", label: "B24", leftIn: 0, widthIn: 24 }),
+        item({ kind: "range", label: "Range 30", leftIn: 24, widthIn: 30 }),
+        item({
+          kind: "microwave",
+          label: "MW 30",
+          leftIn: 24,
+          widthIn: 30,
+          heightIn: 16,
+          bottomIn: 54,
+        }),
+        item({
+          kind: "refrigerator",
+          label: "Fridge 36",
+          leftIn: 90,
+          widthIn: 36,
+          heightIn: 70,
+        }),
+        item({
+          kind: "wall_cabinet",
+          label: "Fridge bridge",
+          leftIn: 90,
+          widthIn: 36,
+          heightIn: 20,
+          bottomIn: 70,
+        }),
+        item({
+          kind: "wall_cabinet",
+          label: "wall-cabinet-filler",
+          leftIn: 84,
+          widthIn: 6,
+          heightIn: 30,
+          bottomIn: 54,
+        }),
+        item({ kind: "wall_cabinet", label: "W24", leftIn: 0, widthIn: 24 }),
+      ],
+      wallLengthIn: 144,
+      wallHeightIn: 96,
+    });
+    const bridge = byLabel(result.items, "Fridge bridge");
+    expect([12, 15, 18]).toContain(bridge.heightIn);
+    expect(bridge.heightIn).not.toBe(20);
+    expect(result.items.some((entry) => entry.kind === "wall_cabinet" && (entry.widthIn ?? 0) < 9)).toBe(
+      false,
+    );
+    const phantom = result.items.find((entry) => entry.label === "wall-cabinet-filler");
+    if (phantom) {
+      expect(phantom.kind === "wall_filler" || (phantom.widthIn ?? 0) >= 9).toBe(true);
+    }
+    expect(bridge.heightIn).toBeGreaterThanOrEqual(12);
+  });
+
+  it("expands a 110 in photo underestimate toward the 144 in L-kitchen run", () => {
+    const result = calibrateFlipKitchenDetection({
+      items: [
+        item({ kind: "base_cabinet", label: "B24", leftIn: 0, widthIn: 24 }),
+        item({ kind: "range", label: "Range 30", leftIn: 24, widthIn: 30 }),
+        item({
+          kind: "microwave",
+          label: "MW 30",
+          leftIn: 24,
+          widthIn: 30,
+          heightIn: 16,
+          bottomIn: 54,
+        }),
+        item({ kind: "base_cabinet", label: "B36", leftIn: 54, widthIn: 36 }),
+        item({ kind: "dishwasher", label: "DW 24", leftIn: 90, widthIn: 24 }),
+        item({
+          kind: "refrigerator",
+          label: "Fridge 36",
+          leftIn: 114,
+          widthIn: 36,
+          heightIn: 70,
+          aiLeftIn: 114,
+          aiWidthIn: 36,
+        }),
+      ],
+      wallLengthIn: 110,
+      wallHeightIn: 96,
+      tapeConfirmed: false,
+    });
+    expect(result.wallLengthIn).toBeGreaterThanOrEqual(144);
+    expect(result.items.find((entry) => entry.kind === "range")?.widthIn).toBe(30);
+    expect(result.items.find((entry) => entry.kind === "dishwasher")?.widthIn).toBe(24);
+  });
+});

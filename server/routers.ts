@@ -308,6 +308,7 @@ export const appRouter = router({
   kitchenRules: kitchenRulesRouter,
   multiUnitBuilder: multiUnitBuilderRouter,
   flipMyKitchen: flipMyKitchenRouter,
+  flip: flipMyKitchenRouter,
 });
 
 export type AppRouter = typeof appRouter;
