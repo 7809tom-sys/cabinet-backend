@@ -100,6 +100,70 @@ export function flipRoomDimensionWalls<T extends FlipWallLike>(
   return { widthWall, depthWall };
 }
 
+/** Fallback room width or depth when only one photographed wall has a length. */
+export const FLIP_DEFAULT_ROOM_DIMENSION_IN = 120;
+
+export type FlipDesignerReadyWall = FlipWallLike & {
+  id: number;
+  lengthIn: number | null;
+  photoCount: number;
+};
+
+export type FlipDesignerRoomResolution<T extends FlipDesignerReadyWall> =
+  | {
+      ok: true;
+      photographedWalls: T[];
+      readyWalls: T[];
+      widthWall: T | null;
+      depthWall: T | null;
+      width: number;
+      depth: number;
+    }
+  | {
+      ok: false;
+      message: string;
+    };
+
+function positiveLengthIn(value: number | null | undefined): number | null {
+  return value != null && Number.isFinite(value) && value > 0 ? value : null;
+}
+
+/**
+ * Designer readiness uses photographed walls only. Empty walls without photos
+ * stay on the project and are skipped. Tape confirmation is optional once a
+ * photographed wall has a positive length from tape or a photo estimate.
+ */
+export function resolveFlipDesignerRoom<T extends FlipDesignerReadyWall>(
+  walls: readonly T[],
+): FlipDesignerRoomResolution<T> {
+  const photographedWalls = walls.filter((wall) => wall.photoCount > 0);
+  if (photographedWalls.length === 0) {
+    return {
+      ok: false,
+      message: "Add a photo for at least one wall before opening the designer.",
+    };
+  }
+  const readyWalls = photographedWalls.filter((wall) => positiveLengthIn(wall.lengthIn) != null);
+  if (readyWalls.length === 0) {
+    return {
+      ok: false,
+      message: "Detect a photographed wall, or enter a wall length, before opening the designer.",
+    };
+  }
+  const { widthWall, depthWall } = flipRoomDimensionWalls(readyWalls);
+  const width = positiveLengthIn(widthWall?.lengthIn) ?? FLIP_DEFAULT_ROOM_DIMENSION_IN;
+  const depth = positiveLengthIn(depthWall?.lengthIn) ?? FLIP_DEFAULT_ROOM_DIMENSION_IN;
+  return {
+    ok: true,
+    photographedWalls,
+    readyWalls,
+    widthWall,
+    depthWall,
+    width,
+    depth,
+  };
+}
+
 const UNICODE_FRACTIONS: Record<string, string> = {
   "¼": " 1/4",
   "½": " 1/2",

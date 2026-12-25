@@ -35,10 +35,15 @@ describe("Flip My Kitchen Phase 1 server guards", () => {
     expect(router).not.toContain("storageKey: row.storageKey");
   });
 
-  it("requires a photo and a tape-confirmed length per wall before opening the designer", () => {
+  it("opens the designer from photographed walls and skips empty walls without photos", () => {
     const source = read("server/routers/flipMyKitchen.ts");
-    expect(source).toContain("Add a photo for ${missingPhoto.label} before opening the designer.");
-    expect(source).toContain("Measure ${unmeasured.label} with a tape measure and check the confirmation");
+    const shared = read("shared/flipMyKitchen.ts");
+    expect(source).toContain("resolveFlipDesignerRoom");
+    expect(source).toContain("photoCount: photoCountByWall.get(wall.id) ?? 0");
+    expect(source).not.toContain("Add a photo for ${missingPhoto.label} before opening the designer.");
+    expect(source).not.toContain("Measure ${unmeasured.label} with a tape measure and check the confirmation");
+    expect(shared).toContain("Add a photo for at least one wall before opening the designer.");
+    expect(shared).toContain("FLIP_DEFAULT_ROOM_DIMENSION_IN = 120");
     expect(source).toContain("layoutSource: \"flip-my-kitchen\"");
     expect(source).toContain("isTest: project.isTest");
     expect(source).toContain("`[TEST] ${project.name}`");
