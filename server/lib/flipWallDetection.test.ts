@@ -520,4 +520,59 @@ describe("Flip My Kitchen photo-estimated wall length", () => {
     expect(clampFlipEstimatedWallLengthIn(400)).toBe(360);
     expect(clampFlipEstimatedWallLengthIn(119.7)).toBe(119.5);
   });
+
+  it("does not clamp a partial right-edge doorway inward over cabinets", () => {
+    const layout = buildFlipWallDetection(
+      {
+        wall: {
+          corners: [
+            [0.1, 0.1],
+            [0.9, 0.1],
+            [0.9, 0.9],
+            [0.1, 0.9],
+          ],
+          ceilingHeightIn: 96,
+          ceilingConfidence: 0.8,
+          wallConfidence: 0.9,
+          estimatedWallLengthIn: 140,
+          notes: [],
+        },
+        items: [
+          {
+            kind: "base_cabinet",
+            label: "Right base",
+            bbox: [0.7, 0.64, 0.17, 0.26],
+            leftIn: 113,
+            widthIn: 24,
+            heightIn: 34.5,
+            bottomIn: 0,
+            confidence: 0.9,
+            needsInput: false,
+            needsInputReason: "",
+            fronts: [],
+            notes: "",
+          },
+          {
+            kind: "door_opening",
+            label: "Partial doorway",
+            bbox: [0.938, 0.365, 0.06, 0.585],
+            leftIn: 135,
+            widthIn: 32,
+            heightIn: 80,
+            bottomIn: 0,
+            confidence: 0.8,
+            needsInput: false,
+            needsInputReason: "",
+            fronts: [],
+            notes: "Partial view of doorway at right edge of wall",
+          },
+        ],
+      },
+      { wallLengthIn: undefined, suppliedCeilingHeightIn: 96 },
+    );
+    expect(layout.items.some((item) => item.kind === "door_opening")).toBe(false);
+    const base = layout.items.find((item) => item.kind === "base_cabinet");
+    expect(base).toBeTruthy();
+    expect(base!.leftIn).toBeGreaterThanOrEqual(110);
+  });
 });

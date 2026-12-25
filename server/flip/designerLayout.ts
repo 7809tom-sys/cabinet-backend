@@ -1,0 +1,397 @@
+/**
+ * Convert Flip wall detections into the Designer's saved `PlacedCabinet[]`
+ * and `RoomData` shapes so `/design?load=<id>` reopens a furnished room.
+ *
+ * Coordinates follow DesignTool.wallPlacementAt for a rectangular room:
+ * top/bottom walls run left-to-right in X, left/right walls run top-to-bottom
+ * in Y. Photo-left is reversed on the bottom and left walls, matching the
+ * existing Flip opening offset convention.
+ */
+
+import {
+  FLIP_ADA_BASE_HEIGHT_IN,
+  FLIP_STANDARD_BASE_HEIGHT_IN,
+  type FlipIntakePreferences,
+} from "../../shared/flipIntake";
+import type { FlipBoundingBox, FlipItemKind } from "../../shared/flipLayout";
+
+export type FlipDesignerWallSide = "top" | "bottom" | "left" | "right";
+
+export type FlipDesignerSourceItem = {
+  id?: number | null;
+  kind: FlipItemKind | string;
+  label: string;
+  leftIn: number | null;
+  widthIn: number | null;
+  heightIn: number | null;
+  bottomIn: number | null;
+  needsInput?: boolean;
+  aiLeftIn?: number | null;
+  aiWidthIn?: number | null;
+  bbox?: FlipBoundingBox | null;
+};
+
+export type FlipDesignerSourceWall = {
+  id: number;
+  kind: string;
+  lengthIn: number | null;
+  items: readonly FlipDesignerSourceItem[];
+};
+
+export type FlipDesignerPlacedCabinet = {
+  uid: string;
+  cabinetId: number;
+  masterCode: string;
+  description: string;
+  placement: "base" | "wall" | "tall" | "appliance";
+  x: number;
+  y: number;
+  width: number;
+  depth: number;
+  height: number;
+  rotation: number;
+  wallId: FlipDesignerWallSide;
+  wallOffset: number;
+  mountBottom?: number | null;
+  category?: string | null;
+};
+
+export type FlipDesignerOpening = {
+  uid: string;
+  kind: "window" | "door";
+  label: string;
+  side: FlipDesignerWallSide;
+  offset: number;
+  width: number;
+  height: number;
+  sill: number;
+};
+
+export type FlipDesignerRoomData = {
+  width: number;
+  depth: number;
+  isAda: boolean;
+  flipIntake: FlipIntakePreferences;
+  ceilingHeight?: number;
+  flipDetectionKey?: string;
+  persistedEntities?: {
+    openings: FlipDesignerOpening[];
+    sinks: unknown[];
+    potFillers: unknown[];
+    island: null;
+    furniture: unknown[];
+    ponyWalls: unknown[];
+  };
+};
+
+export type FlipDesignerLayout = {
+  placedCabinets: FlipDesignerPlacedCabinet[];
+  openings: FlipDesignerOpening[];
+  roomData: FlipDesignerRoomData;
+  detectionKey: string;
+};
+
+const SIDE_FOR_WALL_KIND: Record<string, FlipDesignerWallSide> = {
+  back: "top",
+  right: "right",
+  front: "bottom",
+  left: "left",
+};
+
+const BASE_DEPTH_IN = 24;
+const WALL_DEPTH_IN = 12;
+const TALL_DEPTH_IN = 24;
+const RANGE_DEPTH_IN = 25;
+const FRIDGE_DEPTH_IN = 30;
+const HOOD_DEPTH_IN = 18;
+const MICROWAVE_DEPTH_IN = 15;
+const DEFAULT_WALL_HEIGHT_IN = 30;
+const DEFAULT_TALL_HEIGHT_IN = 84;
+const DEFAULT_WALL_MOUNT_IN = 54;
+const DEFAULT_DOOR_HEIGHT_IN = 80;
+const DOOR_OVERLAP_MIN_IN = 0.25;
+
+function round3(value: number): number {
+  return Math.round(value * 1000) / 1000;
+}
+
+function finite(value: number | null | undefined): number | null {
+  return typeof value === "number" && Number.isFinite(value) ? value : null;
+}
+
+function positive(value: number | null | undefined): number | null {
+  const next = finite(value);
+  return next != null && next > 0 ? next : null;
+}
+
+function photoLeftToWallOffset(
+  side: FlipDesignerWallSide,
+  sideLength: number,
+  imageLeft: number,
+  width: number,
+): number {
+  const clampedLeft = Math.max(0, Math.min(Math.max(0, sideLength - width), imageLeft));
+  const offset =
+    side === "bottom" || side === "left" ? sideLength - clampedLeft - width : clampedLeft;
+  return round3(Math.max(0, Math.min(Math.max(0, sideLength - width), offset)));
+}
+
+function wallPlacementAt(
+  along: number,
+  width: number,
+  depth: number,
+  side: FlipDesignerWallSide,
+  room: { width: number; depth: number },
+): { x: number; y: number; rotation: number; wallId: FlipDesignerWallSide; wallOffset: number } {
+  const horizontal = side === "top" || side === "bottom";
+  const rotation = horizontal ? 0 : 90;
+  const runLength = horizontal ? room.width : room.depth;
+  const clampedAlong = Math.max(0, Math.min(Math.max(0, runLength - width), along));
+  let x = 0;
+  let y = 0;
+  if (side === "top") {
+    y = 0;
+    x = clampedAlong;
+  } else if (side === "bottom") {
+    y = Math.max(0, room.depth - depth);
+    x = clampedAlong;
+  } else if (side === "left") {
+    x = 0;
+    y = clampedAlong;
+  } else {
+    x = Math.max(0, room.width - depth);
+    y = clampedAlong;
+  }
+  return { x: round3(x), y: round3(y), rotation, wallId: side, wallOffset: round3(clampedAlong) };
+}
+
+function roundedWidthCode(width: number): string {
+  return String(Math.max(1, Math.round(width)));
+}
+
+function cabinetMasterCode(kind: string, width: number, height: number): string {
+  const w = roundedWidthCode(width);
+  if (kind === "wall_cabinet" || kind === "wall_filler") return `W${w}${Math.max(1, Math.round(height))}`;
+  if (kind === "tall_cabinet") return `T${w}${Math.max(1, Math.round(height))}`;
+  if (kind === "base_filler" || kind === "end_panel") return `BF${w}`;
+  return `B${w}`;
+}
+
+function applianceSpec(
+  kind: string,
+  width: number,
+): { masterCode: string; depth: number; height: number; placement: "appliance" | "wall" } | null {
+  if (kind === "range") {
+    return { masterCode: width >= 33 ? "RANGE-36" : "RANGE-30", depth: RANGE_DEPTH_IN, height: 36, placement: "appliance" };
+  }
+  if (kind === "refrigerator") {
+    return { masterCode: width >= 33 ? "FRIDGE-36" : "FRIDGE-30", depth: FRIDGE_DEPTH_IN, height: 70, placement: "appliance" };
+  }
+  if (kind === "dishwasher") {
+    return { masterCode: "DW-24", depth: 24, height: FLIP_STANDARD_BASE_HEIGHT_IN, placement: "appliance" };
+  }
+  if (kind === "hood") {
+    return { masterCode: width >= 33 ? "HOOD-36" : "HOOD-30", depth: HOOD_DEPTH_IN, height: 18, placement: "wall" };
+  }
+  if (kind === "microwave") {
+    return { masterCode: "MW-30", depth: MICROWAVE_DEPTH_IN, height: 16, placement: "wall" };
+  }
+  return null;
+}
+
+function isPlaceableCabinetKind(kind: string): boolean {
+  return (
+    kind === "base_cabinet" ||
+    kind === "wall_cabinet" ||
+    kind === "tall_cabinet" ||
+    kind === "base_filler" ||
+    kind === "wall_filler" ||
+    kind === "end_panel"
+  );
+}
+
+function spansOverlap(aLeft: number, aWidth: number, bLeft: number, bWidth: number): boolean {
+  return Math.min(aLeft + aWidth, bLeft + bWidth) - Math.max(aLeft, bLeft) > DOOR_OVERLAP_MIN_IN;
+}
+
+export function flipDetectionLayoutKey(walls: readonly FlipDesignerSourceWall[]): string {
+  return walls
+    .map((wall) => {
+      const items = wall.items
+        .map((item) =>
+          [
+            item.id ?? "",
+            item.kind,
+            item.leftIn ?? "",
+            item.widthIn ?? "",
+            item.heightIn ?? "",
+            item.bottomIn ?? "",
+          ].join(":"),
+        )
+        .join(",");
+      return `${wall.id}:${wall.kind}:${wall.lengthIn ?? ""}:${items}`;
+    })
+    .join("|");
+}
+
+function genuineDoors(items: readonly FlipDesignerSourceItem[], wallLength: number): FlipDesignerSourceItem[] {
+  return items.filter((item) => {
+    if (item.kind !== "door_opening") return false;
+    const left = finite(item.leftIn);
+    const width = positive(item.widthIn);
+    if (left == null || width == null) return false;
+    return left >= -0.001 && left + width <= wallLength + 0.5;
+  });
+}
+
+function cabinetClearsDoors(
+  item: FlipDesignerSourceItem,
+  doors: readonly FlipDesignerSourceItem[],
+): boolean {
+  const left = finite(item.leftIn);
+  const width = positive(item.widthIn);
+  if (left == null || width == null) return true;
+  return !doors.some((door) => {
+    const doorLeft = finite(door.leftIn);
+    const doorWidth = positive(door.widthIn);
+    if (doorLeft == null || doorWidth == null) return false;
+    return spansOverlap(left, width, doorLeft, doorWidth);
+  });
+}
+
+export function buildFlipDesignerLayout(input: {
+  width: number;
+  depth: number;
+  ceilingHeightIn?: number | null;
+  isAda: boolean;
+  flipIntake: FlipIntakePreferences;
+  walls: readonly FlipDesignerSourceWall[];
+}): FlipDesignerLayout {
+  const room = { width: input.width, depth: input.depth };
+  const ceiling = positive(input.ceilingHeightIn) ?? 96;
+  const baseHeight = input.isAda ? FLIP_ADA_BASE_HEIGHT_IN : FLIP_STANDARD_BASE_HEIGHT_IN;
+  const placedCabinets: FlipDesignerPlacedCabinet[] = [];
+  const openings: FlipDesignerOpening[] = [];
+  const usedSides = new Set<FlipDesignerWallSide>();
+
+  for (const wall of input.walls) {
+    const side = SIDE_FOR_WALL_KIND[wall.kind];
+    if (!side || usedSides.has(side)) continue;
+    const wallLength = positive(wall.lengthIn);
+    const sideLength = side === "top" || side === "bottom" ? room.width : room.depth;
+    if (wallLength == null || Math.abs(wallLength - sideLength) > 1) continue;
+    usedSides.add(side);
+
+    const doors = genuineDoors(wall.items, wallLength);
+    for (const item of wall.items) {
+      const left = finite(item.leftIn);
+      const width = positive(item.widthIn);
+      if (left == null || width == null) continue;
+
+      if (item.kind === "window" || item.kind === "door_opening") {
+        if (item.needsInput) continue;
+        const height = positive(item.heightIn) ?? (item.kind === "door_opening" ? DEFAULT_DOOR_HEIGHT_IN : 36);
+        if (width > sideLength) continue;
+        const imageLeft = Math.max(0, Math.min(sideLength - width, left));
+        const offset = photoLeftToWallOffset(side, sideLength, imageLeft, width);
+        const openingHeight = Math.min(height, ceiling);
+        if (openingHeight <= 0) continue;
+        const bottom = finite(item.bottomIn) ?? 0;
+        const sill =
+          item.kind === "window" ? Math.max(0, Math.min(ceiling - openingHeight, bottom)) : 0;
+        openings.push({
+          uid: `flip-opening-${item.id ?? `${wall.id}-${openings.length}`}`,
+          kind: item.kind === "window" ? "window" : "door",
+          label: item.label,
+          side,
+          offset,
+          width: round3(width),
+          height: round3(openingHeight),
+          sill: round3(sill),
+        });
+        continue;
+      }
+
+      if (item.kind === "sink" || item.kind === "unknown") continue;
+      if (isPlaceableCabinetKind(item.kind) && !cabinetClearsDoors(item, doors)) continue;
+
+      const appliance = applianceSpec(item.kind, width);
+      const isCabinet = isPlaceableCabinetKind(item.kind);
+      if (!appliance && !isCabinet) continue;
+
+      const placement = appliance
+        ? appliance.placement
+        : item.kind === "wall_cabinet" || item.kind === "wall_filler"
+          ? "wall"
+          : item.kind === "tall_cabinet"
+            ? "tall"
+            : "base";
+      const height =
+        appliance?.height ??
+        (placement === "base"
+          ? baseHeight
+          : positive(item.heightIn) ?? (placement === "tall" ? DEFAULT_TALL_HEIGHT_IN : DEFAULT_WALL_HEIGHT_IN));
+      const depth =
+        appliance?.depth ??
+        (placement === "wall" ? WALL_DEPTH_IN : placement === "tall" ? TALL_DEPTH_IN : BASE_DEPTH_IN);
+      const along = photoLeftToWallOffset(side, sideLength, left, width);
+      const spot = wallPlacementAt(along, width, depth, side, room);
+      const mountBottom =
+        placement === "wall"
+          ? finite(item.bottomIn) ?? DEFAULT_WALL_MOUNT_IN
+          : undefined;
+      placedCabinets.push({
+        uid: `flip-item-${item.id ?? `${wall.id}-${placedCabinets.length}`}`,
+        cabinetId: 0,
+        masterCode: appliance?.masterCode ?? cabinetMasterCode(item.kind, width, height),
+        description: item.label,
+        placement,
+        x: spot.x,
+        y: spot.y,
+        width: round3(width),
+        depth,
+        height: round3(height),
+        rotation: spot.rotation,
+        wallId: spot.wallId,
+        wallOffset: spot.wallOffset,
+        ...(mountBottom != null ? { mountBottom: round3(mountBottom) } : {}),
+        category: isCabinet ? "cabinet" : "appliance",
+      });
+    }
+  }
+
+  const detectionKey = flipDetectionLayoutKey(input.walls);
+  const roomData: FlipDesignerRoomData = {
+    width: input.width,
+    depth: input.depth,
+    isAda: input.isAda,
+    flipIntake: input.flipIntake,
+    flipDetectionKey: detectionKey,
+    ...(positive(input.ceilingHeightIn) != null ? { ceilingHeight: input.ceilingHeightIn as number } : {}),
+    persistedEntities: {
+      openings,
+      sinks: [],
+      potFillers: [],
+      island: null,
+      furniture: [],
+      ponyWalls: [],
+    },
+  };
+
+  return { placedCabinets, openings, roomData, detectionKey };
+}
+
+export function flipDesignerLayoutNeedsRefresh(input: {
+  existingPlacedCabinets: unknown;
+  existingRoomData: unknown;
+  nextDetectionKey: string;
+}): boolean {
+  const placed = Array.isArray(input.existingPlacedCabinets) ? input.existingPlacedCabinets : [];
+  if (placed.length === 0) return true;
+  const room = input.existingRoomData && typeof input.existingRoomData === "object"
+    ? (input.existingRoomData as { flipDetectionKey?: unknown; persistedEntities?: { openings?: unknown } })
+    : null;
+  if (!room || room.flipDetectionKey !== input.nextDetectionKey) return true;
+  const openings = room.persistedEntities?.openings;
+  return !Array.isArray(openings);
+}

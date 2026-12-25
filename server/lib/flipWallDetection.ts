@@ -346,12 +346,17 @@ export type FlipMappedBox = {
  * Map a photo-space box through the wall homography and clamp it to the wall.
  * The returned bottomIn is measured from the floor; vertical placement is
  * refined by the caller for floor-standing kinds.
+ *
+ * Openings keep their unclamped horizontal span so a partial doorway that
+ * hangs past the photo/wall edge can be dropped later instead of being
+ * crushed into a sliver or shoved inward over cabinets.
  */
 export function mapBoxToWall(
   bbox: FlipBoundingBox,
   homography: readonly number[],
   wallLengthIn: number,
   wallHeightIn: number,
+  options?: { clampHorizontal?: boolean },
 ): FlipMappedBox | null {
   const [x, y, width, height] = bbox;
   const corners: Point[] = [
@@ -364,8 +369,9 @@ export function mapBoxToWall(
   if (mapped.some((point) => point == null)) return null;
   const xs = mapped.map((point) => point![0]);
   const ys = mapped.map((point) => point![1]);
-  const minX = clamp(Math.min(...xs), 0, wallLengthIn);
-  const maxX = clamp(Math.max(...xs), 0, wallLengthIn);
+  const clampHorizontal = options?.clampHorizontal !== false;
+  const minX = clampHorizontal ? clamp(Math.min(...xs), 0, wallLengthIn) : Math.min(...xs);
+  const maxX = clampHorizontal ? clamp(Math.max(...xs), 0, wallLengthIn) : Math.max(...xs);
   const minY = clamp(Math.min(...ys), 0, wallHeightIn);
   const maxY = clamp(Math.max(...ys), 0, wallHeightIn);
   const widthIn = roundInches(maxX - minX);
@@ -595,9 +601,14 @@ export function buildFlipWallDetection(
     const kind = sanitizeKind(raw.kind);
     const bbox = sanitizeBbox(raw.bbox);
     const mappedFromPhoto = estimatedFromPhoto ? mappedBoxFromAiInches(raw) : null;
+    const openingKind = kind === "door_opening" || kind === "window";
     const mapped =
       mappedFromPhoto ??
-      (homography && bbox ? mapBoxToWall(bbox, homography, wallLengthIn, wallHeightIn) : null);
+      (homography && bbox
+        ? mapBoxToWall(bbox, homography, wallLengthIn, wallHeightIn, {
+            clampHorizontal: !openingKind,
+          })
+        : null);
     let needsInput = Boolean(raw.needsInput) || kind === "unknown";
     let needsInputReason = sanitizeText(raw.needsInputReason, 500);
     if (mapped == null) {

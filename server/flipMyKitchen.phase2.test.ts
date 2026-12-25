@@ -306,14 +306,14 @@ describe("Flip My Kitchen Phase 2 server integration", () => {
 
   it("copies detected windows and door openings into the existing room format when the first room opens", () => {
     const source = read("server/routers/flipMyKitchen.ts");
-    expect(source).toContain("const roomHeightForOpenings = ceiling ?? 96;");
-    expect(source).toContain("const sideForWallKind: Record<string, \"top\" | \"bottom\" | \"left\" | \"right\">");
-    expect(source).toContain("const standardOrientation =");
-    expect(source).toContain("widthWall?.kind === \"back\"");
-    expect(source).toContain("sideLength - imageLeft - openingWidth");
-    expect(source).toContain("persistedEntities: {");
-    expect(source).toContain("openings,");
-    expect(source).toContain("label: item.label,");
-    expect(source).toContain("kind: item.kind === \"window\" ? \"window\" : \"door\"");
+    const layout = read("server/flip/designerLayout.ts");
+    expect(source).toContain("buildFlipDesignerLayout");
+    expect(layout).toContain("const ceiling = positive(input.ceilingHeightIn) ?? 96;");
+    expect(layout).toContain("back: \"top\"");
+    expect(layout).toContain("sideLength - clampedLeft - width");
+    expect(layout).toContain("persistedEntities: {");
+    expect(layout).toContain("openings,");
+    expect(layout).toContain("label: item.label,");
+    expect(layout).toContain("kind: item.kind === \"window\" ? \"window\" : \"door\"");
   });
 });

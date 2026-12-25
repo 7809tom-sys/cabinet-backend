@@ -85,6 +85,11 @@ import {
   saveStoredFlipIntake,
 } from "../lib/flipIntakeStore";
 import {
+  buildFlipDesignerLayout,
+  flipDesignerLayoutNeedsRefresh,
+  type FlipDesignerSourceWall,
+} from "../flip/designerLayout";
+import {
   PRIVATE_BUCKET,
   storageDeleteFromBucket,
   storageFetchObject,
@@ -1593,14 +1598,6 @@ export const flipMyKitchenRouter = router({
         if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database not available" });
         await assertCanUseFeature(db, ctx.user);
         const project = await ownedProject(db, ctx.user.id, input.projectId);
-        if (project.designId != null) {
-          const [existing] = await db
-            .select({ id: kitchenDesigns.id, isTest: kitchenDesigns.isTest })
-            .from(kitchenDesigns)
-            .where(and(eq(kitchenDesigns.id, project.designId), eq(kitchenDesigns.userId, ctx.user.id)))
-            .limit(1);
-          if (existing) return { designId: existing.id, isTest: existing.isTest };
-        }
 
         const [walls, photos, detections, detectedItems] = await Promise.all([
           db
@@ -1683,116 +1680,87 @@ export const flipMyKitchenRouter = router({
           }
         }
 
-        const sideForWallKind: Record<string, "top" | "bottom" | "left" | "right"> = {
-          back: "top",
-          right: "right",
-          front: "bottom",
-          left: "left",
-        };
-        const roomHeightForOpenings = ceiling ?? 96;
-        const usedSides = new Set<string>();
-        const openings: Array<{
-          uid: string;
-          kind: "window" | "door";
-          label: string;
-          side: "top" | "bottom" | "left" | "right";
-          offset: number;
-          width: number;
-          height: number;
-          sill: number;
-        }> = [];
-        // The opening orientation is only well-defined when the Phase 1 room
-        // actually used a Back width and a Left/Right depth. A project with
-        // custom wall labels keeps its detection in Flip rather than placing a
-        // window or door on the wrong side of the room.
-        const standardOrientation =
-          widthWall?.kind === "back" &&
-          (depthWall?.kind === "left" || depthWall?.kind === "right");
-        if (standardOrientation) {
-          for (const wall of photographedWalls) {
-            const side = sideForWallKind[wall.kind];
-            if (!side || usedSides.has(side)) continue;
-            const wallLength = numeric(wall.lengthIn);
-            const sideLength = side === "top" || side === "bottom" ? width : depth;
-            if (wallLength == null || Math.abs(wallLength - sideLength) > 1) continue;
-            const detection = detections.find(
-              (row) => row.wallId === wall.id && row.status === "complete",
-            );
-            if (!detection) continue;
-            const stale = detectionStaleReasons(
-              detection,
-              wall,
-              project,
-              wallPhotoIdByWall.get(wall.id) ?? null,
-            );
-            if (stale.length > 0) continue;
-            usedSides.add(side);
-            const items = detectedItems.filter(
-              (item) => item.wallId === wall.id && item.detectionId === detection.id,
-            );
-            for (const item of items) {
-              if (item.kind !== "window" && item.kind !== "door_opening") continue;
-              if (item.needsInput) continue;
-              const left = numeric(item.leftIn);
-              const openingWidth = numeric(item.widthIn);
-              const openingHeight = numeric(item.heightIn);
-              const openingBottom = numeric(item.bottomIn);
-              if (left == null || openingWidth == null || openingHeight == null) continue;
-              if (openingWidth <= 0 || openingHeight <= 0 || openingWidth > sideLength) continue;
-              if (item.kind === "window" && openingBottom == null) continue;
-              const imageLeft = Math.max(0, Math.min(sideLength - openingWidth, left));
-              const offset =
-                side === "bottom" || side === "left"
-                  ? sideLength - imageLeft - openingWidth
-                  : imageLeft;
-              const clampedOffset = Math.max(0, Math.min(sideLength - openingWidth, offset));
-              const height = Math.min(openingHeight, roomHeightForOpenings);
-              if (height <= 0) continue;
-              const sill =
-                item.kind === "window"
-                  ? Math.max(
-                      0,
-                      Math.min(roomHeightForOpenings - height, openingBottom ?? 0),
-                    )
-                  : 0;
-              openings.push({
-                uid: `flip-opening-${item.id}`,
-                kind: item.kind === "window" ? "window" : "door",
-                label: item.label,
-                side,
-                offset: Math.round(clampedOffset * 1000) / 1000,
-                width: Math.round(openingWidth * 1000) / 1000,
-                height: Math.round(height * 1000) / 1000,
-                sill: Math.round(sill * 1000) / 1000,
-              });
-            }
-          }
-        }
-
         const intake = await loadStoredFlipIntake({
           userId: project.userId,
           projectId: project.id,
           detectionNotes: detections.map((detection) => detection.notes),
         });
-        const roomData = {
+        const layoutWalls: FlipDesignerSourceWall[] = [];
+        for (const wall of photographedWalls) {
+          const detection = detections.find(
+            (row) => row.wallId === wall.id && row.status === "complete",
+          );
+          if (!detection) continue;
+          const stale = detectionStaleReasons(
+            detection,
+            wall,
+            project,
+            wallPhotoIdByWall.get(wall.id) ?? null,
+          );
+          if (stale.length > 0) continue;
+          layoutWalls.push({
+            id: wall.id,
+            kind: wall.kind,
+            lengthIn: numeric(wall.lengthIn),
+            items: detectedItems
+              .filter((item) => item.wallId === wall.id && item.detectionId === detection.id)
+              .map((item) => ({
+                id: item.id,
+                kind: item.kind,
+                label: item.label,
+                leftIn: numeric(item.leftIn),
+                widthIn: numeric(item.widthIn),
+                heightIn: numeric(item.heightIn),
+                bottomIn: numeric(item.bottomIn),
+                needsInput: item.needsInput,
+                aiLeftIn: numeric(item.aiLeftIn),
+                aiWidthIn: numeric(item.aiWidthIn),
+                bbox: item.bbox,
+              })),
+          });
+        }
+        const layout = buildFlipDesignerLayout({
           width,
           depth,
+          ceilingHeightIn: ceiling,
           isAda: intake.isAda,
           flipIntake: intake,
-          ...(ceiling != null && ceiling > 0 ? { ceilingHeight: ceiling } : {}),
-          ...(openings.length > 0
-            ? {
-                persistedEntities: {
-                  openings,
-                  sinks: [],
-                  potFillers: [],
-                  island: null,
-                  furniture: [],
-                  ponyWalls: [],
-                },
-              }
-            : {}),
-        };
+          walls: layoutWalls,
+        });
+        const roomData = layout.roomData;
+        const placedCabinets = layout.placedCabinets;
+
+        if (project.designId != null) {
+          const [existing] = await db
+            .select({
+              id: kitchenDesigns.id,
+              isTest: kitchenDesigns.isTest,
+              placedCabinets: kitchenDesigns.placedCabinets,
+              roomData: kitchenDesigns.roomData,
+            })
+            .from(kitchenDesigns)
+            .where(and(eq(kitchenDesigns.id, project.designId), eq(kitchenDesigns.userId, ctx.user.id)))
+            .limit(1);
+          if (existing) {
+            if (
+              flipDesignerLayoutNeedsRefresh({
+                existingPlacedCabinets: existing.placedCabinets,
+                existingRoomData: existing.roomData,
+                nextDetectionKey: layout.detectionKey,
+              })
+            ) {
+              await db
+                .update(kitchenDesigns)
+                .set({
+                  roomData,
+                  placedCabinets,
+                  updatedAt: new Date(),
+                })
+                .where(and(eq(kitchenDesigns.id, existing.id), eq(kitchenDesigns.userId, ctx.user.id)));
+            }
+            return { designId: existing.id, isTest: existing.isTest };
+          }
+        }
 
         const design = await db.transaction(async (tx) => {
           const result = await tx.insert(kitchenDesigns).values({
@@ -1802,7 +1770,7 @@ export const flipMyKitchenRouter = router({
               ? `[TEST] ${project.name}`.slice(0, 255)
               : project.name,
             roomData,
-            placedCabinets: [],
+            placedCabinets,
             roomType: intake.roomType === "bathroom_vanity" ? "bathroom" : "kitchen",
             layoutSource: "flip-my-kitchen",
             isTest: project.isTest,
