@@ -10,14 +10,35 @@
 export const FLIP_FEATURE_STATES = ["off", "test", "on"] as const;
 export type FlipFeatureState = (typeof FLIP_FEATURE_STATES)[number];
 
-export const FLIP_WALL_KINDS = ["back", "right", "front", "left", "other"] as const;
+export const FLIP_WALL_KINDS = [
+  "back",
+  "right",
+  "front",
+  "left",
+  "island",
+  "peninsula",
+  "other",
+] as const;
 export type FlipWallKind = (typeof FLIP_WALL_KINDS)[number];
+
+/** Perimeter kinds that can meet at a 90° room corner. */
+export const FLIP_PERIMETER_WALL_KINDS = ["back", "front", "left", "right"] as const;
+export type FlipPerimeterWallKind = (typeof FLIP_PERIMETER_WALL_KINDS)[number];
+
+/**
+ * Values already stored in the original `flip_walls.kind` ENUM. Island and
+ * peninsula were historically saved as `right` or `other` with a matching label.
+ */
+export const FLIP_LEGACY_WALL_KINDS = ["back", "right", "front", "left", "other"] as const;
+export type FlipLegacyWallKind = (typeof FLIP_LEGACY_WALL_KINDS)[number];
 
 export const FLIP_WALL_KIND_LABELS: Record<FlipWallKind, string> = {
   back: "Back wall",
   right: "Right wall",
   front: "Front wall",
   left: "Left wall",
+  island: "Island",
+  peninsula: "Peninsula",
   other: "Other wall",
 };
 
@@ -28,7 +49,75 @@ export const FLIP_DEFAULT_WALLS: ReadonlyArray<{ label: string; kind: FlipWallKi
   { label: "Left wall", kind: "left" },
 ];
 
-export type FlipWallLike = { kind: FlipWallKind };
+export type FlipWallLike = { kind: FlipWallKind; label?: string | null };
+
+export function isFlipWallKind(value: unknown): value is FlipWallKind {
+  return typeof value === "string" && (FLIP_WALL_KINDS as readonly string[]).includes(value);
+}
+
+export function isFlipPerimeterWallKind(value: unknown): value is FlipPerimeterWallKind {
+  return typeof value === "string" && (FLIP_PERIMETER_WALL_KINDS as readonly string[]).includes(value);
+}
+
+export function isFlipStandaloneWallKind(value: unknown): boolean {
+  return value === "island";
+}
+
+function wallLabelText(label: string | null | undefined): string {
+  return (label ?? "").replace(/\s+/g, " ").trim().toLowerCase();
+}
+
+/**
+ * Resolve the explicit wall role. Legacy `right` / `other` rows whose label
+ * contains "island" or "peninsula" map to those roles so older projects keep
+ * working without rewriting stored ENUM values.
+ */
+export function resolveFlipWallKind(
+  kind: string | null | undefined,
+  label?: string | null,
+): FlipWallKind {
+  const token = typeof kind === "string" ? kind.trim().toLowerCase() : "";
+  if (token === "island" || token === "peninsula") return token;
+  const text = wallLabelText(label);
+  const legacyKind = (FLIP_LEGACY_WALL_KINDS as readonly string[]).includes(token)
+    ? (token as FlipLegacyWallKind)
+    : "other";
+  if ((legacyKind === "right" || legacyKind === "other") && text.includes("island")) {
+    return "island";
+  }
+  if ((legacyKind === "right" || legacyKind === "other") && text.includes("peninsula")) {
+    return "peninsula";
+  }
+  if (isFlipWallKind(token)) return token;
+  return "other";
+}
+
+/**
+ * Persist the explicit role. The live column is still the original ENUM, so
+ * island and peninsula are stored as `other` until that column is widened.
+ * Reads recover the role from the stored kind plus label.
+ */
+export function persistFlipWallKind(kind: FlipWallKind): FlipLegacyWallKind {
+  if (kind === "island" || kind === "peninsula") return "other";
+  return kind;
+}
+
+/** Keep a recoverable role word on the stored label while the DB ENUM stays legacy. */
+export function persistFlipWallLabel(kind: FlipWallKind, label: string): string {
+  const trimmed = label.replace(/\s+/g, " ").trim();
+  if (kind === "island" && !trimmed.toLowerCase().includes("island")) {
+    return trimmed ? `${trimmed} Island` : FLIP_WALL_KIND_LABELS.island;
+  }
+  if (kind === "peninsula" && !trimmed.toLowerCase().includes("peninsula")) {
+    return trimmed ? `${trimmed} Peninsula` : FLIP_WALL_KIND_LABELS.peninsula;
+  }
+  return trimmed;
+}
+
+export function defaultFlipWallLabel(kind: FlipWallKind, fallbackIndex: number): string {
+  if (kind === "other") return `Wall ${fallbackIndex}`;
+  return FLIP_WALL_KIND_LABELS[kind];
+}
 
 export type FlipAccessDecision = {
   /** The feature screen itself is visible to this viewer. */
@@ -91,11 +180,25 @@ export function clampFlipRefaceForFeature(
 export function flipRoomDimensionWalls<T extends FlipWallLike>(
   walls: readonly T[],
 ): { widthWall: T | null; depthWall: T | null } {
-  const widthWall = walls.find((wall) => wall.kind === "back") ?? walls[0] ?? null;
+  const resolved = walls.map((wall) => ({
+    wall,
+    kind: resolveFlipWallKind(wall.kind, wall.label),
+  }));
+  const widthWall =
+    resolved.find((entry) => entry.kind === "back")?.wall ??
+    resolved.find((entry) => isFlipPerimeterWallKind(entry.kind))?.wall ??
+    walls[0] ??
+    null;
   const depthWall =
-    walls.find((wall) => wall.kind === "left" && wall !== widthWall) ??
-    walls.find((wall) => wall.kind === "right" && wall !== widthWall) ??
-    walls.find((wall) => wall !== widthWall) ??
+    resolved.find((entry) => entry.kind === "left" && entry.wall !== widthWall)?.wall ??
+    resolved.find((entry) => entry.kind === "right" && entry.wall !== widthWall)?.wall ??
+    resolved.find(
+      (entry) =>
+        entry.wall !== widthWall &&
+        entry.kind !== "island" &&
+        entry.kind !== "peninsula",
+    )?.wall ??
+    resolved.find((entry) => entry.wall !== widthWall)?.wall ??
     null;
   return { widthWall, depthWall };
 }

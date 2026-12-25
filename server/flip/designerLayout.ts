@@ -14,8 +14,14 @@ import {
   type FlipIntakePreferences,
 } from "../../shared/flipIntake";
 import type { FlipBoundingBox, FlipItemKind } from "../../shared/flipLayout";
+import {
+  FLIP_ISLAND_AISLE_CLEARANCE_IN,
+  stitchFlipWallLayout,
+} from "../../shared/flipLayoutStitch";
+import { resolveFlipWallKind } from "../../shared/flipMyKitchen";
+import type { FlipKitchenShape, FlipWallConnection } from "../../shared/flipWallGraph";
 
-export type FlipDesignerWallSide = "top" | "bottom" | "left" | "right";
+export type FlipDesignerWallSide = "top" | "bottom" | "left" | "right" | "island";
 
 export type FlipDesignerSourceItem = {
   id?: number | null;
@@ -34,6 +40,7 @@ export type FlipDesignerSourceItem = {
 export type FlipDesignerSourceWall = {
   id: number;
   kind: string;
+  label?: string;
   lengthIn: number | null;
   items: readonly FlipDesignerSourceItem[];
 };
@@ -266,6 +273,8 @@ export function buildFlipDesignerLayout(input: {
   isAda: boolean;
   flipIntake: FlipIntakePreferences;
   walls: readonly FlipDesignerSourceWall[];
+  kitchenShape?: FlipKitchenShape | null;
+  wallConnections?: readonly FlipWallConnection[] | null;
 }): FlipDesignerLayout {
   const room = { width: input.width, depth: input.depth };
   const ceiling = positive(input.ceilingHeightIn) ?? 96;
@@ -273,9 +282,70 @@ export function buildFlipDesignerLayout(input: {
   const placedCabinets: FlipDesignerPlacedCabinet[] = [];
   const openings: FlipDesignerOpening[] = [];
   const usedSides = new Set<FlipDesignerWallSide>();
+  const stitchedWalls = stitchFlipWallLayout(
+    input.walls.map((wall) => ({
+      ...wall,
+      label: wall.label ?? wall.kind,
+    })),
+    { kitchenShape: input.kitchenShape, wallConnections: input.wallConnections },
+  ).walls;
 
-  for (const wall of input.walls) {
-    const side = SIDE_FOR_WALL_KIND[wall.kind];
+  for (const wall of stitchedWalls) {
+    const resolvedKind = resolveFlipWallKind(wall.kind, wall.label);
+    if (resolvedKind === "island") {
+      const wallLength = positive(wall.lengthIn) ?? room.width;
+      let along = 0;
+      const islandY = Math.min(
+        Math.max(BASE_DEPTH_IN + FLIP_ISLAND_AISLE_CLEARANCE_IN, 0),
+        Math.max(0, room.depth - BASE_DEPTH_IN),
+      );
+      const islandX0 = Math.max(0, (room.width - wallLength) / 2);
+      for (const item of wall.items) {
+        const left = finite(item.leftIn);
+        const width = positive(item.widthIn);
+        if (left == null || width == null) continue;
+        if (item.kind === "sink" || item.kind === "unknown" || item.kind === "window" || item.kind === "door_opening") {
+          continue;
+        }
+        const appliance = applianceSpec(item.kind, width);
+        const isCabinet = isPlaceableCabinetKind(item.kind);
+        if (!appliance && !isCabinet) continue;
+        const placement = appliance
+          ? appliance.placement
+          : item.kind === "wall_cabinet" || item.kind === "wall_filler"
+            ? "wall"
+            : item.kind === "tall_cabinet"
+              ? "tall"
+              : "base";
+        if (placement === "wall") continue;
+        const height =
+          appliance?.height ??
+          (placement === "base"
+            ? baseHeight
+            : positive(item.heightIn) ?? DEFAULT_TALL_HEIGHT_IN);
+        const depth =
+          appliance?.depth ?? (placement === "tall" ? TALL_DEPTH_IN : BASE_DEPTH_IN);
+        placedCabinets.push({
+          uid: `flip-item-${item.id ?? `${wall.id}-${placedCabinets.length}`}`,
+          cabinetId: 0,
+          masterCode: appliance?.masterCode ?? cabinetMasterCode(item.kind, width, height),
+          description: item.label,
+          placement,
+          x: round3(islandX0 + Math.max(0, left)),
+          y: round3(islandY),
+          width: round3(width),
+          depth,
+          height: round3(height),
+          rotation: 0,
+          wallId: "island",
+          wallOffset: round3(along),
+          category: isCabinet ? "cabinet" : "appliance",
+        });
+        along += width;
+      }
+      continue;
+    }
+    const side = SIDE_FOR_WALL_KIND[resolvedKind];
     if (!side || usedSides.has(side)) continue;
     const wallLength = positive(wall.lengthIn);
     const sideLength = side === "top" || side === "bottom" ? room.width : room.depth;

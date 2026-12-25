@@ -35,6 +35,18 @@ describe("Flip My Kitchen Phase 1 server guards", () => {
     expect(router).not.toContain("storageKey: row.storageKey");
   });
 
+  it("accepts explicit island, peninsula, and perimeter wall kinds on wall CRUD", () => {
+    const source = read("server/routers/flipMyKitchen.ts");
+    const shared = read("shared/flipMyKitchen.ts");
+    expect(shared).toContain('"island"');
+    expect(shared).toContain('"peninsula"');
+    expect(source).toContain("z.enum(FLIP_WALL_KINDS)");
+    expect(source).toContain("persistFlipWallKind");
+    expect(source).toContain("resolveFlipWallKind");
+    expect(source).toContain("kitchenShape");
+    expect(source).toContain("wallConnections");
+  });
+
   it("opens the designer from photographed walls and skips empty walls without photos", () => {
     const source = read("server/routers/flipMyKitchen.ts");
     const shared = read("shared/flipMyKitchen.ts");

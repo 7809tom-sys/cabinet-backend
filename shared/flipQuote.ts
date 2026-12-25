@@ -26,6 +26,13 @@ import {
   type FlipFront,
   type FlipItemKind,
 } from "./flipLayout";
+import { stitchFlipWallLayout } from "./flipLayoutStitch";
+import { resolveFlipWallKind } from "./flipMyKitchen";
+import {
+  resolveFlipWallGraph,
+  type FlipKitchenShape,
+  type FlipWallConnection,
+} from "./flipWallGraph";
 
 export const FLIP_QUOTE_MARKUP_FLOOR = 0.2;
 export const FLIP_NEW_KITCHEN_LTL_FREIGHT_USD = 800;
@@ -86,6 +93,8 @@ export type FlipQuoteProjectInput = {
   goal?: FlipGoal;
   roomType?: FlipRoomType;
   walls: readonly FlipQuoteWall[];
+  kitchenShape?: FlipKitchenShape | null;
+  wallConnections?: readonly FlipWallConnection[] | null;
 };
 
 export type FlipNeedsInputFlag = {
@@ -195,7 +204,27 @@ export type FlipDesignerHandoff = {
     lengthIn: number | null;
     ceilingHeightIn: number | null;
     items: FlipDesignerHandoffItem[];
+    standalone?: boolean;
   }>;
+    stitch: {
+    corners: Array<{
+      wallIds: [number, number];
+      kinds: [string, string];
+      sharedItemLabels: string[];
+      returnDepthIn: { base: number; upper: number };
+      angleDeg: number;
+    }>;
+    islands: Array<{
+      wallId: number;
+      label: string;
+      standalone: true;
+      aisleClearanceIn: number;
+    }>;
+    uniqueCabinetCount: number;
+  };
+  kitchenShape: FlipKitchenShape;
+  wallConnections: FlipWallConnection[];
+  unconnectedPerimeterWallIds: number[];
 };
 
 function roundMoney(value: number): number {
@@ -301,6 +330,16 @@ type CountedLayout = {
   tallBoxSqFt: number;
 };
 
+function wallsForCounting(
+  walls: readonly FlipQuoteWall[],
+  options?: { kitchenShape?: FlipKitchenShape | null; wallConnections?: readonly FlipWallConnection[] | null },
+): FlipQuoteWall[] {
+  return stitchFlipWallLayout(walls, options).walls.map((wall) => ({
+    ...wall,
+    items: wall.items,
+  }));
+}
+
 function countLayout(walls: readonly FlipQuoteWall[], isAda: boolean): CountedLayout {
   const counts: CountedLayout = {
     baseCabinets: 0,
@@ -319,7 +358,7 @@ function countLayout(walls: readonly FlipQuoteWall[], isAda: boolean): CountedLa
     tallBoxSqFt: 0,
   };
 
-  for (const wall of walls) {
+  for (const wall of wallsForCounting(walls)) {
     for (const item of wall.items) {
       const widthIn = finitePositive(item.widthIn);
       const heightIn = finitePositive(item.heightIn);
@@ -489,7 +528,10 @@ function wallCeiling(wall: FlipQuoteWall, projectCeiling: number | null | undefi
 
 export function buildFlipNewConstructionHandoff(input: FlipQuoteProjectInput): FlipNewConstructionHandoff {
   const isAda = input.isAda === true;
-  const walls = sortedWalls(input.walls);
+  const walls = stitchFlipWallLayout(sortedWalls(input.walls), {
+    kitchenShape: input.kitchenShape,
+    wallConnections: input.wallConnections,
+  }).walls;
   return {
     mode: "new_construction",
     isAda,
@@ -497,7 +539,7 @@ export function buildFlipNewConstructionHandoff(input: FlipQuoteProjectInput): F
     walls: walls.map((wall) => ({
       id: wall.id,
       label: wall.label,
-      kind: wall.kind,
+      kind: resolveFlipWallKind(wall.kind, wall.label),
       widthIn: finitePositive(wall.lengthIn),
       ceilingHeightIn: wallCeiling(wall, input.ceilingHeightIn),
     })),
@@ -544,19 +586,26 @@ export function buildFlipDesignerHandoff(
     roomType: input.roomType ?? "kitchen",
   };
   const mode = designerModeFromGoal(intake.goal, input.mode);
-  const walls = sortedWalls(input.walls);
+  const graph = resolveFlipWallGraph({
+    kitchenShape: input.kitchenShape,
+    wallConnections: input.wallConnections,
+    walls: sortedWalls(input.walls),
+  });
+  const stitched = stitchFlipWallLayout(sortedWalls(input.walls), graph);
+  const islandIds = new Set(stitched.islands.map((island) => island.wallId));
   return {
     mode,
     isAda: intake.isAda,
     roomType: intake.roomType,
     adaNotice: flipAdaNotice(intake.isAda),
     ceilingHeightIn: finitePositive(input.ceilingHeightIn) ?? null,
-    walls: walls.map((wall) => ({
+    walls: stitched.walls.map((wall) => ({
       id: wall.id,
       label: wall.label,
-      kind: wall.kind,
+      kind: resolveFlipWallKind(wall.kind, wall.label),
       lengthIn: finitePositive(wall.lengthIn),
       ceilingHeightIn: wallCeiling(wall, input.ceilingHeightIn),
+      standalone: islandIds.has(wall.id) ? true : undefined,
       items: sortedItems(wall.items).map((item) => ({
         id: item.id ?? null,
         kind: item.kind,
@@ -568,6 +617,25 @@ export function buildFlipDesignerHandoff(
         needsInput: item.needsInput,
       })),
     })),
+    stitch: {
+      corners: stitched.corners.map((corner) => ({
+        wallIds: corner.wallIds,
+        kinds: corner.kinds,
+        sharedItemLabels: corner.sharedItems.map((item) => item.keepItem.label),
+        returnDepthIn: corner.returnDepthIn,
+        angleDeg: corner.angleDeg,
+      })),
+      islands: stitched.islands.map((island) => ({
+        wallId: island.wallId,
+        label: island.label,
+        standalone: true as const,
+        aisleClearanceIn: island.aisleClearanceIn,
+      })),
+      uniqueCabinetCount: stitched.uniqueCabinetCount,
+    },
+    kitchenShape: graph.kitchenShape,
+    wallConnections: graph.wallConnections,
+    unconnectedPerimeterWallIds: graph.unconnectedPerimeterWallIds,
   };
 }
 
