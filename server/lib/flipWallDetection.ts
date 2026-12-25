@@ -8,6 +8,7 @@ import {
   FLIP_ITEM_KIND_LABELS,
   type FlipBoundingBox,
   type FlipCeilingSource,
+  type FlipDesignSuggestion,
   type FlipDetectedItem,
   type FlipFront,
   type FlipFrontKind,
@@ -19,6 +20,7 @@ import {
   calibrateFlipKitchenDetection,
   type FlipMappedFiducial,
 } from "./flipKitchenCalibration";
+import { buildFlipDesignSuggestions } from "./flipDesignSuggestions";
 
 /**
  * Phase 2 wall detection. The model returns photo-space boxes and the wall's
@@ -757,6 +759,7 @@ export type FlipPreparedAdjacentWall = {
   wallQuad: FlipWallQuad;
   notes: string[];
   items: FlipPreparedItem[];
+  designSuggestions: FlipDesignSuggestion[];
 } & FlipAngleShotFields;
 
 export type FlipPreparedDetection = {
@@ -770,6 +773,7 @@ export type FlipPreparedDetection = {
   notes: string[];
   items: FlipPreparedItem[];
   adjacentWalls: FlipPreparedAdjacentWall[];
+  designSuggestions: FlipDesignSuggestion[];
 } & FlipAngleShotFields;
 
 export type BuildFlipDetectionInput = {
@@ -1045,6 +1049,7 @@ function buildPreparedFlipWallPlane(
     notes.push(FLIP_ADA_NOTICE);
   }
   const calibratedWallLengthIn = calibrated.wallLengthIn ?? wallLengthIn;
+  const designSuggestions = buildFlipDesignSuggestions(calibrated.items);
 
   return {
     tapeLengthIn: roundInches(calibratedWallLengthIn),
@@ -1056,6 +1061,7 @@ function buildPreparedFlipWallPlane(
     wallQuad,
     notes,
     items: calibrated.items,
+    designSuggestions,
   };
 }
 
@@ -1109,6 +1115,7 @@ export function buildFlipWallDetection(
         wallQuad: prepared.wallQuad,
         notes: prepared.notes,
         items: prepared.items,
+        designSuggestions: prepared.designSuggestions,
         ...defaultFlipAngleShotFields(),
       });
     } catch (error) {

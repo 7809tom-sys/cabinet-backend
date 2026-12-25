@@ -220,12 +220,31 @@ export type FlipCeilingSource = "customer" | "ai" | "default";
 
 export type FlipCameraAngle = "straight_on" | "slight_angle" | "angled";
 
+export type FlipDesignSuggestionKind = "replace_upper_eliminate_filler";
+
+export interface FlipDesignSuggestion {
+  id: string;
+  kind: FlipDesignSuggestionKind;
+  title: string;
+  summary: string;
+  currentItemLabel: string;
+  currentWidthIn: number;
+  suggestedWidthIn: number;
+  fillerLabel?: string | null;
+  fillerWidthIn: number;
+  remainingFillerIn: number;
+  matchingBaseLabel?: string | null;
+  matchingBaseWidthIn?: number | null;
+  leftIn: number;
+}
+
 export type FlipDetectionSummary = {
   cameraAngle: FlipCameraAngle;
   isAngleShot: boolean;
   angleShotReason: string | null;
   angleWarning: string | null;
   warnings: string[];
+  designSuggestions: FlipDesignSuggestion[];
 };
 
 export type FlipWallDetection = {
@@ -245,6 +264,7 @@ export type FlipWallDetection = {
   angleShotReason: string | null;
   angleWarning: string | null;
   detectionSummary: FlipDetectionSummary;
+  designSuggestions: FlipDesignSuggestion[];
   error: string | null;
   stale: boolean;
   staleReasons: string[];

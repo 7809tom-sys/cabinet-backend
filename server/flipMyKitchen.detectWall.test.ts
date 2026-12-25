@@ -121,12 +121,25 @@ describe("Flip My Kitchen photo-only wall detection", () => {
     expect(source).toContain("cameraAngle: prepared.cameraAngle");
     expect(source).toContain("angleWarning: prepared.angleWarning");
     expect(source).toContain("warnings: prepared.warnings");
-    expect(source).toContain("detectionSummary: flipDetectionSummary(prepared)");
+    expect(source).toContain("detectionSummary: flipDetectionSummary(prepared, prepared.designSuggestions)");
     expect(source).toContain("withFlipAngleDetectionNotes(prepared.notes, prepared)");
     expect(source).toContain("readFlipAngleFromNotes");
     expect(layout).toContain("angleWarning: string | null");
     expect(layout).toContain("isAngleShot: boolean");
     expect(layout).toContain("detectionSummary: FlipDetectionSummary");
+  });
+
+  it("exposes designSuggestions on detectWall, detectionSummary, and the getProject wall payload", () => {
+    const source = read("server/routers/flipMyKitchen.ts");
+    const layout = read("shared/flipLayout.ts");
+    const detector = read("server/lib/flipWallDetection.ts");
+    expect(source).toContain("designSuggestions: prepared.designSuggestions");
+    expect(source).toContain("flipDetectionSummary(prepared, prepared.designSuggestions)");
+    expect(source).toContain("designSuggestions: detection?.designSuggestions ?? []");
+    expect(source).toContain("buildFlipDesignSuggestions(items)");
+    expect(detector).toContain("buildFlipDesignSuggestions(calibrated.items)");
+    expect(layout).toContain("designSuggestions: FlipDesignSuggestion[]");
+    expect(layout).toContain('kind: FlipDesignSuggestionKind');
   });
 });
 
