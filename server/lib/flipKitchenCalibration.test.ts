@@ -1433,4 +1433,85 @@ describe("Phase 2 live-test calibration regressions", () => {
     expect(dishwasher.needsInput).toBe(true);
     expect(dishwasher.needsInputReason).toContain("18–24 in");
   });
+
+  it("drops a partial right-edge doorway instead of clamping it inward over cabinets", () => {
+    const result = calibrateFlipKitchenDetection({
+      items: [
+        item({ kind: "base_cabinet", label: "B15-right", leftIn: 98, widthIn: 15 }),
+        item({ kind: "base_cabinet", label: "B24-right", leftIn: 113, widthIn: 24 }),
+        item({
+          kind: "wall_cabinet",
+          label: "W30-right",
+          leftIn: 98,
+          widthIn: 30,
+          heightIn: 30,
+          bottomIn: 54,
+        }),
+        item({
+          kind: "door_opening",
+          label: "Partial doorway",
+          leftIn: 135,
+          widthIn: 32,
+          heightIn: 80,
+          bottomIn: 0,
+          aiLeftIn: 135,
+          aiWidthIn: 32,
+          bbox: [0.938, 0.365, 0.06, 0.585],
+          notes: "Partial view of doorway at right edge of wall",
+        }),
+      ],
+      wallLengthIn: 140,
+      wallHeightIn: 96,
+    });
+    expect(result.items.some((entry) => entry.kind === "door_opening")).toBe(false);
+    expect(result.items.some((entry) => entry.leftIn === 108 && entry.widthIn === 32)).toBe(false);
+    const rightBase = byLabel(result.items, "B24-right");
+    expect((rightBase.leftIn ?? 0) + (rightBase.widthIn ?? 0)).toBeGreaterThan(120);
+    expect(result.items.filter((entry) => entry.kind === "base_cabinet").length).toBe(2);
+  });
+
+  it("never leaves a cabinet overlapping a genuine in-wall door opening", () => {
+    const result = calibrateFlipKitchenDetection({
+      items: [
+        item({ kind: "base_cabinet", label: "B24-left", leftIn: 0, widthIn: 24 }),
+        item({
+          kind: "door_opening",
+          label: "Hall door",
+          leftIn: 48,
+          widthIn: 36,
+          heightIn: 80,
+          bottomIn: 0,
+        }),
+        item({ kind: "base_cabinet", label: "B30-over-door", leftIn: 54, widthIn: 30 }),
+        item({
+          kind: "wall_cabinet",
+          label: "W30-over-door",
+          leftIn: 50,
+          widthIn: 30,
+          heightIn: 30,
+          bottomIn: 54,
+        }),
+        item({ kind: "base_cabinet", label: "B24-right", leftIn: 108, widthIn: 24 }),
+      ],
+      wallLengthIn: 144,
+      wallHeightIn: 96,
+    });
+    const door = result.items.find((entry) => entry.kind === "door_opening");
+    expect(door).toBeTruthy();
+    expect(door?.leftIn).toBe(48);
+    expect(door?.widthIn).toBe(36);
+    const doorLeft = door!.leftIn ?? 0;
+    const doorRight = doorLeft + (door!.widthIn ?? 0);
+    for (const cabinet of result.items.filter(
+      (entry) =>
+        entry.kind === "base_cabinet" ||
+        entry.kind === "wall_cabinet" ||
+        entry.kind === "tall_cabinet",
+    )) {
+      const left = cabinet.leftIn ?? 0;
+      const right = left + (cabinet.widthIn ?? 0);
+      const overlap = Math.min(right, doorRight) - Math.max(left, doorLeft);
+      expect(overlap).toBeLessThanOrEqual(0.25);
+    }
+  });
 });

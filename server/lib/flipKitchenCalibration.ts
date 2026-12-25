@@ -134,6 +134,14 @@ const HOOD_BARRIER_NOTE =
   "Upper cabinet was trimmed or shifted so it no longer overlaps a range hood or microwave.";
 const BASE_SLIVER_NOTE =
   "A base-row remnant narrower than 6 in was dropped after wall clamping.";
+const PARTIAL_EDGE_OPENING_NOTE =
+  "A partial doorway or window at the wall edge was dropped instead of being shifted over cabinets.";
+const DOOR_CABINET_CLEAR_NOTE =
+  "A cabinet was moved or removed so it no longer covers a door opening.";
+const PARTIAL_EDGE_OPENING_IN = 12;
+const PARTIAL_EDGE_BBOX_WIDTH = 0.12;
+const DOOR_OVERLAP_MIN_IN = 0.25;
+const DOOR_SHIFT_MIN_REMAIN_IN = 6;
 const UPPER_RECLASS_NOTE =
   "An upper or over-appliance cabinet was lifted off the floor.";
 const FRIDGE_WIDTH_REASON =
@@ -1656,7 +1664,7 @@ function dropBaseRowSlivers(
   clampEveryItemToWall(items, wallLengthIn);
   const drop = new Set<FlipPreparedItem>();
   for (const item of items) {
-    if (isLocked(item)) continue;
+    if (isLocked(item) || item.kind === "window" || item.kind === "door_opening") continue;
     if (!hasSize(item)) {
       const width = typeof item.widthIn === "number" && Number.isFinite(item.widthIn) ? item.widthIn : null;
       if (width != null && width <= BASE_EDGE_SLIVER_MAX_IN && !isFillerLike(item) && typeof item.leftIn === "number") {
@@ -1682,7 +1690,7 @@ function dropBaseRowSlivers(
   }
   const kept = items.filter((item) => !drop.has(item));
   for (const item of kept) {
-    if (!hasSize(item) || isLocked(item)) continue;
+    if (!hasSize(item) || isLocked(item) || item.kind === "window" || item.kind === "door_opening") continue;
     if (item.leftIn < 0) item.leftIn = 0;
     if (itemRight(item) > wallLengthIn + 0.001) {
       if (item.widthIn <= wallLengthIn) {
@@ -1942,6 +1950,241 @@ function flagEdgeCroppedAppliances(
   }
 }
 
+function isOpeningKind(kind: FlipPreparedItem["kind"]): boolean {
+  return kind === "door_opening" || kind === "window";
+}
+
+function isCabinetLikeKind(kind: FlipPreparedItem["kind"], label = ""): boolean {
+  if (
+    kind === "base_cabinet" ||
+    kind === "wall_cabinet" ||
+    kind === "tall_cabinet" ||
+    kind === "base_filler" ||
+    kind === "wall_filler" ||
+    kind === "end_panel"
+  ) {
+    return true;
+  }
+  return /\b(sink[- ]base|vanity[- ]base)\b/i.test(label);
+}
+
+function isCabinetOrAppliance(item: FlipPreparedItem): boolean {
+  if (isCabinetLikeKind(item.kind, item.label)) return true;
+  return (
+    item.kind === "range" ||
+    item.kind === "refrigerator" ||
+    item.kind === "dishwasher" ||
+    item.kind === "hood" ||
+    item.kind === "microwave" ||
+    item.kind === "sink"
+  );
+}
+
+function openingAiLeft(item: FlipPreparedItem): number {
+  if (typeof item.aiLeftIn === "number" && Number.isFinite(item.aiLeftIn)) return item.aiLeftIn;
+  return typeof item.leftIn === "number" && Number.isFinite(item.leftIn) ? item.leftIn : 0;
+}
+
+function openingAiWidth(item: FlipPreparedItem): number {
+  if (typeof item.aiWidthIn === "number" && Number.isFinite(item.aiWidthIn) && item.aiWidthIn > 0) {
+    return item.aiWidthIn;
+  }
+  return typeof item.widthIn === "number" && Number.isFinite(item.widthIn) ? item.widthIn : 0;
+}
+
+function bboxAtPhotoEdge(bbox: FlipPreparedItem["bbox"], edge: "left" | "right"): boolean {
+  if (!bbox || bbox.length !== 4) return false;
+  const [x, , width] = bbox;
+  if (![x, width].every((value) => Number.isFinite(value))) return false;
+  if (width >= PARTIAL_EDGE_BBOX_WIDTH) return false;
+  if (edge === "right") return x + width >= 0.98 || x >= 0.88;
+  return x <= 0.02;
+}
+
+function spanOverlapsItem(
+  leftIn: number,
+  widthIn: number,
+  other: FlipPreparedItem,
+): boolean {
+  if (!hasSize(other)) return false;
+  const overlap = Math.max(0, Math.min(leftIn + widthIn, itemRight(other)) - Math.max(leftIn, other.leftIn));
+  return overlap > DOOR_OVERLAP_MIN_IN;
+}
+
+function clampedOpeningLeft(item: FlipPreparedItem, wallLengthIn: number): number {
+  if (!hasSize(item)) return 0;
+  if (item.widthIn > wallLengthIn) return 0;
+  if (item.leftIn < 0) return 0;
+  if (itemRight(item) > wallLengthIn) return Math.max(0, wallLengthIn - item.widthIn);
+  return item.leftIn;
+}
+
+function openingClampWouldOverlapOccupants(
+  item: FlipPreparedItem,
+  items: readonly FlipPreparedItem[],
+  wallLengthIn: number,
+): boolean {
+  if (!hasSize(item)) return false;
+  const nextLeft = clampedOpeningLeft(item, wallLengthIn);
+  const nextWidth = item.widthIn > wallLengthIn ? wallLengthIn : item.widthIn;
+  if (Math.abs(nextLeft - item.leftIn) < 0.001 && itemRight(item) <= wallLengthIn + 0.001 && item.leftIn >= -0.001) {
+    return false;
+  }
+  return items.some((other) => {
+    if (other === item || !hasSize(other) || !isCabinetOrAppliance(other)) return false;
+    return spanOverlapsItem(nextLeft, nextWidth, other);
+  });
+}
+
+function isPartialRightEdgeOpening(item: FlipPreparedItem, wallLengthIn: number): boolean {
+  const aiLeft = openingAiLeft(item);
+  const aiWidth = openingAiWidth(item);
+  const overflows = aiLeft + aiWidth > wallLengthIn + 0.001 || (hasSize(item) && itemRight(item) > wallLengthIn + 0.001);
+  if (aiLeft >= wallLengthIn - PARTIAL_EDGE_OPENING_IN) return true;
+  return overflows && bboxAtPhotoEdge(item.bbox, "right");
+}
+
+function isPartialLeftEdgeOpening(item: FlipPreparedItem): boolean {
+  const aiLeft = openingAiLeft(item);
+  if (aiLeft < 0) return true;
+  return hasSize(item) && item.leftIn < 0;
+}
+
+/**
+ * Keep genuine in-wall openings, but drop a partial edge doorway/window when
+ * clamping it inward would land on detected cabinets or appliances.
+ */
+export function resolveFlipOpeningsOnWall(
+  items: FlipPreparedItem[],
+  wallLengthIn: number,
+  notes: string[],
+): FlipPreparedItem[] {
+  const drop = new Set<FlipPreparedItem>();
+  for (const item of items) {
+    if (!isOpeningKind(item.kind) || isLocked(item) || !hasSize(item)) continue;
+    const partialRight = isPartialRightEdgeOpening(item, wallLengthIn);
+    const partialLeft = isPartialLeftEdgeOpening(item);
+    if ((partialRight || partialLeft) && openingClampWouldOverlapOccupants(item, items, wallLengthIn)) {
+      drop.add(item);
+      continue;
+    }
+    if (item.widthIn > wallLengthIn) {
+      item.leftIn = 0;
+      setWidth(item, wallLengthIn);
+      continue;
+    }
+    if (item.leftIn < 0) item.leftIn = 0;
+    if (itemRight(item) > wallLengthIn + 0.001) {
+      item.leftIn = roundInches(Math.max(0, wallLengthIn - item.widthIn));
+    }
+  }
+  if (drop.size === 0) return items;
+  pushNote(notes, PARTIAL_EDGE_OPENING_NOTE);
+  return items.filter((item) => !drop.has(item));
+}
+
+function sameLayerCollision(
+  mover: FlipPreparedItem,
+  items: readonly FlipPreparedItem[],
+  leftIn: number,
+): boolean {
+  if (!hasSize(mover)) return false;
+  const right = leftIn + mover.widthIn;
+  return items.some((other) => {
+    if (other === mover || !hasSize(other) || isOpeningKind(other.kind) || other.kind === "sink") return false;
+    if (flipItemDepthPlane(other.kind) !== flipItemDepthPlane(mover.kind) && other.kind !== "tall_cabinet" && mover.kind !== "tall_cabinet") {
+      return false;
+    }
+    const overlap = Math.max(0, Math.min(right, itemRight(other)) - Math.max(leftIn, other.leftIn));
+    return overlap > DOOR_OVERLAP_MIN_IN;
+  });
+}
+
+function tryShiftCabinetClearOfDoor(
+  cabinet: FlipPreparedItem,
+  door: FlipPreparedItem,
+  items: readonly FlipPreparedItem[],
+  wallLengthIn: number,
+): boolean {
+  if (!hasSize(cabinet) || !hasSize(door) || isLocked(cabinet)) return false;
+  const width = cabinet.widthIn;
+  const leftSlot = roundInches(door.leftIn - width);
+  const rightSlot = roundInches(itemRight(door));
+  const preferLeft = cabinet.leftIn + width / 2 <= door.leftIn + door.widthIn / 2;
+  const tryLeft = (): boolean => {
+    if (leftSlot < -0.001) return false;
+    if (sameLayerCollision(cabinet, items, leftSlot)) return false;
+    cabinet.leftIn = roundInches(Math.max(0, leftSlot));
+    return true;
+  };
+  const tryRight = (): boolean => {
+    if (rightSlot + width > wallLengthIn + 0.001) return false;
+    if (sameLayerCollision(cabinet, items, rightSlot)) return false;
+    cabinet.leftIn = rightSlot;
+    return true;
+  };
+  return preferLeft ? tryLeft() || tryRight() : tryRight() || tryLeft();
+}
+
+/**
+ * Hard rule: no cabinet may occupy a genuine in-wall door opening.
+ * Shift the cabinet clear when a free slot exists; otherwise drop it.
+ */
+export function keepCabinetsClearOfDoorOpenings(
+  items: FlipPreparedItem[],
+  wallLengthIn: number,
+  notes: string[],
+): FlipPreparedItem[] {
+  const doors = items.filter(
+    (item) =>
+      item.kind === "door_opening" &&
+      hasSize(item) &&
+      item.leftIn >= -0.001 &&
+      itemRight(item) <= wallLengthIn + 0.001,
+  );
+  if (doors.length === 0) return items;
+  const drop = new Set<FlipPreparedItem>();
+  let changed = false;
+  for (const door of doors) {
+    if (!hasSize(door)) continue;
+    for (const cabinet of items) {
+      if (drop.has(cabinet) || !isCabinetLikeKind(cabinet.kind, cabinet.label) || !hasSize(cabinet)) continue;
+      if (!spanOverlapsItem(cabinet.leftIn, cabinet.widthIn, door)) continue;
+      if (tryShiftCabinetClearOfDoor(cabinet, door, items, wallLengthIn)) {
+        appendItemNote(cabinet, DOOR_CABINET_CLEAR_NOTE);
+        changed = true;
+        continue;
+      }
+      if (isLocked(cabinet)) {
+        cabinet.needsInput = true;
+        appendNeedsInputReason(cabinet, DOOR_CABINET_CLEAR_NOTE);
+        changed = true;
+        continue;
+      }
+      const leftRemain = roundInches(Math.max(0, door.leftIn - cabinet.leftIn));
+      const rightRemain = roundInches(Math.max(0, itemRight(cabinet) - itemRight(door)));
+      if (leftRemain >= DOOR_SHIFT_MIN_REMAIN_IN && leftRemain >= rightRemain) {
+        setWidth(cabinet, leftRemain);
+        appendItemNote(cabinet, DOOR_CABINET_CLEAR_NOTE);
+        changed = true;
+        continue;
+      }
+      if (rightRemain >= DOOR_SHIFT_MIN_REMAIN_IN) {
+        cabinet.leftIn = roundInches(itemRight(door));
+        setWidth(cabinet, rightRemain);
+        appendItemNote(cabinet, DOOR_CABINET_CLEAR_NOTE);
+        changed = true;
+        continue;
+      }
+      drop.add(cabinet);
+      changed = true;
+    }
+  }
+  if (!changed) return items;
+  pushNote(notes, DOOR_CABINET_CLEAR_NOTE);
+  return items.filter((item) => !drop.has(item));
+}
+
 /**
  * Calibrate AI-detected kitchen items after perspective correction.
  * Original `ai*` measurements stay on each item; live widths and left edges
@@ -2074,6 +2317,8 @@ export function calibrateFlipKitchenDetection(
   items = dropBaseRowSlivers(items, wallLengthIn, notes);
   clampEveryItemToWall(items, wallLengthIn);
   items = dropBaseRowSlivers(items, wallLengthIn, notes);
+  items = resolveFlipOpeningsOnWall(items, wallLengthIn, notes);
+  items = keepCabinetsClearOfDoorOpenings(items, wallLengthIn, notes);
 
   if (notes.length > 0) {
     notes.unshift("Kitchen-logic calibration adjusted the AI estimates; original photo measurements are kept.");
