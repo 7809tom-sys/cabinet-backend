@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { invokeLLM } from "../_core/llm";
 import {
+  buildFlipWallDetection,
   detectFlipWallWithAi,
   flipWallDetectionJsonSchema,
 } from "./flipWallDetection";
@@ -153,5 +154,92 @@ describe("Flip My Kitchen AI wall detection request", () => {
   it("marks the JSON schema as a strict closed object", () => {
     expect(flipWallDetectionJsonSchema.strict).toBe(true);
     expect(flipWallDetectionJsonSchema.schema.additionalProperties).toBe(false);
+  });
+});
+
+describe("Flip My Kitchen Phase 2 calibrated photo guards", () => {
+  beforeEach(() => {
+    mockInvokeLLM.mockReset();
+  });
+
+  it("anchors a short bottom-cropped base height and keeps the cropped door needs-input flag", async () => {
+    mockContent(
+      JSON.stringify({
+        ...aiResponse,
+        items: [
+          {
+            ...aiResponse.items[0],
+            bbox: [0.2, 0.5, 0.2, 0.22],
+            notes: "Floor is cropped off the bottom.",
+            fronts: [
+              {
+                ...aiResponse.items[0]!.fronts[0],
+                bbox: [0.2, 0.5, 0.1, 0.18],
+                needsInput: true,
+                needsInputReason: "Door is cropped at the bottom of the photo.",
+              },
+            ],
+          },
+        ],
+      }),
+    );
+    const result = await detectFlipWallWithAi({
+      imageDataUrl: "data:image/jpeg;base64,AAAA",
+      wallLabel: "Back wall",
+      wallKind: "back",
+      wallLengthIn: 120,
+      ceilingHeightIn: 96,
+    });
+    const layout = buildFlipWallDetection(result, {
+      wallLengthIn: 120,
+      suppliedCeilingHeightIn: 96,
+    });
+    const base = layout.items[0]!;
+    expect(base.kind).toBe("base_cabinet");
+    expect(base.aiHeightIn).toBeLessThan(30);
+    expect(base.heightIn).toBe(34.5);
+    expect(base.bottomIn).toBe(0);
+    expect(base.notes).toContain("Base height anchored to standard 34.5 in");
+    expect(base.fronts[0]!.needsInput).toBe(true);
+    expect(base.fronts[0]!.needsInputReason).toContain("cropped at the bottom");
+    expect(base.fronts[0]!.heightIn).toBeLessThan(30);
+  });
+
+  it("flags a range cropped at the photo edge when the detected width is under 27 in", async () => {
+    mockContent(
+      JSON.stringify({
+        ...aiResponse,
+        items: [
+          {
+            kind: "range",
+            label: "Range",
+            bbox: [0.1, 0.64, 0.153, 0.26],
+            confidence: 0.8,
+            needsInput: false,
+            needsInputReason: "",
+            fronts: [],
+            notes: "Touches the left photo edge.",
+          },
+        ],
+      }),
+    );
+    const result = await detectFlipWallWithAi({
+      imageDataUrl: "data:image/jpeg;base64,AAAA",
+      wallLabel: "Back wall",
+      wallKind: "back",
+      wallLengthIn: 120,
+      ceilingHeightIn: 96,
+    });
+    const layout = buildFlipWallDetection(result, {
+      wallLengthIn: 120,
+      suppliedCeilingHeightIn: 96,
+    });
+    const range = layout.items[0]!;
+    expect(range.kind).toBe("range");
+    expect(range.aiWidthIn).toBeLessThan(27);
+    expect(range.needsInput).toBe(true);
+    expect(range.needsInputReason).toContain(
+      "Appliance appears cropped at the photo edge — confirm full width.",
+    );
   });
 });
