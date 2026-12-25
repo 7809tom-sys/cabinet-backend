@@ -15,6 +15,12 @@ import {
 } from "../../shared/flipIntake";
 import type { FlipBoundingBox, FlipItemKind } from "../../shared/flipLayout";
 import {
+  classifyFlipCornerBase,
+  isFlipBlindCornerItem,
+  isFlipEasyReachItem,
+  isFlipLazySusanItem,
+} from "../../shared/flipBlindCorner";
+import {
   FLIP_ISLAND_AISLE_CLEARANCE_IN,
   stitchFlipWallLayout,
 } from "../../shared/flipLayoutStitch";
@@ -176,11 +182,15 @@ function roundedWidthCode(width: number): string {
   return String(Math.max(1, Math.round(width)));
 }
 
-function cabinetMasterCode(kind: string, width: number, height: number): string {
+function cabinetMasterCode(kind: string, width: number, height: number, label = ""): string {
   const w = roundedWidthCode(width);
   if (kind === "wall_cabinet" || kind === "wall_filler") return `W${w}${Math.max(1, Math.round(height))}`;
   if (kind === "tall_cabinet") return `T${w}${Math.max(1, Math.round(height))}`;
   if (kind === "base_filler" || kind === "end_panel") return `BF${w}`;
+  const cornerClass = classifyFlipCornerBase({ kind, label });
+  if (cornerClass === "blind_corner" || isFlipBlindCornerItem({ kind, label })) return `BBC${w}`;
+  if (cornerClass === "lazy_susan" || isFlipLazySusanItem({ kind, label })) return `LS${w}`;
+  if (cornerClass === "easy_reach" || isFlipEasyReachItem({ kind, label })) return `ERB${w}`;
   return `B${w}`;
 }
 
@@ -328,7 +338,7 @@ export function buildFlipDesignerLayout(input: {
         placedCabinets.push({
           uid: `flip-item-${item.id ?? `${wall.id}-${placedCabinets.length}`}`,
           cabinetId: 0,
-          masterCode: appliance?.masterCode ?? cabinetMasterCode(item.kind, width, height),
+          masterCode: appliance?.masterCode ?? cabinetMasterCode(item.kind, width, height, item.label),
           description: item.label,
           placement,
           x: round3(islandX0 + Math.max(0, left)),
@@ -413,7 +423,7 @@ export function buildFlipDesignerLayout(input: {
       placedCabinets.push({
         uid: `flip-item-${item.id ?? `${wall.id}-${placedCabinets.length}`}`,
         cabinetId: 0,
-        masterCode: appliance?.masterCode ?? cabinetMasterCode(item.kind, width, height),
+        masterCode: appliance?.masterCode ?? cabinetMasterCode(item.kind, width, height, item.label),
         description: item.label,
         placement,
         x: spot.x,

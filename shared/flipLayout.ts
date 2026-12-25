@@ -116,6 +116,25 @@ export const FLIP_STANDARD_SINK_BASE_WIDTH_IN = 36;
 export const FLIP_NEMA_SINGLE_GANG_WIDTH_IN = 2.75;
 export const FLIP_NEMA_SINGLE_GANG_HEIGHT_IN = 4.5;
 
+/**
+ * Corner-base classification lives on the item label. Detected-item `kind`
+ * stays on the existing DB enum (`base_cabinet`) so this rule needs no DDL.
+ */
+export const FLIP_CORNER_BASE_CLASSES = [
+  "easy_reach",
+  "lazy_susan",
+  "blind_corner",
+  "base",
+] as const;
+export type FlipCornerBaseClass = (typeof FLIP_CORNER_BASE_CLASSES)[number];
+
+/** Easy Reach / Lazy Susan need this much run on BOTH legs of a 90° inside corner. */
+export const FLIP_EASY_REACH_CORNER_MIN_IN = 33;
+/** Blind Corner return: 24 in perpendicular base depth + 3 in corner filler. */
+export const FLIP_BLIND_CORNER_RETURN_LEG_IN = 27;
+export const FLIP_BLIND_CORNER_FILLER_IN = 3;
+export const FLIP_CORNER_BASE_MIN_WIDTH_IN = 24;
+
 export const FLIP_BASE_PLANE_KINDS: readonly FlipItemKind[] = [
   "base_cabinet",
   "tall_cabinet",
