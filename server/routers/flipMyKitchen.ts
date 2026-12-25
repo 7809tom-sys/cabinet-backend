@@ -1,25 +1,31 @@
 /**
- * Flip My Kitchen — Phase 1 API.
+ * Flip My Kitchen — Phase 2 API.
  *
- * This is the private-test foundation and the photo/check-screen flow:
+ * Phase 1 is the private-test foundation and the photo/check-screen flow:
  *  - two owner-controlled Off/Test/On switches;
  *  - owner-added testers, checked by login;
  *  - private wall photos with EXIF stripped and a signed-URL read path;
  *  - per-wall tape measurements and confirmations;
  *  - opening a confirmed rectangle in the existing Designer.
  *
- * Automatic detection, cabinet generation, reface pricing and checkout are
- * later phases. They must read these same switch and confirmation records.
+ * Phase 2 adds private AI wall detection with perspective correction and item
+ * confidence, needs-input review, front-level confidence, gap checks, customer
+ * edits, and detected windows/door openings in the existing room format.
+ *
+ * Cabinet generation, Instant Design, pricing and checkout remain Phase 3.
+ * They read these same switch, confirmation and detection records.
  */
 import { randomUUID } from "node:crypto";
 import { TRPCError } from "@trpc/server";
 import { and, asc, desc, eq, or } from "drizzle-orm";
 import { z } from "zod";
 import {
+  flipDetectedItems,
   flipFeatureSettings,
   flipPhotos,
   flipProjects,
   flipTesters,
+  flipWallDetections,
   flipWalls,
   kitchenDesigns,
   users,
@@ -34,12 +40,34 @@ import {
   type FlipFeatureState,
   type FlipWallKind,
 } from "@shared/flipMyKitchen";
+import {
+  FLIP_CABINET_KINDS,
+  FLIP_FRONT_KINDS,
+  FLIP_ITEM_KINDS,
+  type FlipBoundingBox,
+  type FlipCeilingSource,
+  type FlipDetectedItem,
+  type FlipFront,
+  type FlipFrontKind,
+  type FlipItemKind,
+  type FlipWallDetection,
+} from "@shared/flipLayout";
 import { adminProcedure, protectedProcedure, publicProcedure, router } from "../_core/trpc";
 import { getDb, isOwnerIdentity } from "../db";
 import { processFlipPhotoBuffer } from "../lib/flipPhoto";
 import {
+  buildFlipWallDetection,
+  detectFlipWallWithAi,
+  FLIP_WALL_DETECTION_MODEL,
+  FLIP_WALL_DETECTION_PROMPT_VERSION,
+  MAX_FLIP_FRONTS_PER_CABINET,
+  MAX_FLIP_ITEMS_PER_WALL,
+  type FlipPreparedDetection,
+} from "../lib/flipWallDetection";
+import {
   PRIVATE_BUCKET,
   storageDeleteFromBucket,
+  storageFetchObject,
   storageGetSignedUrl,
   storagePut,
 } from "../storage";
@@ -53,6 +81,8 @@ type FlipPhotoView = Pick<
   typeof flipPhotos.$inferSelect,
   "id" | "projectId" | "wallId" | "kind" | "mimeType" | "sizeBytes" | "width" | "height" | "createdAt"
 >;
+type FlipWallDetectionRow = typeof flipWallDetections.$inferSelect;
+type FlipDetectedItemRow = typeof flipDetectedItems.$inferSelect;
 
 const featureStateInput = z.enum(FLIP_FEATURE_STATES);
 const wallKindInput = z.enum(FLIP_WALL_KINDS);
@@ -203,8 +233,274 @@ async function ownedWall(db: Database, projectId: number, wallId: number) {
   return wall;
 }
 
+function flipItemView(row: FlipDetectedItemRow): FlipDetectedItem {
+  return {
+    id: row.id,
+    kind: row.kind,
+    label: row.label,
+    leftIn: numeric(row.leftIn),
+    widthIn: numeric(row.widthIn),
+    heightIn: numeric(row.heightIn),
+    bottomIn: numeric(row.bottomIn),
+    aiLeftIn: numeric(row.aiLeftIn),
+    aiWidthIn: numeric(row.aiWidthIn),
+    aiHeightIn: numeric(row.aiHeightIn),
+    aiBottomIn: numeric(row.aiBottomIn),
+    confidence: numeric(row.confidence) ?? 0,
+    needsInput: row.needsInput,
+    needsInputReason: row.needsInputReason,
+    tapeConfirmed: row.tapeConfirmed,
+    source: row.source,
+    fronts: Array.isArray(row.fronts) ? (row.fronts as FlipFront[]) : [],
+    notes: row.notes,
+    bbox: row.bbox,
+  };
+}
+
+function detectionStaleReasons(
+  row: FlipWallDetectionRow,
+  wall: typeof flipWalls.$inferSelect,
+  project: typeof flipProjects.$inferSelect,
+  currentPhotoId: number | null,
+): string[] {
+  if (row.status !== "complete") return [];
+  const reasons: string[] = [];
+  const wallLength = numeric(wall.lengthIn);
+  const detectedLength = numeric(row.tapeLengthIn);
+  if (!wall.tapeConfirmed) reasons.push("The wall is not marked tape-confirmed.");
+  if (
+    wallLength == null ||
+    detectedLength == null ||
+    Math.abs(wallLength - detectedLength) > 0.01
+  ) {
+    reasons.push("The wall length changed since detection.");
+  }
+  if (row.photoId != null && currentPhotoId !== row.photoId) {
+    reasons.push("The wall photo changed since detection.");
+  }
+  const currentCeiling = numeric(project.ceilingHeightIn);
+  const detectedCeiling = numeric(row.ceilingHeightIn);
+  if (
+    currentCeiling != null &&
+    detectedCeiling != null &&
+    Math.abs(currentCeiling - detectedCeiling) > 0.01
+  ) {
+    reasons.push("The ceiling height changed since detection.");
+  }
+  return reasons;
+}
+
+function flipDetectionView(
+  row: FlipWallDetectionRow,
+  itemRows: FlipDetectedItemRow[],
+  wall: typeof flipWalls.$inferSelect,
+  project: typeof flipProjects.$inferSelect,
+  currentPhotoId: number | null,
+): FlipWallDetection {
+  const staleReasons = detectionStaleReasons(row, wall, project, currentPhotoId);
+  return {
+    id: row.id,
+    status: row.status,
+    photoId: row.photoId,
+    wallQuad: row.wallQuad,
+    tapeLengthIn: numeric(row.tapeLengthIn),
+    ceilingHeightIn: numeric(row.ceilingHeightIn),
+    ceilingConfidence: numeric(row.ceilingConfidence),
+    ceilingSource: row.ceilingSource as FlipCeilingSource,
+    wallConfidence: numeric(row.wallConfidence),
+    notes: Array.isArray(row.notes) ? row.notes : [],
+    error: row.error,
+    stale: staleReasons.length > 0,
+    staleReasons,
+    items: itemRows.map(flipItemView),
+  };
+}
+
+async function deleteWallDetection(db: Database, wallId: number): Promise<void> {
+  await db.delete(flipDetectedItems).where(eq(flipDetectedItems.wallId, wallId));
+  await db.delete(flipWallDetections).where(eq(flipWallDetections.wallId, wallId));
+}
+
+function decimalOrNull(value: number | null): string | null {
+  return value == null ? null : value.toFixed(3);
+}
+
+function sanitizeReason(value: string | null | undefined): string | null {
+  const trimmed = (value ?? "").trim();
+  return trimmed ? trimmed.slice(0, 500) : null;
+}
+
+function confidenceString(value: number): string {
+  return Math.max(0, Math.min(1, value)).toFixed(4);
+}
+
+async function replaceWallDetection(
+  db: Database,
+  input: {
+    projectId: number;
+    wallId: number;
+    photoId: number;
+    prepared: FlipPreparedDetection;
+  },
+): Promise<void> {
+  const now = new Date();
+  const { prepared } = input;
+  await db.transaction(async (tx) => {
+    const [existing] = await tx
+      .select({ id: flipWallDetections.id })
+      .from(flipWallDetections)
+      .where(eq(flipWallDetections.wallId, input.wallId))
+      .limit(1);
+    let detectionId: number;
+    if (existing) {
+      detectionId = existing.id;
+      await tx
+        .update(flipWallDetections)
+        .set({
+          projectId: input.projectId,
+          photoId: input.photoId,
+          status: "complete",
+          tapeLengthIn: decimalOrNull(prepared.tapeLengthIn),
+          ceilingHeightIn: decimalOrNull(prepared.ceilingHeightIn),
+          ceilingConfidence: confidenceString(prepared.ceilingConfidence),
+          ceilingSource: prepared.ceilingSource,
+          wallConfidence: confidenceString(prepared.wallConfidence),
+          wallQuad: prepared.wallQuad,
+          notes: prepared.notes,
+          model: FLIP_WALL_DETECTION_MODEL,
+          promptVersion: FLIP_WALL_DETECTION_PROMPT_VERSION,
+          error: null,
+          lastAttemptAt: now,
+          updatedAt: now,
+        })
+        .where(eq(flipWallDetections.id, detectionId));
+      await tx.delete(flipDetectedItems).where(eq(flipDetectedItems.wallId, input.wallId));
+    } else {
+      const result = await tx.insert(flipWallDetections).values({
+        projectId: input.projectId,
+        wallId: input.wallId,
+        photoId: input.photoId,
+        status: "complete",
+        tapeLengthIn: decimalOrNull(prepared.tapeLengthIn),
+        ceilingHeightIn: decimalOrNull(prepared.ceilingHeightIn),
+        ceilingConfidence: confidenceString(prepared.ceilingConfidence),
+        ceilingSource: prepared.ceilingSource,
+        wallConfidence: confidenceString(prepared.wallConfidence),
+        wallQuad: prepared.wallQuad,
+        notes: prepared.notes,
+        model: FLIP_WALL_DETECTION_MODEL,
+        promptVersion: FLIP_WALL_DETECTION_PROMPT_VERSION,
+        error: null,
+        lastAttemptAt: now,
+      });
+      detectionId = Number((result as unknown as [{ insertId: number }])[0].insertId);
+    }
+    if (prepared.items.length > 0) {
+      await tx.insert(flipDetectedItems).values(
+        prepared.items.map((item, index) => ({
+          projectId: input.projectId,
+          wallId: input.wallId,
+          detectionId,
+          sortOrder: index,
+          kind: item.kind,
+          label: item.label,
+          leftIn: decimalOrNull(item.leftIn),
+          widthIn: decimalOrNull(item.widthIn),
+          heightIn: decimalOrNull(item.heightIn),
+          bottomIn: decimalOrNull(item.bottomIn),
+          aiLeftIn: decimalOrNull(item.aiLeftIn),
+          aiWidthIn: decimalOrNull(item.aiWidthIn),
+          aiHeightIn: decimalOrNull(item.aiHeightIn),
+          aiBottomIn: decimalOrNull(item.aiBottomIn),
+          confidence: confidenceString(item.confidence),
+          source: item.source,
+          needsInput: item.needsInput,
+          needsInputReason: item.needsInputReason,
+          tapeConfirmed: item.tapeConfirmed,
+          fronts: item.fronts,
+          notes: item.notes,
+          bbox: item.bbox,
+        })),
+      );
+    }
+    await tx
+      .update(flipProjects)
+      .set({ updatedAt: now })
+      .where(eq(flipProjects.id, input.projectId));
+  });
+}
+
+async function recordDetectionFailure(
+  db: Database,
+  input: {
+    projectId: number;
+    wallId: number;
+    photoId: number;
+    tapeLengthIn: number;
+    ceilingHeightIn: number | null;
+    message: string;
+  },
+): Promise<void> {
+  const now = new Date();
+  const [existing] = await db
+    .select({ id: flipWallDetections.id, status: flipWallDetections.status })
+    .from(flipWallDetections)
+    .where(eq(flipWallDetections.wallId, input.wallId))
+    .limit(1);
+  const ceilingSource: FlipCeilingSource = input.ceilingHeightIn != null ? "customer" : "default";
+  if (existing) {
+    await db
+      .update(flipWallDetections)
+      .set({
+        error: input.message,
+        lastAttemptAt: now,
+        model: FLIP_WALL_DETECTION_MODEL,
+        promptVersion: FLIP_WALL_DETECTION_PROMPT_VERSION,
+        updatedAt: now,
+        ...(existing.status === "failed"
+          ? {
+              projectId: input.projectId,
+              photoId: input.photoId,
+              tapeLengthIn: decimalOrNull(input.tapeLengthIn),
+              ceilingHeightIn: decimalOrNull(input.ceilingHeightIn),
+              ceilingSource,
+            }
+          : {}),
+      })
+      .where(eq(flipWallDetections.id, existing.id));
+  } else {
+    await db.insert(flipWallDetections).values({
+      projectId: input.projectId,
+      wallId: input.wallId,
+      photoId: input.photoId,
+      status: "failed",
+      tapeLengthIn: decimalOrNull(input.tapeLengthIn),
+      ceilingHeightIn: decimalOrNull(input.ceilingHeightIn),
+      ceilingSource,
+      error: input.message,
+      lastAttemptAt: now,
+      model: FLIP_WALL_DETECTION_MODEL,
+      promptVersion: FLIP_WALL_DETECTION_PROMPT_VERSION,
+    });
+  }
+}
+
+function userFacingDetectionError(error: unknown): string {
+  const raw = error instanceof Error ? error.message : String(error);
+  if (/GEMINI_API_KEY|not configured/i.test(raw)) {
+    return "AI layout detection is not configured yet. Ask the owner to add the AI key.";
+  }
+  if (/invalid layout|incomplete layout|empty layout/i.test(raw)) {
+    return "The AI returned an unreadable layout. Try a clearer, straight-on photo.";
+  }
+  if (/flip-storage/i.test(raw)) {
+    return "The wall photo could not be read for detection. Try again.";
+  }
+  return "The AI could not read this wall. Try a clearer, straight-on photo.";
+}
+
 async function loadProjectView(db: Database, project: typeof flipProjects.$inferSelect) {
-  const [walls, photos] = await Promise.all([
+  const [walls, photos, detections, detectedItems] = await Promise.all([
     db
       .select()
       .from(flipWalls)
@@ -215,13 +511,44 @@ async function loadProjectView(db: Database, project: typeof flipProjects.$infer
       .from(flipPhotos)
       .where(eq(flipPhotos.projectId, project.id))
       .orderBy(asc(flipPhotos.createdAt), asc(flipPhotos.id)),
+    db
+      .select()
+      .from(flipWallDetections)
+      .where(eq(flipWallDetections.projectId, project.id)),
+    db
+      .select()
+      .from(flipDetectedItems)
+      .where(eq(flipDetectedItems.projectId, project.id))
+      .orderBy(asc(flipDetectedItems.wallId), asc(flipDetectedItems.sortOrder), asc(flipDetectedItems.id)),
   ]);
   const views = photos.map(photoView);
+  const wallPhotos = new Map<number, FlipPhotoView>();
+  for (const view of views) {
+    if (view.kind === "wall" && view.wallId != null && !wallPhotos.has(view.wallId)) {
+      wallPhotos.set(view.wallId, view);
+    }
+  }
+  const detectionByWall = new Map(detections.map((detection) => [detection.wallId, detection]));
+  const itemsByWall = new Map<number, FlipDetectedItemRow[]>();
+  for (const item of detectedItems) {
+    const list = itemsByWall.get(item.wallId) ?? [];
+    list.push(item);
+    itemsByWall.set(item.wallId, list);
+  }
   return {
     project: projectView(project),
     walls: walls.map((wall) => ({
       ...wallView(wall),
       photos: views.filter((photo) => photo.wallId === wall.id),
+      detection: detectionByWall.has(wall.id)
+        ? flipDetectionView(
+            detectionByWall.get(wall.id)!,
+            itemsByWall.get(wall.id) ?? [],
+            wall,
+            project,
+            wallPhotos.get(wall.id)?.id ?? null,
+          )
+        : null,
     })),
     otherPhotos: views.filter((photo) => photo.wallId == null),
   };
@@ -584,6 +911,297 @@ export const flipMyKitchenRouter = router({
         return loadProjectView(db, fresh);
       }),
 
+    detectWall: protectedProcedure
+      .input(z.object({ projectId: z.number().int().positive(), wallId: z.number().int().positive() }))
+      .mutation(async ({ ctx, input }) => {
+        const db = await getDb();
+        if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database not available" });
+        await assertCanUseFeature(db, ctx.user);
+        const project = await ownedProject(db, ctx.user.id, input.projectId);
+        const wall = await ownedWall(db, project.id, input.wallId);
+        const wallLength = numeric(wall.lengthIn);
+        if (wallLength == null || wallLength <= 0 || !wall.tapeConfirmed) {
+          throw new TRPCError({
+            code: "PRECONDITION_FAILED",
+            message: `Measure ${wall.label} with a tape measure and check the confirmation before detecting it.`,
+          });
+        }
+        const [photo] = await db
+          .select()
+          .from(flipPhotos)
+          .where(
+            and(
+              eq(flipPhotos.projectId, project.id),
+              eq(flipPhotos.wallId, wall.id),
+              eq(flipPhotos.kind, "wall"),
+            ),
+          )
+          .orderBy(desc(flipPhotos.createdAt), desc(flipPhotos.id))
+          .limit(1);
+        if (!photo) {
+          throw new TRPCError({
+            code: "PRECONDITION_FAILED",
+            message: `Add a photo for ${wall.label} before detecting it.`,
+          });
+        }
+        const projectCeiling = numeric(project.ceilingHeightIn);
+        let prepared: FlipPreparedDetection;
+        try {
+          let response: Response;
+          try {
+            response = await storageFetchObject(photo.storageKey);
+          } catch {
+            throw new Error("flip-storage: the private wall photo could not be read");
+          }
+          if (!response.ok) throw new Error(`flip-storage: storage returned ${response.status}`);
+          const bytes = Buffer.from(await response.arrayBuffer());
+          if (bytes.length === 0) throw new Error("The wall photo is empty.");
+          const imageDataUrl = `data:${photo.mimeType || "image/jpeg"};base64,${bytes.toString("base64")}`;
+          const ai = await detectFlipWallWithAi({
+            imageDataUrl,
+            wallLabel: wall.label,
+            wallKind: wall.kind,
+            wallLengthIn: wallLength,
+            ceilingHeightIn: projectCeiling,
+          });
+          prepared = buildFlipWallDetection(ai, {
+            wallLengthIn: wallLength,
+            suppliedCeilingHeightIn: projectCeiling,
+          });
+        } catch (error) {
+          console.error("Flip My Kitchen wall detection failed", {
+            projectId: project.id,
+            wallId: wall.id,
+            error: error instanceof Error ? error.message : String(error),
+          });
+          const message = userFacingDetectionError(error);
+          await recordDetectionFailure(db, {
+            projectId: project.id,
+            wallId: wall.id,
+            photoId: photo.id,
+            tapeLengthIn: wallLength,
+            ceilingHeightIn: projectCeiling,
+            message,
+          });
+          throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message });
+        }
+        await replaceWallDetection(db, {
+          projectId: project.id,
+          wallId: wall.id,
+          photoId: photo.id,
+          prepared,
+        });
+        const fresh = await ownedProject(db, ctx.user.id, project.id);
+        return loadProjectView(db, fresh);
+      }),
+
+    saveDetection: protectedProcedure
+      .input(
+        z.object({
+          projectId: z.number().int().positive(),
+          wallId: z.number().int().positive(),
+          items: z
+            .array(
+              z.object({
+                id: z.number().int().positive().optional(),
+                kind: z.enum(FLIP_ITEM_KINDS),
+                label: z.string().trim().min(1).max(160),
+                leftIn: z.number().min(0).max(1200).nullable(),
+                widthIn: z.number().positive().max(1200).nullable(),
+                heightIn: z.number().positive().max(240).nullable(),
+                bottomIn: z.number().min(0).max(240).nullable(),
+                needsInput: z.boolean(),
+                needsInputReason: z.string().trim().max(500).nullable().optional(),
+                tapeConfirmed: z.boolean(),
+                fronts: z
+                  .array(
+                    z.object({
+                      uid: z.string().trim().min(1).max(80),
+                      kind: z.enum(FLIP_FRONT_KINDS),
+                      label: z.string().trim().min(1).max(80),
+                      widthIn: z.number().positive().max(240).nullable(),
+                      heightIn: z.number().positive().max(240).nullable(),
+                      needsInput: z.boolean(),
+                      needsInputReason: z.string().trim().max(400).nullable().optional(),
+                      tapeConfirmed: z.boolean(),
+                    }),
+                  )
+                  .max(MAX_FLIP_FRONTS_PER_CABINET),
+              }),
+            )
+            .max(MAX_FLIP_ITEMS_PER_WALL),
+        }),
+      )
+      .mutation(async ({ ctx, input }) => {
+        const db = await getDb();
+        if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database not available" });
+        await assertCanUseFeature(db, ctx.user);
+        const project = await ownedProject(db, ctx.user.id, input.projectId);
+        const wall = await ownedWall(db, project.id, input.wallId);
+        const [detection] = await db
+          .select()
+          .from(flipWallDetections)
+          .where(eq(flipWallDetections.wallId, wall.id))
+          .limit(1);
+        if (!detection || detection.status !== "complete") {
+          throw new TRPCError({
+            code: "PRECONDITION_FAILED",
+            message: "Detect this wall before correcting its layout.",
+          });
+        }
+        const existingItems = await db
+          .select()
+          .from(flipDetectedItems)
+          .where(eq(flipDetectedItems.wallId, wall.id));
+        const existingById = new Map(existingItems.map((item) => [item.id, item]));
+        const seenIds = new Set<number>();
+        const rows: Array<{
+          id?: number;
+          kind: FlipItemKind;
+          label: string;
+          leftIn: string | null;
+          widthIn: string | null;
+          heightIn: string | null;
+          bottomIn: string | null;
+          aiLeftIn: string | null;
+          aiWidthIn: string | null;
+          aiHeightIn: string | null;
+          aiBottomIn: string | null;
+          confidence: string;
+          source: "ai" | "customer";
+          needsInput: boolean;
+          needsInputReason: string | null;
+          tapeConfirmed: boolean;
+          fronts: FlipFront[];
+          notes: string | null;
+          bbox: FlipBoundingBox | null;
+        }> = [];
+
+        for (const item of input.items) {
+          let existing: FlipDetectedItemRow | undefined;
+          if (item.id != null) {
+            if (seenIds.has(item.id)) {
+              throw new TRPCError({ code: "BAD_REQUEST", message: "An item was sent twice." });
+            }
+            existing = existingById.get(item.id);
+            if (!existing) {
+              throw new TRPCError({
+                code: "BAD_REQUEST",
+                message: "One detected item no longer exists. Reload the layout and try again.",
+              });
+            }
+            seenIds.add(item.id);
+          }
+          const existingFronts = new Map(
+            (Array.isArray(existing?.fronts) ? (existing!.fronts as FlipFront[]) : []).map((front) => [front.uid, front]),
+          );
+          const frontUids = new Set<string>();
+          const isCabinet = (FLIP_CABINET_KINDS as readonly string[]).includes(item.kind);
+          const fronts: FlipFront[] = isCabinet
+            ? item.fronts.map((front) => {
+                if (frontUids.has(front.uid)) {
+                  throw new TRPCError({ code: "BAD_REQUEST", message: "A door or drawer front was sent twice." });
+                }
+                frontUids.add(front.uid);
+                const prior = existingFronts.get(front.uid);
+                const missingSize = front.widthIn == null || front.heightIn == null;
+                const needsInput = front.needsInput || missingSize;
+                const reason = needsInput
+                  ? sanitizeReason(front.needsInputReason) ??
+                    (missingSize ? "Enter the width and height." : "Check this front.")
+                  : null;
+                return {
+                  uid: front.uid,
+                  kind: front.kind as FlipFrontKind,
+                  label: front.label,
+                  widthIn: front.widthIn,
+                  heightIn: front.heightIn,
+                  aiWidthIn: prior?.aiWidthIn ?? null,
+                  aiHeightIn: prior?.aiHeightIn ?? null,
+                  confidence: prior?.confidence ?? 1,
+                  source: prior ? prior.source ?? "ai" : "customer",
+                  needsInput,
+                  needsInputReason: reason,
+                  tapeConfirmed: front.tapeConfirmed,
+                };
+              })
+            : [];
+          const missingGeometry =
+            item.leftIn == null || item.widthIn == null || item.heightIn == null;
+          const needsInput = item.needsInput || item.kind === "unknown" || missingGeometry;
+          const needsInputReason = needsInput
+            ? sanitizeReason(item.needsInputReason) ??
+              (missingGeometry
+                ? "Enter the left position, width and height."
+                : "Check this item.")
+            : null;
+          rows.push({
+            ...(existing ? { id: existing.id } : {}),
+            kind: item.kind,
+            label: item.label,
+            leftIn: decimalOrNull(item.leftIn),
+            widthIn: decimalOrNull(item.widthIn),
+            heightIn: decimalOrNull(item.heightIn),
+            bottomIn: decimalOrNull(item.bottomIn),
+            aiLeftIn: existing ? decimalOrNull(numeric(existing.aiLeftIn)) : null,
+            aiWidthIn: existing ? decimalOrNull(numeric(existing.aiWidthIn)) : null,
+            aiHeightIn: existing ? decimalOrNull(numeric(existing.aiHeightIn)) : null,
+            aiBottomIn: existing ? decimalOrNull(numeric(existing.aiBottomIn)) : null,
+            confidence: existing ? confidenceString(numeric(existing.confidence) ?? 0) : "1.0000",
+            source: existing ? existing.source : "customer",
+            needsInput,
+            needsInputReason,
+            tapeConfirmed: item.tapeConfirmed,
+            fronts,
+            notes: existing?.notes ?? null,
+            bbox: existing?.bbox ?? null,
+          });
+        }
+
+        const now = new Date();
+        await db.transaction(async (tx) => {
+          await tx.delete(flipDetectedItems).where(eq(flipDetectedItems.wallId, wall.id));
+          if (rows.length > 0) {
+            await tx.insert(flipDetectedItems).values(
+              rows.map((row, index) => ({
+                projectId: project.id,
+                wallId: wall.id,
+                detectionId: detection.id,
+                sortOrder: index,
+                kind: row.kind,
+                label: row.label,
+                leftIn: row.leftIn,
+                widthIn: row.widthIn,
+                heightIn: row.heightIn,
+                bottomIn: row.bottomIn,
+                aiLeftIn: row.aiLeftIn,
+                aiWidthIn: row.aiWidthIn,
+                aiHeightIn: row.aiHeightIn,
+                aiBottomIn: row.aiBottomIn,
+                confidence: row.confidence,
+                source: row.source,
+                needsInput: row.needsInput,
+                needsInputReason: row.needsInputReason,
+                tapeConfirmed: row.tapeConfirmed,
+                fronts: row.fronts,
+                notes: row.notes,
+                bbox: row.bbox,
+              })),
+            );
+          }
+          await tx
+            .update(flipWallDetections)
+            .set({ updatedAt: now })
+            .where(eq(flipWallDetections.id, detection.id));
+          await tx
+            .update(flipProjects)
+            .set({ updatedAt: now })
+            .where(eq(flipProjects.id, project.id));
+        });
+        const fresh = await ownedProject(db, ctx.user.id, project.id);
+        return loadProjectView(db, fresh);
+      }),
+
     addWall: protectedProcedure
       .input(
         z.object({
@@ -632,6 +1250,7 @@ export const flipMyKitchenRouter = router({
           .from(flipPhotos)
           .where(and(eq(flipPhotos.projectId, project.id), eq(flipPhotos.wallId, input.wallId)));
         await deletePhotoObjects(db, photos);
+        await deleteWallDetection(db, input.wallId);
         await db.delete(flipWalls).where(and(eq(flipWalls.id, input.wallId), eq(flipWalls.projectId, project.id)));
         await db.update(flipProjects).set({ updatedAt: new Date() }).where(eq(flipProjects.id, project.id));
         return { ok: true as const };
@@ -705,6 +1324,9 @@ export const flipMyKitchenRouter = router({
           await storageDeleteFromBucket(PRIVATE_BUCKET, photo.storageKey).catch(() => undefined);
           await db.delete(flipPhotos).where(eq(flipPhotos.id, photo.id));
         }
+        // The AI boxes were measured against the replaced photo. Drop the
+        // detection so it can never be attached to the wrong image.
+        await deleteWallDetection(db, input.wallId);
         await db.update(flipProjects).set({ updatedAt: new Date() }).where(eq(flipProjects.id, project.id));
 
         const [saved] = await db.select().from(flipPhotos).where(eq(flipPhotos.id, photoId)).limit(1);
@@ -754,6 +1376,9 @@ export const flipMyKitchenRouter = router({
         }
         await storageDeleteFromBucket(PRIVATE_BUCKET, row.photo.storageKey);
         await db.delete(flipPhotos).where(eq(flipPhotos.id, row.photo.id));
+        if (row.photo.kind === "wall" && row.photo.wallId != null) {
+          await deleteWallDetection(db, row.photo.wallId);
+        }
         await db.update(flipProjects).set({ updatedAt: new Date() }).where(eq(flipProjects.id, row.photo.projectId));
         return { ok: true as const };
       }),
@@ -774,16 +1399,33 @@ export const flipMyKitchenRouter = router({
           if (existing) return { designId: existing.id, isTest: existing.isTest };
         }
 
-        const [walls, photos] = await Promise.all([
+        const [walls, photos, detections, detectedItems] = await Promise.all([
           db
             .select()
             .from(flipWalls)
             .where(eq(flipWalls.projectId, project.id))
             .orderBy(asc(flipWalls.sortOrder), asc(flipWalls.id)),
           db
-            .select({ wallId: flipPhotos.wallId })
+            .select({
+              id: flipPhotos.id,
+              wallId: flipPhotos.wallId,
+              kind: flipPhotos.kind,
+            })
             .from(flipPhotos)
             .where(eq(flipPhotos.projectId, project.id)),
+          db
+            .select()
+            .from(flipWallDetections)
+            .where(eq(flipWallDetections.projectId, project.id)),
+          db
+            .select()
+            .from(flipDetectedItems)
+            .where(eq(flipDetectedItems.projectId, project.id))
+            .orderBy(
+              asc(flipDetectedItems.wallId),
+              asc(flipDetectedItems.sortOrder),
+              asc(flipDetectedItems.id),
+            ),
         ]);
         if (walls.length < 2) {
           throw new TRPCError({
@@ -792,6 +1434,12 @@ export const flipMyKitchenRouter = router({
           });
         }
         const wallsWithPhotos = new Set(photos.map((photo) => photo.wallId).filter((id): id is number => id != null));
+        const wallPhotoIdByWall = new Map<number, number>();
+        for (const photo of photos) {
+          if (photo.kind === "wall" && photo.wallId != null && !wallPhotoIdByWall.has(photo.wallId)) {
+            wallPhotoIdByWall.set(photo.wallId, photo.id);
+          }
+        }
         const missingPhoto = walls.find((wall) => !wallsWithPhotos.has(wall.id));
         if (missingPhoto) {
           throw new TRPCError({
@@ -818,11 +1466,136 @@ export const flipMyKitchenRouter = router({
             message: "Keep a back wall and a side wall with tape measurements so the room has a width and depth.",
           });
         }
-        const ceiling = numeric(project.ceilingHeightIn);
+        let ceiling = numeric(project.ceilingHeightIn);
+        if (ceiling == null) {
+          const widthWallDetection =
+            detections.find(
+              (detection) =>
+                detection.wallId === widthWall.id && detection.status === "complete",
+            ) ?? detections.find((detection) => detection.status === "complete");
+          if (widthWallDetection) {
+            const detectionWall = walls.find((wall) => wall.id === widthWallDetection.wallId);
+            if (detectionWall) {
+              const stale = detectionStaleReasons(
+                widthWallDetection,
+                detectionWall,
+                project,
+                wallPhotoIdByWall.get(detectionWall.id) ?? null,
+              );
+              const detectedCeiling = numeric(widthWallDetection.ceilingHeightIn);
+              if (
+                stale.length === 0 &&
+                detectedCeiling != null &&
+                detectedCeiling > 0
+              ) {
+                ceiling = detectedCeiling;
+              }
+            }
+          }
+        }
+
+        const sideForWallKind: Record<string, "top" | "bottom" | "left" | "right"> = {
+          back: "top",
+          right: "right",
+          front: "bottom",
+          left: "left",
+        };
+        const roomHeightForOpenings = ceiling ?? 96;
+        const usedSides = new Set<string>();
+        const openings: Array<{
+          uid: string;
+          kind: "window" | "door";
+          label: string;
+          side: "top" | "bottom" | "left" | "right";
+          offset: number;
+          width: number;
+          height: number;
+          sill: number;
+        }> = [];
+        // The opening orientation is only well-defined when the Phase 1 room
+        // actually used a Back width and a Left/Right depth. A project with
+        // custom wall labels keeps its detection in Flip rather than placing a
+        // window or door on the wrong side of the room.
+        const standardOrientation =
+          widthWall.kind === "back" &&
+          (depthWall.kind === "left" || depthWall.kind === "right");
+        if (standardOrientation) {
+          for (const wall of walls) {
+            const side = sideForWallKind[wall.kind];
+            if (!side || usedSides.has(side)) continue;
+            const wallLength = numeric(wall.lengthIn);
+            const sideLength = side === "top" || side === "bottom" ? width : depth;
+            if (wallLength == null || Math.abs(wallLength - sideLength) > 1) continue;
+            const detection = detections.find(
+              (row) => row.wallId === wall.id && row.status === "complete",
+            );
+            if (!detection) continue;
+            const stale = detectionStaleReasons(
+              detection,
+              wall,
+              project,
+              wallPhotoIdByWall.get(wall.id) ?? null,
+            );
+            if (stale.length > 0) continue;
+            usedSides.add(side);
+            const items = detectedItems.filter(
+              (item) => item.wallId === wall.id && item.detectionId === detection.id,
+            );
+            for (const item of items) {
+              if (item.kind !== "window" && item.kind !== "door_opening") continue;
+              if (item.needsInput) continue;
+              const left = numeric(item.leftIn);
+              const openingWidth = numeric(item.widthIn);
+              const openingHeight = numeric(item.heightIn);
+              const openingBottom = numeric(item.bottomIn);
+              if (left == null || openingWidth == null || openingHeight == null) continue;
+              if (openingWidth <= 0 || openingHeight <= 0 || openingWidth > sideLength) continue;
+              if (item.kind === "window" && openingBottom == null) continue;
+              const imageLeft = Math.max(0, Math.min(sideLength - openingWidth, left));
+              const offset =
+                side === "bottom" || side === "left"
+                  ? sideLength - imageLeft - openingWidth
+                  : imageLeft;
+              const clampedOffset = Math.max(0, Math.min(sideLength - openingWidth, offset));
+              const height = Math.min(openingHeight, roomHeightForOpenings);
+              if (height <= 0) continue;
+              const sill =
+                item.kind === "window"
+                  ? Math.max(
+                      0,
+                      Math.min(roomHeightForOpenings - height, openingBottom ?? 0),
+                    )
+                  : 0;
+              openings.push({
+                uid: `flip-opening-${item.id}`,
+                kind: item.kind === "window" ? "window" : "door",
+                label: item.label,
+                side,
+                offset: Math.round(clampedOffset * 1000) / 1000,
+                width: Math.round(openingWidth * 1000) / 1000,
+                height: Math.round(height * 1000) / 1000,
+                sill: Math.round(sill * 1000) / 1000,
+              });
+            }
+          }
+        }
+
         const roomData = {
           width,
           depth,
           ...(ceiling != null && ceiling > 0 ? { ceilingHeight: ceiling } : {}),
+          ...(openings.length > 0
+            ? {
+                persistedEntities: {
+                  openings,
+                  sinks: [],
+                  potFillers: [],
+                  island: null,
+                  furniture: [],
+                  ponyWalls: [],
+                },
+              }
+            : {}),
         };
 
         const design = await db.transaction(async (tx) => {
