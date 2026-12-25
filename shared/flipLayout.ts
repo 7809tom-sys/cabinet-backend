@@ -350,6 +350,7 @@ export function summarizeFlipWallRun(
       !isFlipRunEmbeddedWallOven(item, items),
   );
   const doorItems = items.filter((item) => item.kind === "door_opening");
+  // NEEDS INPUT / confidence "needs_input" still counts when a width exists.
   const measure = (item: FlipRunItem): number => runItemWidth(item);
   const doorWidthIn = roundedInches(doorItems.reduce((sum, item) => sum + measure(item), 0));
   const targetIn = roundedInches(Math.max(0, wall - doorWidthIn));
