@@ -110,7 +110,8 @@ describe("Flip My Kitchen Phase 2 geometry and layout", () => {
     expect(base.leftIn).toBeCloseTo(15.125, 3);
     expect(base.aiWidthIn).toBeCloseTo(30.25, 3);
     expect(base.widthIn).toBe(30);
-    expect(base.heightIn).toBeCloseTo(31.2, 3);
+    expect(base.heightIn).toBe(34.5);
+    expect(base.aiHeightIn).toBeCloseTo(31.2, 3);
     expect(base.bottomIn).toBe(0);
     expect(base.tapeConfirmed).toBe(false);
     expect(base.source).toBe("ai");

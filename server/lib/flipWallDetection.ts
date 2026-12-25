@@ -429,6 +429,7 @@ export type FlipPreparedDetection = {
 export type BuildFlipDetectionInput = {
   wallLengthIn: number;
   suppliedCeilingHeightIn: number | null;
+  isAda?: boolean;
 };
 
 export function buildFlipWallDetection(
@@ -582,6 +583,7 @@ export function buildFlipWallDetection(
     wallLengthIn,
     wallHeightIn,
     fiducials,
+    isAda: input.isAda === true,
   });
   notes.push(...calibrated.notes);
 

@@ -242,4 +242,35 @@ describe("Flip My Kitchen Phase 2 calibrated photo guards", () => {
       "Appliance appears cropped at the photo edge — confirm full width.",
     );
   });
+
+  it("anchors an uncropped base that includes countertop thickness to 34.5 in", async () => {
+    mockContent(
+      JSON.stringify({
+        ...aiResponse,
+        items: [
+          {
+            ...aiResponse.items[0],
+            bbox: [0.2, 0.55, 0.2, 0.35],
+            notes: "Uncropped 3D render includes the countertop.",
+          },
+        ],
+      }),
+    );
+    const result = await detectFlipWallWithAi({
+      imageDataUrl: "data:image/jpeg;base64,AAAA",
+      wallLabel: "Back wall",
+      wallKind: "back",
+      wallLengthIn: 120,
+      ceilingHeightIn: 96,
+    });
+    const layout = buildFlipWallDetection(result, {
+      wallLengthIn: 120,
+      suppliedCeilingHeightIn: 96,
+    });
+    const base = layout.items[0]!;
+    expect(base.kind).toBe("base_cabinet");
+    expect(base.heightIn).toBe(34.5);
+    expect(base.bottomIn).toBe(0);
+    expect(base.aiHeightIn).toBeGreaterThan(34.5);
+  });
 });
