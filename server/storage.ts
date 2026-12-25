@@ -33,6 +33,9 @@ const PRIVATE_KEY_PREFIXES = [
   "affiliate-documents/",
   // Resumes from the public careers application. Admin-only, never public.
   "career-resumes/",
+  // Flip My Kitchen wall photos. Private; a customer gets a short-lived signed
+  // URL only through an ownership-checked procedure.
+  "flip-my-kitchen/",
 ];
 
 export function bucketForKey(key: string): string {

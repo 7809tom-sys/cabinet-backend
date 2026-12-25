@@ -280,6 +280,7 @@ export const analyticsRouter = router({
           .from(kitchenDesigns)
           .where(and(
             eq(kitchenDesigns.selectedDistributorId, distId),
+            eq(kitchenDesigns.isTest, false),
             gte(kitchenDesigns.updatedAt, since),
           ))
           .orderBy(desc(kitchenDesigns.updatedAt)),

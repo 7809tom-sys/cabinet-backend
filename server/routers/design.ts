@@ -1840,7 +1840,7 @@ export const designRouter = router({
 
 	      if (input.id) {
 	        const existing = await db
-          .select({ id: kitchenDesigns.id, userId: kitchenDesigns.userId, affiliateId: kitchenDesigns.affiliateId })
+          .select({ id: kitchenDesigns.id, userId: kitchenDesigns.userId, affiliateId: kitchenDesigns.affiliateId, isTest: kitchenDesigns.isTest })
           .from(kitchenDesigns)
 	          .where(eq(kitchenDesigns.id, input.id))
 	          .limit(1);
@@ -1874,7 +1874,11 @@ export const designRouter = router({
 	              eq(kitchenDesigns.userId, userId),
 	              designAffiliateScopeCondition(affiliateId),
 	            ));
-	          const updatedDealId = await linkDesignToCrmDeal({ db, designId: input.id, input, affiliateId, affiliateName: affiliate?.storeName ?? null, userId, userName: ctx.user?.name ?? null, userEmail: ctx.user?.email ?? null });
+	          // A Flip My Kitchen test design stays out of the live CRM. Later
+	          // phases create test leads/orders with their own test marker.
+	          const updatedDealId = existing[0].isTest
+	            ? null
+	            : await linkDesignToCrmDeal({ db, designId: input.id, input, affiliateId, affiliateName: affiliate?.storeName ?? null, userId, userName: ctx.user?.name ?? null, userEmail: ctx.user?.email ?? null });
           return {
             id: input.id,
             recoveredFromStaleId: false,
@@ -3885,5 +3889,4 @@ Return an empty actions array ONLY if the user asked a pure question with no wal
       });
     }),
 });
-
 
