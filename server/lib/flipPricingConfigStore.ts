@@ -2,9 +2,11 @@
  * Persist Flip pricing config without a schema migration.
  *
  * `flip_feature_settings` only stores the Off/Test/On switches, so the
- * admin-editable margin and supplier fields live in a private JSON object
- * under the existing flip-my-kitchen prefix. Missing storage or a missing
- * object falls back to the shared defaults.
+ * admin-editable margin, supplier, and Innovation (Eagle) reface material
+ * rates live in a private JSON object under the existing flip-my-kitchen
+ * prefix. Missing storage or a missing object falls back to the shared
+ * defaults. Older saved JSON without `refaceMaterials` is normalized onto
+ * the seeded catalog.
  */
 import {
   FLIP_DEFAULT_PRICING_CONFIG,

@@ -65,6 +65,7 @@ import {
   type FlipWallDetection,
 } from "@shared/flipLayout";
 import {
+  FLIP_DEFAULT_INTAKE,
   FLIP_DESIGNER_MODES,
   FLIP_GOALS,
   FLIP_ROOM_TYPES,
@@ -166,7 +167,18 @@ const flipIntakeFields = {
   isAda: z.boolean().optional(),
   goal: flipGoalInput.optional(),
   roomType: flipRoomTypeInput.optional(),
+  refaceMaterialId: z.string().trim().min(1).max(80).nullable().optional(),
 };
+const flipRefaceMaterialInput = z.object({
+  id: z.string().trim().min(1).max(80),
+  label: z.string().trim().min(1).max(120),
+  grade: z.enum(["paint", "stain"]),
+  doorPerSqFtUsd: z.number().min(0).max(500),
+  drawerFrontPerSqFtUsd: z.number().min(0).max(500),
+  endPanelPerSqFtUsd: z.number().min(0).max(500),
+  minPieceSqFt: z.number().min(0).max(20),
+  notes: z.string().trim().max(500).optional(),
+});
 const flipPricingTierInput = z.enum(["homeowner", "contractor", "wholesale"]);
 const flipLayoutFields = {
   kitchenShape: flipKitchenShapeInput.optional(),
@@ -218,7 +230,7 @@ function projectView(
     ceilingHeightIn: numeric(row.ceilingHeightIn),
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
-    ...flipIntakeView(intake ?? { isAda: false, goal: "compare", roomType: "kitchen" }),
+    ...flipIntakeView(intake ?? FLIP_DEFAULT_INTAKE),
   };
 }
 
@@ -838,6 +850,7 @@ async function persistProjectIntake(
           roomData: {
             ...current,
             isAda: intake.isAda,
+            refaceMaterialId: intake.refaceMaterialId,
             flipIntake: intake,
           },
         })
@@ -1279,10 +1292,7 @@ export const flipMyKitchenRouter = router({
         if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database not available" });
         const { settings } = await assertCanUseFeature(db, ctx.user);
         const name = input?.name?.trim() || "My kitchen";
-        const intake = resolveFlipIntake(
-          { isAda: false, goal: "compare", roomType: "kitchen" },
-          input,
-        );
+        const intake = resolveFlipIntake(FLIP_DEFAULT_INTAKE, input);
         const projectId = await db.transaction(async (tx) => {
           const result = await tx.insert(flipProjects).values({
             userId: ctx.user.id,
@@ -1372,6 +1382,7 @@ export const flipMyKitchenRouter = router({
           isAda: view.project.isAda,
           goal: view.project.goal,
           roomType: view.project.roomType,
+          refaceMaterialId: view.project.refaceMaterialId,
           walls: quoteWallsFromView(view.walls, view.project.ceilingHeightIn),
           pricingTier: pricing.pricingTier,
           tierMarkupBps: pricing.tierMarkupBps,
@@ -2221,6 +2232,7 @@ export const flipMyKitchenRouter = router({
             isAda: view.project.isAda,
             goal: view.project.goal,
             roomType: view.project.roomType,
+            refaceMaterialId: view.project.refaceMaterialId,
           },
           input,
         );
@@ -2233,6 +2245,7 @@ export const flipMyKitchenRouter = router({
           isAda: intake.isAda,
           goal: intake.goal,
           roomType: intake.roomType,
+          refaceMaterialId: intake.refaceMaterialId,
           walls,
           pricingTier: pricing.pricingTier,
           tierMarkupBps: pricing.tierMarkupBps,
@@ -2248,6 +2261,7 @@ export const flipMyKitchenRouter = router({
             isAda: intake.isAda,
             goal: intake.goal,
             roomType: intake.roomType,
+            refaceMaterialId: intake.refaceMaterialId,
             walls,
             pricingTier: pricing.pricingTier,
             tierMarkupBps: pricing.tierMarkupBps,
@@ -2278,6 +2292,7 @@ export const flipMyKitchenRouter = router({
             isAda: view.project.isAda,
             goal: view.project.goal,
             roomType: view.project.roomType,
+            refaceMaterialId: view.project.refaceMaterialId,
           },
           input,
         );
@@ -2288,6 +2303,7 @@ export const flipMyKitchenRouter = router({
           isAda: intake.isAda,
           goal: intake.goal,
           roomType: intake.roomType,
+          refaceMaterialId: intake.refaceMaterialId,
           mode: input.mode,
           walls: quoteWallsFromView(view.walls, view.project.ceilingHeightIn),
           pricingTier: pricing.pricingTier,
@@ -2313,6 +2329,8 @@ export const flipMyKitchenRouter = router({
           newKitchenHomeownerMarkupPercent: z.number().min(0).max(200).optional(),
           newKitchenContractorMarginPercent: z.number().min(0).max(80).optional(),
           newKitchenSupplierName: z.string().trim().min(1).max(120).optional(),
+          refaceMaterials: z.array(flipRefaceMaterialInput).max(40).optional(),
+          defaultRefaceMaterialId: z.string().trim().min(1).max(80).optional(),
         }),
       )
       .mutation(async ({ ctx, input }) => {

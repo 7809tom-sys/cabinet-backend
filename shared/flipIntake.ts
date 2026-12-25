@@ -23,17 +23,20 @@ export const FLIP_STANDARD_BASE_HEIGHT_IN = 34.5;
 export const FLIP_ADA_NOTICE = "Designed to ADA guidelines. Verify with local code.";
 
 export const FLIP_INTAKE_NOTE_PREFIX = "__flipIntake:";
+export const FLIP_DEFAULT_REFACE_MATERIAL_ID = "paint_grade_maple";
 
 export type FlipIntakePreferences = {
   isAda: boolean;
   goal: FlipGoal;
   roomType: FlipRoomType;
+  refaceMaterialId?: string | null;
 };
 
 export const FLIP_DEFAULT_INTAKE: FlipIntakePreferences = {
   isAda: false,
   goal: "compare",
   roomType: "kitchen",
+  refaceMaterialId: FLIP_DEFAULT_REFACE_MATERIAL_ID,
 };
 
 export function isFlipGoal(value: unknown): value is FlipGoal {
@@ -44,14 +47,28 @@ export function isFlipRoomType(value: unknown): value is FlipRoomType {
   return typeof value === "string" && (FLIP_ROOM_TYPES as readonly string[]).includes(value);
 }
 
+function cleanRefaceMaterialId(value: unknown, fallback: string): string {
+  if (typeof value !== "string") return fallback;
+  const trimmed = value.trim().slice(0, 80);
+  return trimmed || fallback;
+}
+
 export function normalizeFlipIntake(
   input?: Partial<FlipIntakePreferences> | null,
   fallback: FlipIntakePreferences = FLIP_DEFAULT_INTAKE,
 ): FlipIntakePreferences {
+  const fallbackMaterialId = cleanRefaceMaterialId(
+    fallback.refaceMaterialId,
+    FLIP_DEFAULT_REFACE_MATERIAL_ID,
+  );
   return {
     isAda: input?.isAda === true ? true : input?.isAda === false ? false : fallback.isAda,
     goal: isFlipGoal(input?.goal) ? input.goal : fallback.goal,
     roomType: isFlipRoomType(input?.roomType) ? input.roomType : fallback.roomType,
+    refaceMaterialId:
+      input?.refaceMaterialId === null
+        ? fallbackMaterialId
+        : cleanRefaceMaterialId(input?.refaceMaterialId, fallbackMaterialId),
   };
 }
 
@@ -65,6 +82,7 @@ export function mergeFlipIntake(
       isAda: patch.isAda,
       goal: patch.goal,
       roomType: patch.roomType,
+      refaceMaterialId: patch.refaceMaterialId,
     },
     current,
   );
@@ -83,6 +101,7 @@ export function encodeFlipIntakeNote(intake: FlipIntakePreferences): string {
     isAda: intake.isAda,
     goal: intake.goal,
     roomType: intake.roomType,
+    refaceMaterialId: intake.refaceMaterialId ?? FLIP_DEFAULT_REFACE_MATERIAL_ID,
   })}`;
 }
 
@@ -125,6 +144,7 @@ export function flipIntakeView(intake: FlipIntakePreferences) {
     isAda: intake.isAda,
     goal: intake.goal,
     roomType: intake.roomType,
+    refaceMaterialId: intake.refaceMaterialId ?? FLIP_DEFAULT_REFACE_MATERIAL_ID,
     adaNotice: flipAdaNotice(intake.isAda),
     adaBaseHeightIn: intake.isAda ? FLIP_ADA_BASE_HEIGHT_IN : null,
     adaCountertopThicknessIn: intake.isAda ? FLIP_ADA_COUNTERTOP_THICKNESS_IN : null,

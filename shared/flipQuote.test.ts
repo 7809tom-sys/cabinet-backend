@@ -175,11 +175,13 @@ describe("Flip My Kitchen Phase 3 ADA intake", () => {
       isAda: false,
       goal: "compare",
       roomType: "kitchen",
+      refaceMaterialId: "paint_grade_maple",
     });
     expect(normalizeFlipIntake({ isAda: true, goal: "reface", roomType: "bathroom_vanity" })).toEqual({
       isAda: true,
       goal: "reface",
       roomType: "bathroom_vanity",
+      refaceMaterialId: "paint_grade_maple",
     });
     expect(flipAdaNotice(false)).toBeNull();
     expect(flipAdaNotice(true)).toBe("Designed to ADA guidelines. Verify with local code.");
@@ -293,6 +295,148 @@ describe("Flip My Kitchen Phase 3 side-by-side quote", () => {
     expect(doorLine?.unit).toBe("sq_ft");
     expect(doorLine?.allowanceUsd).toBe(FLIP_PLANNING_ALLOWANCES.refaceDoorPerSqFtUsd);
     expect(doorLine?.amountUsd).toBeCloseTo((doorLine?.quantity ?? 0) * FLIP_PLANNING_ALLOWANCES.refaceDoorPerSqFtUsd, 2);
+    expect(quote.refaceMaterialId).toBe("paint_grade_maple");
+    expect(quote.refaceMaterialLabel).toBe("Paint-Grade Hard Maple (MDF Center)");
+    expect(quote.refaceDoorRatePerSqFtUsd).toBe(23.5);
+    expect(quote.refaceMinPieceSqFt).toBe(1);
+  });
+});
+
+function smallFrontWalls(): FlipQuoteWall[] {
+  return [
+    {
+      id: 1,
+      label: "Back wall",
+      kind: "back",
+      lengthIn: 48,
+      sortOrder: 0,
+      ceilingHeightIn: 96,
+      items: [
+        {
+          id: 1,
+          kind: "base_cabinet",
+          label: "B12",
+          leftIn: 0,
+          widthIn: 12,
+          heightIn: 34.5,
+          bottomIn: 0,
+          needsInput: false,
+          needsInputReason: null,
+          fronts: [
+            {
+              kind: "drawer_front",
+              label: "Small drawer",
+              widthIn: 12,
+              heightIn: 6,
+              needsInput: false,
+              needsInputReason: null,
+            },
+            {
+              kind: "door",
+              label: "Small door",
+              widthIn: 8,
+              heightIn: 10,
+              needsInput: false,
+              needsInputReason: null,
+            },
+          ],
+        },
+      ],
+    },
+  ];
+}
+
+describe("Flip My Kitchen Innovation (Eagle) reface materials", () => {
+  it("returns distinct square-foot pricing for every Eagle species in catalog order", () => {
+    const species = [
+      "mdf",
+      "red_oak",
+      "birch",
+      "paint_grade_maple",
+      "white_oak",
+      "hard_maple",
+      "cherry",
+      "walnut",
+      "rift_white_oak",
+    ] as const;
+    const totals = species.map((refaceMaterialId) => {
+      const quote = buildFlipRefaceQuote(sampleWalls(), false, { refaceMaterialId });
+      expect(quote.refaceMaterialId).toBe(refaceMaterialId);
+      expect(quote.refaceDoorRatePerSqFtUsd).toBeGreaterThan(0);
+      return quote.materialSubtotalUsd;
+    });
+    for (let index = 1; index < totals.length; index += 1) {
+      expect(totals[index]).toBeGreaterThan(totals[index - 1]!);
+    }
+    expect(new Set(totals).size).toBe(species.length);
+  });
+
+  it("honors the Innovations 1 sq ft minimum on small doors and drawer fronts", () => {
+    const quote = buildFlipRefaceQuote(smallFrontWalls());
+    const drawerLine = quote.lines.find((line) => line.code === "reface-drawers");
+    const doorLine = quote.lines.find((line) => line.code === "reface-doors");
+    expect(12 * 6 / 144).toBeLessThan(1);
+    expect(8 * 10 / 144).toBeLessThan(1);
+    expect(drawerLine?.quantity).toBe(1);
+    expect(doorLine?.quantity).toBe(1);
+    expect(quote.areasSqFt.drawerFronts).toBe(1);
+    expect(quote.areasSqFt.doors).toBe(1);
+    expect(quote.refaceMinPieceSqFt).toBe(1);
+  });
+
+  it("flows admin-updated FlipPricingConfig rates directly into the Reface quote", () => {
+    const quote = buildFlipRefaceQuote(sampleWalls(), false, {
+      refaceMaterialId: "red_oak",
+      pricingConfig: {
+        refaceMaterials: [
+          {
+            id: "red_oak",
+            label: "Red Oak (Solid Wood)",
+            grade: "stain",
+            doorPerSqFtUsd: 40,
+            drawerFrontPerSqFtUsd: 30,
+            endPanelPerSqFtUsd: 20,
+            minPieceSqFt: 1,
+          },
+        ],
+      },
+    });
+    const doorLine = quote.lines.find((line) => line.code === "reface-doors");
+    const drawerLine = quote.lines.find((line) => line.code === "reface-drawers");
+    const panelLine = quote.lines.find((line) => line.code === "reface-end-panels");
+    expect(quote.refaceMaterialId).toBe("red_oak");
+    expect(quote.refaceDoorRatePerSqFtUsd).toBe(40);
+    expect(doorLine?.allowanceUsd).toBe(40);
+    expect(drawerLine?.allowanceUsd).toBe(30);
+    expect(panelLine?.allowanceUsd).toBe(20);
+    expect(doorLine?.amountUsd).toBeCloseTo((doorLine?.quantity ?? 0) * 40, 2);
+  });
+
+  it("keeps New Kitchen RTA on the 55% homeowner markup and ignores refaceMaterialId", () => {
+    const maple = buildFlipNewKitchenQuote(sampleWalls(), false, {
+      pricingTier: "homeowner",
+      refaceMaterialId: "paint_grade_maple",
+    });
+    const walnut = buildFlipNewKitchenQuote(sampleWalls(), false, {
+      pricingTier: "homeowner",
+      refaceMaterialId: "walnut",
+    });
+    const sideBySide = buildFlipSideBySideQuote({
+      walls: sampleWalls(),
+      pricingTier: "homeowner",
+      refaceMaterialId: "walnut",
+    });
+    expect(maple.markupPercent).toBe(55);
+    expect(walnut.markupPercent).toBe(55);
+    expect(maple.totalUsd).toBe(roundMoney(maple.materialSubtotalUsd * 1.55 + 800));
+    expect(walnut.totalUsd).toBe(maple.totalUsd);
+    expect(walnut.materialSubtotalUsd).toBe(maple.materialSubtotalUsd);
+    expect(sideBySide.optionB.markupPercent).toBe(55);
+    expect(sideBySide.optionB.totalUsd).toBe(maple.totalUsd);
+    expect(sideBySide.optionA.refaceMaterialId).toBe("walnut");
+    expect(sideBySide.optionA.materialSubtotalUsd).toBeGreaterThan(
+      buildFlipRefaceQuote(sampleWalls(), false, { refaceMaterialId: "mdf" }).materialSubtotalUsd,
+    );
   });
 });
 
