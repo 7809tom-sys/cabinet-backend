@@ -14,6 +14,10 @@ import {
   type FlipItemKind,
   type FlipWallQuad,
 } from "../../shared/flipLayout";
+import {
+  calibrateFlipKitchenDetection,
+  type FlipMappedFiducial,
+} from "./flipKitchenCalibration";
 
 /**
  * Phase 2 wall detection. The model returns photo-space boxes and the wall's
@@ -21,14 +25,16 @@ import {
  * customer's tape-measured wall width and the wall height, so camera angle and
  * distance are removed before any width or height is reported.
  *
- * No standard cabinet widths are applied here. Sizes stay raw estimates until
- * the customer confirms them with a tape measure. That is deliberate: New
- * Cabinets may snap later, but Reface must never be rounded.
+ * After that raw mapping, deterministic kitchen-logic calibration locks
+ * standard appliance stacks, scales base and upper runs on their own depth
+ * planes, snaps cabinet boxes toward 3-inch widths, and merges paired upper
+ * doors. Original AI inches stay on each item. Customer edits are applied
+ * later and are not overwritten by this pass.
  */
 
 export const FLIP_WALL_DETECTION_MODEL =
   process.env.FLIP_DETECTION_MODEL?.trim() || "gemini-3-flash-preview";
-export const FLIP_WALL_DETECTION_PROMPT_VERSION = "flip-wall-detection-v1";
+export const FLIP_WALL_DETECTION_PROMPT_VERSION = "flip-wall-detection-v2";
 
 export const MAX_FLIP_ITEMS_PER_WALL = 80;
 export const MAX_FLIP_FRONTS_PER_CABINET = 24;
@@ -44,6 +50,13 @@ const numeric = z.preprocess((value) => {
 }, z.number().finite());
 
 const bboxSchema = z.array(numeric);
+
+const fiducialSchema = z.object({
+  kind: z.string(),
+  label: z.string(),
+  bbox: bboxSchema,
+  confidence: numeric,
+});
 
 const flipDetectionAiSchema = z.object({
   wall: z.object({
@@ -74,6 +87,7 @@ const flipDetectionAiSchema = z.object({
       notes: z.string(),
     }),
   ),
+  fiducials: z.array(fiducialSchema).optional().default([]),
 });
 
 export type FlipDetectionAiResult = z.infer<typeof flipDetectionAiSchema>;
@@ -92,6 +106,17 @@ const jsonFront = {
     needsInputReason: { type: "string" },
   },
   required: ["kind", "label", "bbox", "confidence", "needsInput", "needsInputReason"],
+} as const;
+const jsonFiducial = {
+  type: "object",
+  additionalProperties: false,
+  properties: {
+    kind: { type: "string", enum: ["switch_plate", "outlet_plate"] },
+    label: { type: "string" },
+    bbox: jsonBbox,
+    confidence: { type: "number" },
+  },
+  required: ["kind", "label", "bbox", "confidence"],
 } as const;
 
 export const flipWallDetectionJsonSchema = {
@@ -146,8 +171,9 @@ export const flipWallDetectionJsonSchema = {
           ],
         },
       },
+      fiducials: { type: "array", items: jsonFiducial },
     },
-    required: ["wall", "items"],
+    required: ["wall", "items", "fiducials"],
   },
 } as const;
 
@@ -168,7 +194,9 @@ Use these item kinds:
 
 Rules:
 - Return every visible cabinet, appliance and opening on this wall as its own item. Do not merge separate cabinets.
+- A two-door cabinet is one cabinet with two door fronts. Do not split a two-door cabinet into two single-door cabinets.
 - For every base, wall and tall cabinet, return each visible door and drawer front in its 'fronts' array, each with its own box and confidence. A front box is only the front panel.
+- If a standard US single-gang light switch or outlet wall plate is clearly visible and flush on this wall's backsplash, optionally return it in fiducials as switch_plate or outlet_plate. A standard single-gang plate is about 2.75 by 4.5 inches. Do not return double-gang, mid-size, oversized or decorative plates, and do not return a plate that is not on this wall. If none are clearly visible, return an empty fiducials array. Fiducials are not cabinets or appliances.
 - A cabinet box covers the whole cabinet body. Return a sink base as base_cabinet and the sink itself as sink. Do not return a base cabinet for a range, refrigerator, dishwasher, hood or microwave; return the appliance.
 - Do not include countertops, backsplash, floor, ceiling, decor, people, or loose objects on a counter.
 - Do not include anything that is not on this wall. Adjacent walls, an island, and reflections are out of scope.
@@ -535,6 +563,28 @@ export function buildFlipWallDetection(
     );
   }
 
+  const fiducials: FlipMappedFiducial[] = [];
+  for (const raw of ai.fiducials ?? []) {
+    const kind = raw.kind === "outlet_plate" ? "outlet_plate" : raw.kind === "switch_plate" ? "switch_plate" : null;
+    const bbox = sanitizeBbox(raw.bbox);
+    const mapped = homography && bbox ? mapBoxToWall(bbox, homography, wallLengthIn, wallHeightIn) : null;
+    if (!kind || !mapped) continue;
+    fiducials.push({
+      kind,
+      widthIn: mapped.widthIn,
+      heightIn: mapped.heightIn,
+      confidence: clamp01(raw.confidence),
+    });
+  }
+
+  const calibrated = calibrateFlipKitchenDetection({
+    items,
+    wallLengthIn,
+    wallHeightIn,
+    fiducials,
+  });
+  notes.push(...calibrated.notes);
+
   return {
     tapeLengthIn: roundInches(wallLengthIn),
     ceilingHeightIn: ceiling.ceilingHeightIn,
@@ -543,7 +593,7 @@ export function buildFlipWallDetection(
     wallConfidence,
     wallQuad,
     notes,
-    items,
+    items: calibrated.items,
   };
 }
 
@@ -612,7 +662,7 @@ export async function detectFlipWallWithAi(input: DetectFlipWallInput): Promise<
               `Wall kind: ${wallKind}.`,
               `The customer tape-measured this wall's width at ${input.wallLengthIn} inches. Only detect items on this wall.`,
               ceilingLine,
-              "Return the wall corners, wall confidence, notes, and all visible items with their front subdivisions.",
+              "Return the wall corners, wall confidence, notes, all visible items with their front subdivisions, and any clearly visible standard single-gang switch or outlet plates in fiducials.",
             ].join("\n"),
           },
           { type: "image_url", image_url: { url: input.imageDataUrl } },

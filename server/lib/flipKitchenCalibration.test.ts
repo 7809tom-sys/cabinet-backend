@@ -1,0 +1,387 @@
+import { describe, expect, it } from "vitest";
+import {
+  FLIP_STANDARD_DOUBLE_DOOR_UPPER_WIDTHS_IN,
+  snapFlipCabinetWidth,
+} from "../../shared/flipLayout";
+import {
+  calibrateFlipKitchenDetection,
+  chooseFlipRangeStackWidth,
+  evaluateFlipSwitchPlateFiducial,
+} from "./flipKitchenCalibration";
+import type { FlipPreparedFront, FlipPreparedItem } from "./flipWallDetection";
+
+function front(
+  overrides: Partial<FlipPreparedFront> & Pick<FlipPreparedFront, "kind" | "label">,
+): FlipPreparedFront {
+  return {
+    uid: overrides.uid ?? `${overrides.label}-uid`,
+    kind: overrides.kind,
+    label: overrides.label,
+    widthIn: overrides.widthIn ?? 15,
+    heightIn: overrides.heightIn ?? 30,
+    aiWidthIn: overrides.aiWidthIn ?? overrides.widthIn ?? 15,
+    aiHeightIn: overrides.aiHeightIn ?? overrides.heightIn ?? 30,
+    confidence: overrides.confidence ?? 0.9,
+    source: "ai",
+    needsInput: false,
+    needsInputReason: null,
+    tapeConfirmed: false,
+  };
+}
+
+function item(
+  overrides: Partial<FlipPreparedItem> &
+    Pick<FlipPreparedItem, "kind" | "label" | "leftIn" | "widthIn">,
+): FlipPreparedItem {
+  const heightIn = overrides.heightIn ?? (overrides.kind === "wall_cabinet" || overrides.kind === "microwave" ? 30 : 34.5);
+  const bottomIn =
+    overrides.bottomIn ??
+    (overrides.kind === "wall_cabinet" || overrides.kind === "microwave" || overrides.kind === "wall_filler"
+      ? 54
+      : 0);
+  return {
+    kind: overrides.kind,
+    label: overrides.label,
+    leftIn: overrides.leftIn,
+    widthIn: overrides.widthIn,
+    heightIn,
+    bottomIn,
+    aiLeftIn: overrides.aiLeftIn ?? overrides.leftIn,
+    aiWidthIn: overrides.aiWidthIn ?? overrides.widthIn,
+    aiHeightIn: overrides.aiHeightIn ?? heightIn,
+    aiBottomIn: overrides.aiBottomIn ?? bottomIn,
+    confidence: overrides.confidence ?? 0.9,
+    needsInput: overrides.needsInput ?? false,
+    needsInputReason: overrides.needsInputReason ?? null,
+    tapeConfirmed: overrides.tapeConfirmed ?? false,
+    source: overrides.source ?? "ai",
+    fronts: overrides.fronts ?? [],
+    notes: overrides.notes ?? null,
+    bbox: overrides.bbox ?? [0.1, 0.1, 0.2, 0.2],
+  };
+}
+
+function byLabel(items: FlipPreparedItem[], label: string): FlipPreparedItem {
+  const found = items.find((entry) => entry.label === label);
+  if (!found) throw new Error(`Missing item ${label}`);
+  return found;
+}
+
+describe("Flip kitchen calibration helpers", () => {
+  it("snaps cabinet boxes toward 3-inch widths and leaves a 30.25 estimate at 30", () => {
+    expect(snapFlipCabinetWidth(30.25)).toBe(30);
+    expect(snapFlipCabinetWidth(14.6)).toBe(15);
+    expect(snapFlipCabinetWidth(5.375)).toBe(5.375);
+  });
+
+  it("defaults a stretched 30 in range to 30 and uses the upper stack as the ruler", () => {
+    expect(chooseFlipRangeStackWidth(35, null, null)).toBe(30);
+    expect(chooseFlipRangeStackWidth(35.875, 27.875, 26.5)).toBe(30);
+    expect(chooseFlipRangeStackWidth(41.5, 35.5, 36)).toBe(36);
+  });
+
+  it("accepts a standard single-gang plate and rejects an oversized plate", () => {
+    expect(
+      evaluateFlipSwitchPlateFiducial({
+        kind: "outlet_plate",
+        widthIn: 2.9,
+        heightIn: 4.7,
+        confidence: 0.9,
+      }).usable,
+    ).toBe(true);
+    expect(
+      evaluateFlipSwitchPlateFiducial({
+        kind: "outlet_plate",
+        widthIn: 6.2,
+        heightIn: 6.4,
+        confidence: 0.95,
+      }).usable,
+    ).toBe(false);
+  });
+});
+
+describe("Project 30004 144 in 1-wall benchmark", () => {
+  const drifted = [
+    item({ kind: "range", label: "RANGE-30", leftIn: 0, widthIn: 35 }),
+    item({
+      kind: "microwave",
+      label: "OTR-30",
+      leftIn: 0.4,
+      widthIn: 31.5,
+      heightIn: 16,
+      bottomIn: 54,
+    }),
+    item({
+      kind: "base_cabinet",
+      label: "SB36",
+      leftIn: 35,
+      widthIn: 40,
+      fronts: [front({ kind: "door", label: "Left door", widthIn: 20 }), front({ kind: "door", label: "Right door", widthIn: 20 })],
+    }),
+    item({ kind: "sink", label: "Sink", leftIn: 40, widthIn: 30, heightIn: 8, bottomIn: 34.5 }),
+    item({ kind: "dishwasher", label: "DW-24", leftIn: 75, widthIn: 26.25 }),
+    item({
+      kind: "base_cabinet",
+      label: "B15",
+      leftIn: 101.25,
+      widthIn: 17.5,
+      fronts: [front({ kind: "door", label: "B15 door", widthIn: 17.5 })],
+    }),
+    item({ kind: "end_panel", label: "REPV2496", leftIn: 118.75, widthIn: 5.375, heightIn: 96 }),
+    item({ kind: "refrigerator", label: "FRIDGE-36", leftIn: 124.125, widthIn: 27.625, heightIn: 70 }),
+    item({
+      kind: "wall_cabinet",
+      label: "FRIDGE-BRIDGE",
+      leftIn: 124.5,
+      widthIn: 32,
+      heightIn: 18,
+      bottomIn: 78,
+      fronts: [
+        front({ kind: "door", label: "Bridge left", widthIn: 16, heightIn: 18 }),
+        front({ kind: "door", label: "Bridge right", widthIn: 16, heightIn: 18 }),
+      ],
+    }),
+    item({ kind: "end_panel", label: "REP-RIGHT", leftIn: 151.75, widthIn: 5.375, heightIn: 96 }),
+    item({
+      kind: "wall_cabinet",
+      label: "upper-door-1",
+      leftIn: 32,
+      widthIn: 16.2,
+      fronts: [front({ kind: "door", label: "Door 1", widthIn: 16.2 })],
+    }),
+    item({
+      kind: "wall_cabinet",
+      label: "upper-door-2",
+      leftIn: 48.2,
+      widthIn: 16.1,
+      fronts: [front({ kind: "door", label: "Door 2", widthIn: 16.1 })],
+    }),
+    item({ kind: "wall_filler", label: "false-filler", leftIn: 64.3, widthIn: 17.375 }),
+    item({
+      kind: "wall_cabinet",
+      label: "upper-door-3",
+      leftIn: 81.7,
+      widthIn: 16.4,
+      fronts: [front({ kind: "door", label: "Door 3", widthIn: 16.4 })],
+    }),
+    item({
+      kind: "wall_cabinet",
+      label: "upper-door-4",
+      leftIn: 98.1,
+      widthIn: 16.2,
+      fronts: [front({ kind: "door", label: "Door 4", widthIn: 16.2 })],
+    }),
+  ];
+
+  it("locks appliance stacks, snaps cabinets, preserves thin fridge panels and removes the false wide filler", () => {
+    const result = calibrateFlipKitchenDetection({
+      items: drifted,
+      wallLengthIn: 144,
+      wallHeightIn: 96,
+    });
+    const range = byLabel(result.items, "RANGE-30");
+    const microwave = byLabel(result.items, "OTR-30");
+    const sinkBase = byLabel(result.items, "SB36");
+    const dishwasher = byLabel(result.items, "DW-24");
+    const base15 = byLabel(result.items, "B15");
+    const fridge = byLabel(result.items, "FRIDGE-36");
+    const fridgeBridge = byLabel(result.items, "FRIDGE-BRIDGE");
+    const leftPanel = byLabel(result.items, "REPV2496");
+    const rightPanel = byLabel(result.items, "REP-RIGHT");
+
+    expect(range.widthIn).toBe(30);
+    expect(range.aiWidthIn).toBe(35);
+    expect(microwave.widthIn).toBe(30);
+    expect(microwave.leftIn).toBe(range.leftIn);
+    expect(sinkBase.widthIn).toBe(36);
+    expect(dishwasher.widthIn).toBe(24);
+    expect(dishwasher.aiWidthIn).toBe(26.25);
+    expect(base15.widthIn).toBe(15);
+    expect(fridge.widthIn).toBe(36);
+    expect(fridge.aiWidthIn).toBe(27.625);
+    expect(fridgeBridge.widthIn).toBe(36);
+    expect(fridgeBridge.leftIn).toBe(fridge.leftIn);
+    expect(leftPanel.widthIn).toBeLessThanOrEqual(1.5);
+    expect(leftPanel.widthIn).toBeGreaterThanOrEqual(0.75);
+    expect(rightPanel.widthIn).toBeLessThanOrEqual(1.5);
+    expect(rightPanel.widthIn).toBeGreaterThanOrEqual(0.75);
+    expect(result.items.some((entry) => entry.label === "false-filler" && entry.kind === "wall_filler")).toBe(
+      false,
+    );
+    expect(result.items.some((entry) => (entry.widthIn ?? 0) === 17.375)).toBe(false);
+
+    const mergedUppers = result.items.filter(
+      (entry) => entry.kind === "wall_cabinet" && entry.fronts.length >= 2 && entry.label !== "FRIDGE-BRIDGE",
+    );
+    expect(mergedUppers.length).toBeGreaterThanOrEqual(1);
+    expect(mergedUppers.every((entry) => entry.fronts.length >= 2)).toBe(true);
+  });
+});
+
+describe("Project 30005 114 in oak range-wall benchmark", () => {
+  const drifted = [
+    item({
+      kind: "base_cabinet",
+      label: "base-left",
+      leftIn: 0,
+      widthIn: 34.5,
+      fronts: [front({ kind: "door", label: "Left base door", widthIn: 34.5 })],
+    }),
+    item({ kind: "range", label: "RANGE-30", leftIn: 34.5, widthIn: 35.875 }),
+    item({
+      kind: "base_cabinet",
+      label: "base-right",
+      leftIn: 70.375,
+      widthIn: 31.25,
+      fronts: [front({ kind: "door", label: "Right base door", widthIn: 31.25 })],
+    }),
+    item({
+      kind: "wall_cabinet",
+      label: "upper-left",
+      leftIn: 0,
+      widthIn: 34.2,
+      fronts: [front({ kind: "door", label: "Left upper door", widthIn: 34.2 })],
+    }),
+    item({
+      kind: "microwave",
+      label: "OTR-30",
+      leftIn: 35.1,
+      widthIn: 27.875,
+      heightIn: 16,
+      bottomIn: 54,
+    }),
+    item({
+      kind: "wall_cabinet",
+      label: "range-bridge",
+      leftIn: 35.4,
+      widthIn: 26.5,
+      heightIn: 15,
+      bottomIn: 70,
+      fronts: [
+        front({ kind: "door", label: "Bridge left", widthIn: 13.2, heightIn: 15 }),
+        front({ kind: "door", label: "Bridge right", widthIn: 13.3, heightIn: 15 }),
+      ],
+    }),
+    item({
+      kind: "wall_cabinet",
+      label: "wall-right-1",
+      leftIn: 63.2,
+      widthIn: 17.625,
+      fronts: [front({ kind: "door", label: "Right door 1", widthIn: 17.625 })],
+    }),
+    item({
+      kind: "wall_cabinet",
+      label: "wall-right-2",
+      leftIn: 80.825,
+      widthIn: 21.125,
+      fronts: [front({ kind: "door", label: "Right door 2", widthIn: 21.125 })],
+    }),
+  ];
+
+  it("locks the 30 in range stack and merges the split 2-door upper", () => {
+    const result = calibrateFlipKitchenDetection({
+      items: drifted,
+      wallLengthIn: 114,
+      wallHeightIn: 96,
+      fiducials: [
+        { kind: "outlet_plate", widthIn: 3.05, heightIn: 4.85, confidence: 0.88 },
+      ],
+    });
+    const range = byLabel(result.items, "RANGE-30");
+    const microwave = byLabel(result.items, "OTR-30");
+    const bridge = byLabel(result.items, "range-bridge");
+    expect(range.widthIn).toBe(30);
+    expect(range.aiWidthIn).toBe(35.875);
+    expect(microwave.widthIn).toBe(30);
+    expect(bridge.widthIn).toBe(30);
+    expect(microwave.leftIn).toBe(range.leftIn);
+    expect(bridge.leftIn).toBe(range.leftIn);
+    expect(bridge.fronts).toHaveLength(2);
+
+    expect(result.items.some((entry) => entry.label === "wall-right-1")).toBe(false);
+    expect(result.items.some((entry) => entry.label === "wall-right-2")).toBe(false);
+    const merged = result.items.find(
+      (entry) =>
+        entry.kind === "wall_cabinet" &&
+        entry.fronts.some((frontItem) => frontItem.label === "Right door 1") &&
+        entry.fronts.some((frontItem) => frontItem.label === "Right door 2"),
+    );
+    expect(merged).toBeTruthy();
+    expect(merged!.fronts).toHaveLength(2);
+    expect(FLIP_STANDARD_DOUBLE_DOOR_UPPER_WIDTHS_IN).toContain(merged!.widthIn);
+    expect(merged!.leftIn ?? 0).toBeGreaterThan((range.leftIn ?? 0) + (range.widthIn ?? 0) - 0.1);
+    const leftUpper = byLabel(result.items, "upper-left");
+    expect(leftUpper.leftIn ?? 0).toBeLessThan(range.leftIn ?? 0);
+    expect(result.notes.join(" ")).toContain("appliance stack remains the primary scale ruler");
+  });
+});
+
+describe("Switch-plate cross-check and customer overrides", () => {
+  it("nudges wall-plane scale from a standard plate when no appliance stack is present", () => {
+    const result = calibrateFlipKitchenDetection({
+      items: [
+        item({
+          kind: "wall_cabinet",
+          label: "W3030",
+          leftIn: 10,
+          widthIn: 32.4,
+          fronts: [
+            front({ kind: "door", label: "Left", widthIn: 16.2 }),
+            front({ kind: "door", label: "Right", widthIn: 16.2 }),
+          ],
+        }),
+      ],
+      wallLengthIn: 96,
+      wallHeightIn: 96,
+      fiducials: [{ kind: "switch_plate", widthIn: 3.025, heightIn: 4.95, confidence: 0.92 }],
+    });
+    const cabinet = byLabel(result.items, "W3030");
+    expect(cabinet.aiWidthIn).toBe(32.4);
+    expect(cabinet.widthIn).toBe(30);
+    expect(result.notes.join(" ")).toMatch(/switch-plate|single-gang plate/i);
+  });
+
+  it("ignores an oversized plate and never changes a tape-confirmed wall length", () => {
+    const result = calibrateFlipKitchenDetection({
+      items: [
+        item({
+          kind: "base_cabinet",
+          label: "B24",
+          leftIn: 0,
+          widthIn: 24.4,
+          fronts: [front({ kind: "door", label: "Door", widthIn: 24.4 })],
+        }),
+      ],
+      wallLengthIn: 120,
+      wallHeightIn: 96,
+      fiducials: [{ kind: "outlet_plate", widthIn: 6.4, heightIn: 6.6, confidence: 0.9 }],
+    });
+    expect(byLabel(result.items, "B24").widthIn).toBe(24);
+    expect(result.notes.join(" ")).toContain("outside a standard single-gang");
+  });
+
+  it("does not overwrite a customer-edited or tape-confirmed width", () => {
+    const result = calibrateFlipKitchenDetection({
+      items: [
+        item({
+          kind: "dishwasher",
+          label: "DW-edited",
+          leftIn: 40,
+          widthIn: 23.5,
+          source: "customer",
+        }),
+        item({
+          kind: "range",
+          label: "RANGE-taped",
+          leftIn: 0,
+          widthIn: 31,
+          tapeConfirmed: true,
+        }),
+      ],
+      wallLengthIn: 120,
+      wallHeightIn: 96,
+    });
+    expect(byLabel(result.items, "DW-edited").widthIn).toBe(23.5);
+    expect(byLabel(result.items, "RANGE-taped").widthIn).toBe(31);
+  });
+});
