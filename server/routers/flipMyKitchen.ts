@@ -78,8 +78,14 @@ import {
   buildFlipSideBySideQuote,
   type FlipQuoteWall,
 } from "@shared/flipQuote";
+import type { TierMarkupBps } from "@shared/margins";
+import {
+  normalizeTier,
+  resolveStorefrontTier,
+  type PricingTier,
+} from "@shared/pricingTier";
 import { adminProcedure, protectedProcedure, publicProcedure, router } from "../_core/trpc";
-import { getDb, isOwnerIdentity } from "../db";
+import { getDb, getPricingSettings, isOwnerIdentity } from "../db";
 import { processFlipPhotoBuffer } from "../lib/flipPhoto";
 import {
   buildFlipWallDetection,
@@ -107,6 +113,11 @@ import {
   resolveFlipIntake,
   saveStoredFlipIntake,
 } from "../lib/flipIntakeStore";
+import {
+  loadFlipPricingConfig,
+  saveFlipPricingConfig,
+} from "../lib/flipPricingConfigStore";
+import type { FlipPricingConfig } from "@shared/flipPricingConfig";
 import {
   loadStoredFlipLayout,
   resolveFlipStoredLayout,
@@ -156,6 +167,7 @@ const flipIntakeFields = {
   goal: flipGoalInput.optional(),
   roomType: flipRoomTypeInput.optional(),
 };
+const flipPricingTierInput = z.enum(["homeowner", "contractor", "wholesale"]);
 const flipLayoutFields = {
   kitchenShape: flipKitchenShapeInput.optional(),
   wallConnections: z.array(flipWallConnectionInput).max(24).optional(),
@@ -834,6 +846,51 @@ async function persistProjectIntake(
   }
 }
 
+type FlipPricingViewer = {
+  role?: string | null;
+  pricingTier?: unknown;
+} | null | undefined;
+
+/**
+ * Homeowners never receive a client-supplied trade tier. Admins may preview
+ * another tier; every other viewer stays on resolveStorefrontTier(user).
+ */
+function resolveFlipViewerTier(
+  user: FlipPricingViewer,
+  override?: PricingTier | null,
+): PricingTier {
+  if (user?.role === "admin" && override) return normalizeTier(override);
+  return resolveStorefrontTier(user);
+}
+
+async function loadFlipTierMarkupBps(): Promise<Partial<TierMarkupBps>> {
+  try {
+    const settings = await getPricingSettings();
+    return {
+      homeownerMarkupBps: Number(settings.homeownerMarkupBps),
+      contractorMarkupBps: Number(settings.contractorMarkupBps),
+      wholesaleMarkupBps: Number(settings.wholesaleMarkupBps),
+    };
+  } catch {
+    return {};
+  }
+}
+
+async function resolveFlipQuotePricingForViewer(
+  user: FlipPricingViewer,
+  override?: PricingTier | null,
+): Promise<{
+  pricingTier: PricingTier;
+  tierMarkupBps: Partial<TierMarkupBps>;
+  pricingConfig: FlipPricingConfig;
+}> {
+  return {
+    pricingTier: resolveFlipViewerTier(user, override),
+    tierMarkupBps: await loadFlipTierMarkupBps(),
+    pricingConfig: await loadFlipPricingConfig(),
+  };
+}
+
 function quoteWallsFromView(
   walls: Array<{
     id: number;
@@ -1295,13 +1352,38 @@ export const flipMyKitchenRouter = router({
       }),
 
     get: protectedProcedure
-      .input(z.object({ id: z.number().int().positive() }))
+      .input(
+        z.object({
+          id: z.number().int().positive(),
+          pricingTier: flipPricingTierInput.optional(),
+        }),
+      )
       .query(async ({ ctx, input }) => {
         const db = await getDb();
         if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database not available" });
         await assertCanUseFeature(db, ctx.user);
         const project = await ownedProject(db, ctx.user.id, input.id);
-        return loadProjectView(db, project);
+        const view = await loadProjectView(db, project);
+        const pricing = await resolveFlipQuotePricingForViewer(ctx.user, input.pricingTier);
+        const quote = buildFlipSideBySideQuote({
+          projectId: project.id,
+          name: project.name,
+          ceilingHeightIn: view.project.ceilingHeightIn,
+          isAda: view.project.isAda,
+          goal: view.project.goal,
+          roomType: view.project.roomType,
+          walls: quoteWallsFromView(view.walls, view.project.ceilingHeightIn),
+          pricingTier: pricing.pricingTier,
+          tierMarkupBps: pricing.tierMarkupBps,
+          pricingConfig: pricing.pricingConfig,
+          kitchenShape: view.project.kitchenShape,
+          wallConnections: view.project.wallConnections,
+        });
+        return {
+          ...view,
+          pricingTier: pricing.pricingTier,
+          quote,
+        };
       }),
 
     save: protectedProcedure
@@ -2124,6 +2206,7 @@ export const flipMyKitchenRouter = router({
       .input(
         z.object({
           id: z.number().int().positive(),
+          pricingTier: flipPricingTierInput.optional(),
           ...flipIntakeFields,
         }),
       )
@@ -2141,6 +2224,8 @@ export const flipMyKitchenRouter = router({
           },
           input,
         );
+        const pricing = await resolveFlipQuotePricingForViewer(ctx.user, input.pricingTier);
+        const walls = quoteWallsFromView(view.walls, view.project.ceilingHeightIn);
         const quote = buildFlipSideBySideQuote({
           projectId: project.id,
           name: project.name,
@@ -2148,7 +2233,10 @@ export const flipMyKitchenRouter = router({
           isAda: intake.isAda,
           goal: intake.goal,
           roomType: intake.roomType,
-          walls: quoteWallsFromView(view.walls, view.project.ceilingHeightIn),
+          walls,
+          pricingTier: pricing.pricingTier,
+          tierMarkupBps: pricing.tierMarkupBps,
+          pricingConfig: pricing.pricingConfig,
           kitchenShape: view.project.kitchenShape,
           wallConnections: view.project.wallConnections,
         });
@@ -2160,7 +2248,10 @@ export const flipMyKitchenRouter = router({
             isAda: intake.isAda,
             goal: intake.goal,
             roomType: intake.roomType,
-            walls: quoteWallsFromView(view.walls, view.project.ceilingHeightIn),
+            walls,
+            pricingTier: pricing.pricingTier,
+            tierMarkupBps: pricing.tierMarkupBps,
+            pricingConfig: pricing.pricingConfig,
             kitchenShape: view.project.kitchenShape,
             wallConnections: view.project.wallConnections,
           }),
@@ -2172,6 +2263,7 @@ export const flipMyKitchenRouter = router({
         z.object({
           id: z.number().int().positive(),
           mode: flipDesignerModeInput.optional(),
+          pricingTier: flipPricingTierInput.optional(),
           ...flipIntakeFields,
         }),
       )
@@ -2189,6 +2281,7 @@ export const flipMyKitchenRouter = router({
           },
           input,
         );
+        const pricing = await resolveFlipQuotePricingForViewer(ctx.user, input.pricingTier);
         return buildFlipDesignerHandoff({
           projectId: project.id,
           ceilingHeightIn: view.project.ceilingHeightIn,
@@ -2197,9 +2290,34 @@ export const flipMyKitchenRouter = router({
           roomType: intake.roomType,
           mode: input.mode,
           walls: quoteWallsFromView(view.walls, view.project.ceilingHeightIn),
+          pricingTier: pricing.pricingTier,
+          tierMarkupBps: pricing.tierMarkupBps,
+          pricingConfig: pricing.pricingConfig,
           kitchenShape: view.project.kitchenShape,
           wallConnections: view.project.wallConnections,
         });
+      }),
+
+    getPricingConfig: protectedProcedure.query(async ({ ctx }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database not available" });
+      await assertCanUseFeature(db, ctx.user);
+      return loadFlipPricingConfig();
+    }),
+
+    updatePricingConfig: adminProcedure
+      .input(
+        z.object({
+          refaceMarginPercent: z.number().min(0).max(80).optional(),
+          refaceSupplierName: z.string().trim().min(1).max(120).optional(),
+          newKitchenHomeownerMarkupPercent: z.number().min(0).max(200).optional(),
+          newKitchenContractorMarginPercent: z.number().min(0).max(80).optional(),
+          newKitchenSupplierName: z.string().trim().min(1).max(120).optional(),
+        }),
+      )
+      .mutation(async ({ ctx, input }) => {
+        requireOwner(ctx.user);
+        return saveFlipPricingConfig(input);
       }),
   }),
 });

@@ -2,6 +2,14 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { FLIP_ADA_NOTICE } from "../../shared/flipIntake";
+import {
+  buildFlipDesignerHandoff,
+  buildFlipNewKitchenQuote,
+  buildFlipRefaceQuote,
+  buildFlipSideBySideQuote,
+  type FlipQuoteWall,
+} from "../../shared/flipQuote";
+import { resolveStorefrontTier } from "../../shared/pricingTier";
 import { buildFlipWallDetection, type FlipDetectionAiResult } from "./flipWallDetection";
 import { calibrateFlipKitchenDetection } from "./flipKitchenCalibration";
 import type { FlipPreparedItem } from "./flipWallDetection";
@@ -151,5 +159,156 @@ describe("Flip My Kitchen Phase 3 server wiring", () => {
     expect(schema).not.toContain("isAda:");
     expect(read("shared/flipQuote.ts")).toContain("FLIP_NEW_KITCHEN_LTL_FREIGHT_USD = 800");
     expect(read("shared/flipQuote.ts")).toContain("FLIP_QUOTE_MARKUP_FLOOR = 0.2");
+  });
+
+  it("resolves storefront pricing tiers on quote and designer handoff endpoints", () => {
+    const source = read("server/routers/flipMyKitchen.ts");
+    expect(source).toContain("resolveStorefrontTier(user)");
+    expect(source).toContain("getPricingSettings");
+    expect(source).toContain("resolveFlipQuotePricingForViewer");
+    expect(source).toContain('user?.role === "admin" && override');
+    expect(source).toContain("pricingTier: pricing.pricingTier");
+    expect(source).toContain("tierMarkupBps: pricing.tierMarkupBps");
+    expect(source).toContain("getPricingConfig: protectedProcedure");
+    expect(source).toContain("updatePricingConfig: adminProcedure");
+    expect(source).toContain("loadFlipPricingConfig");
+    expect(read("drizzle/schema.ts")).not.toContain("refaceMarginPercent");
+    expect(read("server/lib/flipPricingConfigStore.ts")).toContain("flip-my-kitchen/pricing-config.json");
+    expect(resolveStorefrontTier(null)).toBe("homeowner");
+    expect(resolveStorefrontTier({ role: "user", pricingTier: "homeowner" })).toBe("homeowner");
+    expect(resolveStorefrontTier({ role: "contractor", pricingTier: "homeowner" })).toBe("contractor");
+    expect(resolveStorefrontTier({ role: "admin", pricingTier: "homeowner" })).toBe("homeowner");
+    expect(resolveStorefrontTier({ role: "admin", pricingTier: "wholesale" })).toBe("wholesale");
+  });
+});
+
+function roundMoney(value: number): number {
+  return Math.round(value * 100) / 100;
+}
+
+function sampleQuoteWalls(): FlipQuoteWall[] {
+  return [
+    {
+      id: 1,
+      label: "Back wall",
+      kind: "back",
+      lengthIn: 120,
+      sortOrder: 0,
+      ceilingHeightIn: 96,
+      items: [
+        {
+          id: 11,
+          kind: "base_cabinet",
+          label: "B30",
+          leftIn: 0,
+          widthIn: 30,
+          heightIn: 34.5,
+          bottomIn: 0,
+          needsInput: false,
+          needsInputReason: null,
+          fronts: [
+            {
+              kind: "door",
+              label: "Door",
+              widthIn: 30,
+              heightIn: 24,
+              needsInput: false,
+              needsInputReason: null,
+            },
+          ],
+        },
+      ],
+    },
+  ];
+}
+
+describe("Flip My Kitchen Phase 3 tiered quotes", () => {
+  it("keeps homeowner Reface on the 20% floor and applies +55% only to New Kitchen RTA", () => {
+    const quote = buildFlipSideBySideQuote({
+      walls: sampleQuoteWalls(),
+      pricingTier: "homeowner",
+    });
+    expect(quote.pricingTier).toBe("homeowner");
+    expect(quote.tierLabel).toBe("Homeowner");
+    expect(quote.markupPercent).toBe(55);
+    expect(quote.optionA.markupPercent).toBe(25);
+    expect(quote.optionA.grossMarginPercent).toBe(20);
+    expect(quote.optionA.totalUsd).toBe(roundMoney(quote.optionA.materialSubtotalUsd * 1.25));
+    expect(quote.optionA.materialCostUsd).toBe(quote.optionA.materialSubtotalUsd);
+    expect(quote.optionA.freightCostUsd).toBe(0);
+    expect(quote.optionA.totalCostUsd).toBe(quote.optionA.materialCostUsd);
+    expect(quote.optionB.freightAllowanceUsd).toBe(800);
+    expect(quote.optionB.markupPercent).toBe(55);
+    expect(quote.optionB.totalUsd).toBe(roundMoney(quote.optionB.materialSubtotalUsd * 1.55 + 800));
+    expect(quote.optionB.freightCostUsd).toBe(800);
+    expect(quote.optionB.totalCostUsd).toBe(roundMoney(quote.optionB.materialCostUsd + 800));
+    expect(quote.optionA.customerPriceUsd).toBe(quote.optionA.totalUsd);
+    expect(quote.optionB.customerPriceUsd).toBe(quote.optionB.totalUsd);
+    expect(quote.optionA.supplierName).toBe("Innovation (Eagle)");
+    expect(quote.optionA.wholesalePriceUsd).toBe(quote.optionA.totalCostUsd);
+    expect(quote.optionB.wholesalePriceUsd).toBe(roundMoney(quote.optionB.materialCostUsd + 800));
+    expect(quote.optionB.supplierName).toBe("RTA Catalog");
+    expect(quote.optionA.marginPercent).toBe(20);
+    expect(quote.optionB.markupPercent).toBe(55);
+  });
+
+  it("prices contractor New Kitchen from contractorMarkupBps and keeps Reface on the 20% margin floor", () => {
+    const quote = buildFlipSideBySideQuote({
+      walls: sampleQuoteWalls(),
+      pricingTier: "contractor",
+      tierMarkupBps: { contractorMarkupBps: 12900 },
+    });
+    expect(quote.pricingTier).toBe("contractor");
+    expect(quote.tierLabel).toBe("Contractor");
+    expect(quote.markupPercent).toBe(29);
+    expect(quote.optionB.totalUsd).toBe(roundMoney(quote.optionB.materialSubtotalUsd * 1.29 + 800));
+    expect(quote.optionA.markupPercent).toBe(25);
+    expect(quote.optionA.totalUsd).toBe(roundMoney(quote.optionA.materialSubtotalUsd * 1.25));
+
+    const floored = buildFlipRefaceQuote(sampleQuoteWalls(), false, {
+      pricingTier: "contractor",
+      tierMarkupBps: { contractorMarkupBps: 10000 },
+    });
+    expect(floored.markupPercent).toBe(25);
+    expect(floored.totalUsd).toBe(roundMoney(floored.materialSubtotalUsd * 1.25));
+    expect(floored.totalCostUsd).toBe(floored.materialCostUsd);
+  });
+
+  it("prices wholesale New Kitchen from wholesaleMarkupBps or base cost and keeps Reface at cost", () => {
+    const atCost = buildFlipNewKitchenQuote(sampleQuoteWalls(), false, { pricingTier: "wholesale" });
+    expect(atCost.pricingTier).toBe("wholesale");
+    expect(atCost.tierLabel).toBe("Wholesale");
+    expect(atCost.markupPercent).toBe(0);
+    expect(atCost.totalUsd).toBeCloseTo(atCost.materialSubtotalUsd + 800, 2);
+    expect(atCost.totalCostUsd).toBe(atCost.totalUsd);
+
+    const live = buildFlipSideBySideQuote({
+      walls: sampleQuoteWalls(),
+      pricingTier: "wholesale",
+      tierMarkupBps: { wholesaleMarkupBps: 11000 },
+    });
+    expect(live.markupPercent).toBe(10);
+    expect(live.optionB.totalUsd).toBe(roundMoney(live.optionB.materialSubtotalUsd * 1.1 + 800));
+    expect(live.optionA.markupPercent).toBe(0);
+    expect(live.optionA.totalUsd).toBe(live.optionA.materialSubtotalUsd);
+  });
+
+  it("puts reface and new kitchen totals, costs, and pricingTier on the designer handoff", () => {
+    const walls = sampleQuoteWalls();
+    const quote = buildFlipSideBySideQuote({
+      walls,
+      pricingTier: "wholesale",
+      tierMarkupBps: { wholesaleMarkupBps: 10000 },
+    });
+    const handoff = buildFlipDesignerHandoff({
+      walls,
+      pricingTier: "wholesale",
+      tierMarkupBps: { wholesaleMarkupBps: 10000 },
+    });
+    expect(handoff.pricingTier).toBe("wholesale");
+    expect(handoff.refaceTotalUsd).toBe(quote.optionA.totalUsd);
+    expect(handoff.newKitchenTotalUsd).toBe(quote.optionB.totalUsd);
+    expect(handoff.refaceCostUsd).toBe(quote.optionA.totalCostUsd);
+    expect(handoff.newKitchenCostUsd).toBe(quote.optionB.totalCostUsd);
   });
 });

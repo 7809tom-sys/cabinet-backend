@@ -126,7 +126,7 @@ type PricingViewer = {
 export function resolvePricingFor(user: PricingViewer): ResolvedPricing {
   const assigned = !user ? DEFAULT_PRICING_TIER : normalizeTier(user.pricingTier);
   if (user?.role === "admin") {
-    return { audience: "admin", tier: "wholesale", canSeeTradePricing: true };
+    return { audience: "admin", tier: assigned, canSeeTradePricing: true };
   }
   if (user?.role === "partner" || user?.role === "dealer") {
     return {
