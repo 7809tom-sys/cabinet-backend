@@ -19,6 +19,8 @@ import { AFFILIATE_STOREFRONT_TEMPLATE_IDS } from "../shared/affiliateStorefront
 import { FREE_USAGE_KINDS } from "../shared/affiliateFreeUsage";
 import type { AffiliateSocialLink } from "../shared/affiliateSocialLinks";
 import type { AffiliateResourceMeta } from "../shared/affiliateResources";
+import { FLIP_ITEM_KINDS } from "../shared/flipLayout";
+import type { FlipBoundingBox, FlipFront, FlipWallQuad } from "../shared/flipLayout";
 
 // ─── Users ───────────────────────────────────────────────────────────────────
 
@@ -6106,3 +6108,70 @@ export const flipPhotos = mysqlTable("flip_photos", {
 }));
 export type FlipPhoto = typeof flipPhotos.$inferSelect;
 export type InsertFlipPhoto = typeof flipPhotos.$inferInsert;
+
+// Phase 2 AI wall detection. One active result per wall. A later failed attempt
+// leaves the completed result and its items in place and records the error for
+// the customer; a wall with no completed result stores the failed attempt.
+export const flipWallDetections = mysqlTable("flip_wall_detections", {
+  id: int("id").autoincrement().primaryKey(),
+  projectId: int("projectId").notNull(),
+  wallId: int("wallId").notNull(),
+  photoId: int("photoId"),
+  status: mysqlEnum("status", ["complete", "failed"]).notNull(),
+  tapeLengthIn: decimal("tapeLengthIn", { precision: 8, scale: 3 }),
+  ceilingHeightIn: decimal("ceilingHeightIn", { precision: 8, scale: 3 }),
+  ceilingConfidence: decimal("ceilingConfidence", { precision: 5, scale: 4 }),
+  ceilingSource: mysqlEnum("ceilingSource", ["customer", "ai", "default"]).default("default").notNull(),
+  wallConfidence: decimal("wallConfidence", { precision: 5, scale: 4 }),
+  wallQuad: json("wallQuad").$type<FlipWallQuad | null>(),
+  notes: json("notes").$type<string[] | null>(),
+  model: varchar("model", { length: 80 }),
+  promptVersion: varchar("promptVersion", { length: 80 }),
+  error: text("error"),
+  lastAttemptAt: timestamp("lastAttemptAt"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => ({
+  detectionWallUnique: uniqueIndex("flip_wall_detections_wall_uq").on(t.wallId),
+  detectionProjectIdx: index("flip_wall_detections_project_idx").on(t.projectId, t.wallId),
+}));
+export type FlipWallDetectionRow = typeof flipWallDetections.$inferSelect;
+export type InsertFlipWallDetection = typeof flipWallDetections.$inferInsert;
+
+// One editable cabinet/appliance/opening/unknown per row. Door and drawer fronts
+// stay nested on their parent cabinet as JSON so a correction saves atomically.
+// The original photo-derived numbers are retained next to the live numbers for
+// honest measurement-accuracy review after the customer tapes and corrects them.
+export const flipDetectedItems = mysqlTable("flip_detected_items", {
+  id: int("id").autoincrement().primaryKey(),
+  projectId: int("projectId").notNull(),
+  wallId: int("wallId").notNull(),
+  detectionId: int("detectionId").notNull(),
+  sortOrder: int("sortOrder").default(0).notNull(),
+  kind: mysqlEnum("kind", FLIP_ITEM_KINDS).notNull(),
+  label: varchar("label", { length: 160 }).notNull(),
+  leftIn: decimal("leftIn", { precision: 8, scale: 3 }),
+  widthIn: decimal("widthIn", { precision: 8, scale: 3 }),
+  heightIn: decimal("heightIn", { precision: 8, scale: 3 }),
+  bottomIn: decimal("bottomIn", { precision: 8, scale: 3 }),
+  aiLeftIn: decimal("aiLeftIn", { precision: 8, scale: 3 }),
+  aiWidthIn: decimal("aiWidthIn", { precision: 8, scale: 3 }),
+  aiHeightIn: decimal("aiHeightIn", { precision: 8, scale: 3 }),
+  aiBottomIn: decimal("aiBottomIn", { precision: 8, scale: 3 }),
+  confidence: decimal("confidence", { precision: 5, scale: 4 }).notNull(),
+  source: mysqlEnum("source", ["ai", "customer"]).default("ai").notNull(),
+  needsInput: boolean("needsInput").default(false).notNull(),
+  needsInputReason: varchar("needsInputReason", { length: 500 }),
+  tapeConfirmed: boolean("tapeConfirmed").default(false).notNull(),
+  fronts: json("fronts").$type<FlipFront[] | null>(),
+  notes: text("notes"),
+  bbox: json("bbox").$type<FlipBoundingBox | null>(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => ({
+  detectedItemProjectIdx: index("flip_detected_items_project_idx").on(t.projectId, t.wallId),
+  detectedItemWallIdx: index("flip_detected_items_wall_idx").on(t.wallId),
+  detectedItemDetectionIdx: index("flip_detected_items_detection_idx").on(t.detectionId),
+}));
+export type FlipDetectedItemRow = typeof flipDetectedItems.$inferSelect;
+export type InsertFlipDetectedItem = typeof flipDetectedItems.$inferInsert;
