@@ -39,7 +39,7 @@ import {
 
 export const FLIP_WALL_DETECTION_MODEL =
   process.env.FLIP_DETECTION_MODEL?.trim() || "gemini-3-flash-preview";
-export const FLIP_WALL_DETECTION_PROMPT_VERSION = "flip-wall-detection-v4";
+export const FLIP_WALL_DETECTION_PROMPT_VERSION = "flip-wall-detection-v5";
 /** Ample completion budget so multi-cabinet walls do not truncate mid-JSON. */
 export const FLIP_WALL_DETECTION_MAX_TOKENS = 16_000;
 
@@ -207,11 +207,11 @@ export const flipWallDetectionJsonSchema = {
   },
 } as const;
 
-const SYSTEM_PROMPT = `You are a careful kitchen surveyor reading one straight-on photograph of one kitchen wall. Return a structured layout for THIS wall only.
+export const FLIP_WALL_DETECTION_SYSTEM_PROMPT = `You are a careful kitchen surveyor reading one straight-on photograph of one kitchen wall. Return a structured layout for THIS wall only.
 
 When a tape-measured wall width is supplied, the system will correct perspective using the wall corners you return, that width and the wall height. Return accurate photo-space boxes. Also echo the supplied width as estimatedWallLengthIn. You may leave item inch fields at 0 when a tape width is supplied.
 
-When no wall width is supplied, estimate the wall's total width in inches as estimatedWallLengthIn and estimate each cabinet and appliance leftIn, widthIn, heightIn and bottomIn directly from the photo. Use these standard kitchen scale anchors: 34.5 in standard base height (32.5 in if ADA), 30 in standard range/oven width, 24 in dishwasher width, 36 in fridge opening, 18 in backsplash height, and standard 30 in, 36 in and 42 in upper cabinet heights. Still return accurate photo-space boxes.
+When no wall width is supplied, estimate the wall's total width in inches as estimatedWallLengthIn and estimate each cabinet and appliance leftIn, widthIn, heightIn and bottomIn directly from the photo. Use these standard kitchen scale anchors: 34.5 in standard base height (32.5 in if ADA), 30 in standard range/oven width, 24 in dishwasher width, 36 in fridge opening, 18 in single-door tall pantry, 24 in double-door tall pantry, 18 in backsplash height, and standard 30 in, 36 in and 42 in upper cabinet heights. Expand estimatedWallLengthIn so an 18 in pantry plus standard 30/36/48 in ranges and 30/33/36/42/48 in refrigerators fit without squeezing those appliances. Still return accurate photo-space boxes.
 
 Use these item kinds:
 - base_cabinet: a base cabinet box, including sink bases and drawer bases
@@ -227,6 +227,10 @@ Use these item kinds:
 Rules:
 - Return every visible cabinet, appliance and opening on this wall as its own item. Do not merge separate cabinets.
 - A two-door cabinet is one cabinet with two door fronts. Do not split a two-door cabinet into two single-door cabinets.
+- Tall pantry widths: a single-door tall pantry is 18 in. A double-door tall pantry is 24 in or a standard wider 24, 30 or 36 in. Never return a 9 in tall pantry or a narrow filler width for a pantry. There is no 9 in tall pantry.
+- Window trim clearance: leave 2 to 3 in of trim or sill clearance on each side of a window opening between the window and the adjacent upper cabinets. Never cram an upper cabinet flush against window trim.
+- Upper-run continuity: inspect the full upper run between the refrigerator, window and range. Do not miss a narrow 12 to 18 in wall cabinet over a narrow base between a dishwasher or window and a refrigerator or range.
+- Appliance widths stay standard: range 30, 36 or 48 in; refrigerator 30, 33, 36, 42 or 48 in; dishwasher 24 or 18 in. Never squeeze a range, refrigerator or dishwasher narrower than its standard width to make room for adjacent cabinets.
 - For every base, wall and tall cabinet, return each visible door and drawer front in its 'fronts' array, each with its own box and confidence. A front box is only the front panel.
 - If a standard US single-gang light switch or outlet wall plate is clearly visible and flush on this wall's backsplash, optionally return it in fiducials as switch_plate or outlet_plate. A standard single-gang plate is about 2.75 by 4.5 inches. Do not return double-gang, mid-size, oversized or decorative plates, and do not return a plate that is not on this wall. If none are clearly visible, return an empty fiducials array. Fiducials are not cabinets or appliances.
 - A cabinet box covers the whole cabinet body. Return a sink base as base_cabinet and the sink itself as sink. Do not return a base cabinet for a range, refrigerator, dishwasher, hood or microwave; return the appliance.
@@ -481,6 +485,8 @@ export type BuildFlipDetectionInput = {
   wallLengthIn: number | null | undefined;
   suppliedCeilingHeightIn: number | null;
   isAda?: boolean;
+  /** When false, the wall length is a photo estimate and may be expanded to fit standard widths. */
+  tapeConfirmed?: boolean;
 };
 
 function hasPositiveWallLength(value: number | null | undefined): value is number {
@@ -711,21 +717,24 @@ export function buildFlipWallDetection(
     });
   }
 
+  const photoEstimated = estimatedFromPhoto || input.tapeConfirmed === false;
   const calibrated = calibrateFlipKitchenDetection({
     items,
     wallLengthIn,
     wallHeightIn,
     fiducials,
     isAda: input.isAda === true,
+    tapeConfirmed: !photoEstimated,
   });
   notes.push(...calibrated.notes);
   if (input.isAda === true && !notes.includes(FLIP_ADA_NOTICE)) {
     notes.push(FLIP_ADA_NOTICE);
   }
+  const calibratedWallLengthIn = calibrated.wallLengthIn ?? wallLengthIn;
 
   return {
-    tapeLengthIn: roundInches(wallLengthIn),
-    estimatedWallLengthIn: estimatedFromPhoto ? roundInches(wallLengthIn) : null,
+    tapeLengthIn: roundInches(calibratedWallLengthIn),
+    estimatedWallLengthIn: photoEstimated ? roundInches(calibratedWallLengthIn) : null,
     ceilingHeightIn: ceiling.ceilingHeightIn,
     ceilingConfidence: ceiling.ceilingConfidence,
     ceilingSource: ceiling.ceilingSource,
@@ -1041,7 +1050,7 @@ async function invokeFlipWallDetection(input: DetectFlipWallInput, extraReminder
   const hasWallLength = hasPositiveWallLength(input.wallLengthIn);
   const scaleLine = hasWallLength
     ? `The customer tape-measured this wall's width at ${input.wallLengthIn} inches. Echo that width as estimatedWallLengthIn. Only detect items on this wall.`
-    : "No wall length was supplied. Estimate this wall's total width in inches as estimatedWallLengthIn, and estimate each cabinet and appliance leftIn, widthIn, heightIn and bottomIn directly from the photo. Use standard kitchen scale anchors: 34.5 in standard base height (32.5 in if ADA), 30 in standard range/oven width, 24 in dishwasher width, 36 in fridge opening, 18 in backsplash height, and standard 30 in, 36 in and 42 in upper cabinet heights. Only detect items on this wall.";
+    : "No wall length was supplied. Estimate this wall's total width in inches as estimatedWallLengthIn, and estimate each cabinet and appliance leftIn, widthIn, heightIn and bottomIn directly from the photo. Use standard kitchen scale anchors: 34.5 in standard base height (32.5 in if ADA), 30 in standard range/oven width, 24 in dishwasher width, 36 in fridge opening, 18 in single-door tall pantry, 24 in double-door tall pantry, 18 in backsplash height, and standard 30 in, 36 in and 42 in upper cabinet heights. Expand estimatedWallLengthIn so an 18 in pantry and standard appliances fit without squeezing the range or fridge. Leave 2 to 3 in of trim clearance beside each window. Only detect items on this wall.";
   const userLines = [
     `Wall label: ${wallLabel}.`,
     `Wall kind: ${wallKind}.`,
@@ -1053,7 +1062,7 @@ async function invokeFlipWallDetection(input: DetectFlipWallInput, extraReminder
   return invokeLLM({
     model: FLIP_WALL_DETECTION_MODEL,
     messages: [
-      { role: "system", content: SYSTEM_PROMPT },
+      { role: "system", content: FLIP_WALL_DETECTION_SYSTEM_PROMPT },
       {
         role: "user",
         content: [

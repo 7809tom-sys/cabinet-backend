@@ -521,6 +521,121 @@ describe("Flip My Kitchen photo-estimated wall length", () => {
     expect(clampFlipEstimatedWallLengthIn(119.7)).toBe(119.5);
   });
 
+  it("includes pantry, window-clearance, and upper-run continuity rules in the vision prompt", async () => {
+    mockContent(JSON.stringify(estimatedAiResponse));
+    await detectFlipWallWithAi({
+      imageDataUrl: "data:image/jpeg;base64,AAAA",
+      wallLabel: "Back wall",
+      wallKind: "back",
+      wallLengthIn: null,
+      ceilingHeightIn: 96,
+    });
+    const prompt = String(mockInvokeLLM.mock.calls[0]![0].messages[0]?.content);
+    expect(prompt).toContain("single-door tall pantry is 18 in");
+    expect(prompt).toContain("double-door tall pantry is 24 in");
+    expect(prompt).toContain("Never return a 9 in tall pantry");
+    expect(prompt).toContain("2 to 3 in of trim or sill clearance");
+    expect(prompt).toContain("inspect the full upper run between the refrigerator, window and range");
+    expect(prompt).toContain("12 to 18 in wall cabinet");
+    expect(prompt).toContain("Never squeeze a range, refrigerator or dishwasher");
+  });
+
+  it("expands a photo-estimated 172 in wall so the project 60002 pantry can be 18 in", () => {
+    const layout = buildFlipWallDetection(
+      {
+        wall: {
+          corners: [
+            [0.1, 0.1],
+            [0.9, 0.1],
+            [0.9, 0.9],
+            [0.1, 0.9],
+          ],
+          ceilingHeightIn: 96,
+          ceilingConfidence: 0.8,
+          wallConfidence: 0.9,
+          estimatedWallLengthIn: 172,
+          notes: [],
+        },
+        items: [
+          {
+            kind: "range",
+            label: "Range 30",
+            bbox: [0.2, 0.64, 0.16, 0.26],
+            leftIn: 24,
+            widthIn: 30,
+            heightIn: 36,
+            bottomIn: 0,
+            confidence: 0.9,
+            needsInput: false,
+            needsInputReason: "",
+            fronts: [],
+            notes: "",
+          },
+          {
+            kind: "window",
+            label: "Back window",
+            bbox: [0.38, 0.28, 0.2, 0.28],
+            leftIn: 54,
+            widthIn: 36,
+            heightIn: 36,
+            bottomIn: 42,
+            confidence: 0.9,
+            needsInput: false,
+            needsInputReason: "",
+            fronts: [],
+            notes: "",
+          },
+          {
+            kind: "refrigerator",
+            label: "Fridge 36",
+            bbox: [0.7, 0.3, 0.18, 0.55],
+            leftIn: 126,
+            widthIn: 36,
+            heightIn: 70,
+            bottomIn: 0,
+            confidence: 0.9,
+            needsInput: false,
+            needsInputReason: "",
+            fronts: [],
+            notes: "",
+          },
+          {
+            kind: "tall_cabinet",
+            label: "Pantry cabinet",
+            bbox: [0.88, 0.18, 0.06, 0.72],
+            leftIn: 162,
+            widthIn: 10,
+            heightIn: 90,
+            bottomIn: 0,
+            confidence: 0.86,
+            needsInput: false,
+            needsInputReason: "",
+            fronts: [
+              {
+                kind: "door",
+                label: "Pantry door",
+                bbox: [0.88, 0.18, 0.06, 0.72],
+                confidence: 0.86,
+                needsInput: false,
+                needsInputReason: "",
+              },
+            ],
+            notes: "",
+          },
+        ],
+        fiducials: [],
+      },
+      { wallLengthIn: undefined, suppliedCeilingHeightIn: 96, tapeConfirmed: false },
+    );
+    const pantry = layout.items.find((entry) => entry.label === "Pantry cabinet");
+    const range = layout.items.find((entry) => entry.label === "Range 30");
+    expect(pantry?.aiWidthIn).toBe(10);
+    expect(pantry?.widthIn).toBe(18);
+    expect(range?.widthIn).toBe(30);
+    expect(layout.estimatedWallLengthIn ?? 0).toBeGreaterThanOrEqual(180);
+    expect(layout.tapeLengthIn).toBeGreaterThanOrEqual(180);
+  });
+
   it("does not clamp a partial right-edge doorway inward over cabinets", () => {
     const layout = buildFlipWallDetection(
       {
