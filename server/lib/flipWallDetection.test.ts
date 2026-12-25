@@ -95,7 +95,15 @@ describe("Flip My Kitchen AI wall detection request", () => {
     expect(call.responseFormat.json_schema.strict).toBe(true);
     expect(call.responseFormat.json_schema.schema).toMatchObject({
       additionalProperties: false,
-      required: ["wall", "items", "fiducials", "adjacentWalls"],
+      required: [
+        "wall",
+        "items",
+        "fiducials",
+        "adjacentWalls",
+        "cameraAngle",
+        "isAngleShot",
+        "angleShotReason",
+      ],
     });
     expect(call.messages[0]?.role).toBe("system");
     expect(String(call.messages[0]?.content)).toContain("Do not invent hidden cabinets");
@@ -119,6 +127,10 @@ describe("Flip My Kitchen AI wall detection request", () => {
     expect(text?.text).toContain("96 inches");
     expect(text?.text).toContain("Only detect items on this wall");
     expect(String(call.messages[0]?.content)).toContain("adjacentWalls");
+    expect(String(call.messages[0]?.content)).toContain("cameraAngle");
+    expect(String(call.messages[0]?.content)).toContain("isAngleShot");
+    expect(String(call.messages[0]?.content)).toContain("straight_on");
+    expect(String(call.messages[0]?.content)).toContain("converging vanishing lines");
     expect(String(call.messages[0]?.content)).not.toContain("Adjacent walls, an island, and reflections are out of scope.");
     expect(JSON.stringify(call.messages)).not.toContain("http://");
     expect(JSON.stringify(call.messages)).not.toContain("https://");
@@ -766,5 +778,132 @@ describe("Flip My Kitchen photo-estimated wall length", () => {
     expect(layout.adjacentWalls[0]!.side).toBe("right");
     expect(layout.adjacentWalls[0]!.items.some((item) => item.kind === "tall_cabinet")).toBe(true);
     expect(layout.adjacentWalls[0]!.items.find((item) => item.kind === "tall_cabinet")?.widthIn).toBe(18);
+  });
+});
+
+describe("Flip My Kitchen angle-shot perspective detection", () => {
+  const angleWarning =
+    "Angle shot cannot give accurate measurement — shoot straight-on for best results";
+
+  it("does not warn on a straight-on photo", () => {
+    const parsed = parseFlipDetectionAiContent(
+      JSON.stringify({
+        ...aiResponse,
+        cameraAngle: "straight_on",
+        isAngleShot: false,
+        angleShotReason: "",
+        adjacentWalls: [],
+      }),
+    );
+    const layout = buildFlipWallDetection(parsed, {
+      wallLengthIn: 120,
+      suppliedCeilingHeightIn: 96,
+    });
+    expect(layout.cameraAngle).toBe("straight_on");
+    expect(layout.isAngleShot).toBe(false);
+    expect(layout.angleWarning).toBeNull();
+    expect(layout.warnings).toEqual([]);
+    expect(layout.notes).not.toContain(angleWarning);
+    expect(layout.items).toHaveLength(1);
+    expect(layout.tapeLengthIn).toBe(120);
+  });
+
+  it("warns on an angled or diagonal photo and still returns the detected layout", () => {
+    const parsed = parseFlipDetectionAiContent(
+      JSON.stringify({
+        ...aiResponse,
+        wall: {
+          ...aiResponse.wall,
+          corners: [
+            [0.18, 0.22],
+            [0.78, 0.08],
+            [0.92, 0.86],
+            [0.1, 0.94],
+          ],
+        },
+        cameraAngle: "angled",
+        isAngleShot: true,
+        angleShotReason: "Oblique corner angle with converging horizontal cabinet lines",
+        adjacentWalls: [],
+      }),
+    );
+    const layout = buildFlipWallDetection(parsed, {
+      wallLengthIn: 120,
+      suppliedCeilingHeightIn: 96,
+    });
+    expect(layout.cameraAngle).toBe("angled");
+    expect(layout.isAngleShot).toBe(true);
+    expect(layout.angleWarning).toBe(angleWarning);
+    expect(layout.warnings[0]).toBe(angleWarning);
+    expect(layout.warnings).toContain(angleWarning);
+    expect(layout.notes[0]).toBe(angleWarning);
+    expect(layout.angleShotReason).toContain("Oblique corner angle");
+    expect(layout.items).toHaveLength(1);
+    expect(layout.items[0]!.widthIn).toBeGreaterThan(0);
+    expect(layout.tapeLengthIn).toBe(120);
+  });
+
+  it("triggers the angle-shot fallback for a multi-wall corner shot even if isAngleShot was omitted", () => {
+    const parsed = parseFlipDetectionAiContent(
+      JSON.stringify({
+        ...aiResponse,
+        adjacentWalls: [
+          {
+            side: "right",
+            cornerAngleDeg: 90,
+            label: "Right return wall",
+            corners: [
+              [0.62, 0.12],
+              [0.94, 0.12],
+              [0.94, 0.88],
+              [0.62, 0.88],
+            ],
+            estimatedWallLengthIn: 144,
+            wallConfidence: 0.86,
+            items: [
+              {
+                kind: "base_cabinet",
+                label: "Return base",
+                bbox: [0.64, 0.64, 0.18, 0.22],
+                confidence: 0.88,
+                needsInput: false,
+                needsInputReason: "",
+                fronts: [],
+                notes: "",
+                leftIn: 0,
+                widthIn: 30,
+                heightIn: 34.5,
+                bottomIn: 0,
+              },
+            ],
+          },
+        ],
+      }),
+    );
+    expect(parsed.isAngleShot).toBeUndefined();
+    expect(parsed.cameraAngle).toBeUndefined();
+    const layout = buildFlipWallDetection(parsed, {
+      wallLengthIn: 120,
+      suppliedCeilingHeightIn: 96,
+    });
+    expect(layout.adjacentWalls.length).toBeGreaterThan(0);
+    expect(layout.isAngleShot).toBe(true);
+    expect(layout.cameraAngle).toBe("angled");
+    expect(layout.angleWarning).toBe(angleWarning);
+    expect(layout.warnings[0]).toBe(angleWarning);
+    expect(layout.items).toHaveLength(1);
+    expect(layout.tapeLengthIn).toBe(120);
+  });
+
+  it("defaults omitted older camera fields to straight_on when the photo is not an angle shot", () => {
+    const parsed = parseFlipDetectionAiContent(JSON.stringify(aiResponse));
+    expect(parsed.cameraAngle).toBeUndefined();
+    const layout = buildFlipWallDetection(parsed, {
+      wallLengthIn: 120,
+      suppliedCeilingHeightIn: 96,
+    });
+    expect(layout.cameraAngle).toBe("straight_on");
+    expect(layout.isAngleShot).toBe(false);
+    expect(layout.warnings).toEqual([]);
   });
 });

@@ -46,8 +46,10 @@ import {
   FLIP_FRONT_KINDS,
   FLIP_ITEM_KINDS,
   type FlipBoundingBox,
+  type FlipCameraAngle,
   type FlipCeilingSource,
   type FlipDetectedItem,
+  type FlipDetectionSummary,
   type FlipFront,
   type FlipFrontKind,
   type FlipItemKind,
@@ -72,11 +74,16 @@ import { getDb, isOwnerIdentity } from "../db";
 import { processFlipPhotoBuffer } from "../lib/flipPhoto";
 import {
   buildFlipWallDetection,
+  defaultFlipAngleShotFields,
   detectFlipWallWithAi,
   FLIP_WALL_DETECTION_MODEL,
   FLIP_WALL_DETECTION_PROMPT_VERSION,
   MAX_FLIP_FRONTS_PER_CABINET,
   MAX_FLIP_ITEMS_PER_WALL,
+  readFlipAngleFromNotes,
+  stripFlipAngleNotes,
+  withFlipAngleDetectionNotes,
+  type FlipAngleShotFields,
   type FlipPreparedAdjacentWall,
   type FlipPreparedDetection,
 } from "../lib/flipWallDetection";
@@ -333,6 +340,24 @@ export function detectionStaleReasons(
   return reasons;
 }
 
+function flipAngleFieldsFromNotes(notes: readonly string[] | null | undefined): FlipAngleShotFields {
+  return readFlipAngleFromNotes(notes) ?? defaultFlipAngleShotFields();
+}
+
+function flipDetectionSummary(fields: FlipAngleShotFields): FlipDetectionSummary {
+  return {
+    cameraAngle: fields.cameraAngle as FlipCameraAngle,
+    isAngleShot: fields.isAngleShot,
+    angleShotReason: fields.angleShotReason,
+    angleWarning: fields.angleWarning,
+    warnings: fields.warnings,
+  };
+}
+
+function visibleDetectionNotes(notes: readonly string[] | null | undefined): string[] {
+  return stripFlipAngleNotes(stripFlipIntakeNotes(Array.isArray(notes) ? notes : []));
+}
+
 function flipDetectionView(
   row: FlipWallDetectionRow,
   itemRows: FlipDetectedItemRow[],
@@ -341,6 +366,9 @@ function flipDetectionView(
   currentPhotoId: number | null,
 ): FlipWallDetection {
   const staleReasons = detectionStaleReasons(row, wall, project, currentPhotoId);
+  const storedNotes = Array.isArray(row.notes) ? row.notes : [];
+  const angle = flipAngleFieldsFromNotes(storedNotes);
+  const summary = flipDetectionSummary(angle);
   return {
     id: row.id,
     status: row.status,
@@ -351,7 +379,13 @@ function flipDetectionView(
     ceilingConfidence: numeric(row.ceilingConfidence),
     ceilingSource: row.ceilingSource as FlipCeilingSource,
     wallConfidence: numeric(row.wallConfidence),
-    notes: stripFlipIntakeNotes(Array.isArray(row.notes) ? row.notes : []),
+    notes: visibleDetectionNotes(storedNotes),
+    warnings: summary.warnings,
+    cameraAngle: summary.cameraAngle,
+    isAngleShot: summary.isAngleShot,
+    angleShotReason: summary.angleShotReason,
+    angleWarning: summary.angleWarning,
+    detectionSummary: summary,
     error: row.error,
     stale: staleReasons.length > 0,
     staleReasons,
@@ -409,7 +443,7 @@ async function replaceWallDetection(
           ceilingSource: prepared.ceilingSource,
           wallConfidence: confidenceString(prepared.wallConfidence),
           wallQuad: prepared.wallQuad,
-          notes: prepared.notes,
+          notes: withFlipAngleDetectionNotes(prepared.notes, prepared),
           model: FLIP_WALL_DETECTION_MODEL,
           promptVersion: FLIP_WALL_DETECTION_PROMPT_VERSION,
           error: null,
@@ -430,7 +464,7 @@ async function replaceWallDetection(
         ceilingSource: prepared.ceilingSource,
         wallConfidence: confidenceString(prepared.wallConfidence),
         wallQuad: prepared.wallQuad,
-        notes: prepared.notes,
+        notes: withFlipAngleDetectionNotes(prepared.notes, prepared),
         model: FLIP_WALL_DETECTION_MODEL,
         promptVersion: FLIP_WALL_DETECTION_PROMPT_VERSION,
         error: null,
@@ -485,6 +519,11 @@ function adjacentPreparedAsDetection(adjacent: FlipPreparedAdjacentWall): FlipPr
     notes: adjacent.notes,
     items: adjacent.items,
     adjacentWalls: [],
+    cameraAngle: adjacent.cameraAngle,
+    isAngleShot: adjacent.isAngleShot,
+    angleShotReason: adjacent.angleShotReason,
+    angleWarning: adjacent.angleWarning,
+    warnings: adjacent.warnings,
   };
 }
 
@@ -1406,6 +1445,12 @@ export const flipMyKitchenRouter = router({
         return {
           ...view,
           adjacentWalls: prepared.adjacentWalls,
+          isAngleShot: prepared.isAngleShot,
+          cameraAngle: prepared.cameraAngle,
+          angleWarning: prepared.angleWarning,
+          angleShotReason: prepared.angleShotReason,
+          warnings: prepared.warnings,
+          detectionSummary: flipDetectionSummary(prepared),
         };
       }),
 

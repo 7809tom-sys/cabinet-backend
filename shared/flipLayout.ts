@@ -218,6 +218,16 @@ export type FlipDetectedItem = {
 
 export type FlipCeilingSource = "customer" | "ai" | "default";
 
+export type FlipCameraAngle = "straight_on" | "slight_angle" | "angled";
+
+export type FlipDetectionSummary = {
+  cameraAngle: FlipCameraAngle;
+  isAngleShot: boolean;
+  angleShotReason: string | null;
+  angleWarning: string | null;
+  warnings: string[];
+};
+
 export type FlipWallDetection = {
   id: number;
   status: "complete" | "failed";
@@ -229,6 +239,12 @@ export type FlipWallDetection = {
   ceilingSource: FlipCeilingSource;
   wallConfidence: number | null;
   notes: string[];
+  warnings: string[];
+  cameraAngle: FlipCameraAngle;
+  isAngleShot: boolean;
+  angleShotReason: string | null;
+  angleWarning: string | null;
+  detectionSummary: FlipDetectionSummary;
   error: string | null;
   stale: boolean;
   staleReasons: string[];
