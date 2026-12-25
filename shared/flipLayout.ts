@@ -239,7 +239,84 @@ export type FlipRunItem = {
   kind: FlipItemKind;
   widthIn: number | null;
   needsInput?: boolean;
+  label?: string | null;
+  leftIn?: number | null;
+  heightIn?: number | null;
+  bottomIn?: number | null;
 };
+
+const COOKTOP_MAX_HEIGHT_IN = 15;
+const COUNTER_COOKTOP_MIN_BOTTOM_IN = 30;
+const WALL_OVEN_MIN_BOTTOM_IN = 12;
+const TALL_OVEN_TOWER_MIN_HEIGHT_IN = 60;
+
+function runItemText(item: FlipRunItem): string {
+  return `${item.label ?? ""}`.toLowerCase();
+}
+
+function runItemWidth(item: FlipRunItem): number {
+  const width = item.widthIn;
+  return typeof width === "number" && Number.isFinite(width) && width > 0 ? width : 0;
+}
+
+function runItemRight(item: FlipRunItem): number {
+  return (typeof item.leftIn === "number" && Number.isFinite(item.leftIn) ? item.leftIn : 0) + runItemWidth(item);
+}
+
+function runHorizontalOverlap(a: FlipRunItem, b: FlipRunItem): number {
+  if (typeof a.leftIn !== "number" || typeof b.leftIn !== "number") return 0;
+  return Math.max(0, Math.min(runItemRight(a), runItemRight(b)) - Math.max(a.leftIn, b.leftIn));
+}
+
+/** Counter-mounted cooktops sit over bases and must not count in the floor run. */
+export function isFlipRunCooktop(item: FlipRunItem): boolean {
+  if (item.kind !== "range") return false;
+  const text = runItemText(item);
+  if (/\bcooktop\b|\bcook top\b|\brange top\b/.test(text)) return true;
+  const height = item.heightIn;
+  const bottom = item.bottomIn;
+  if (typeof height === "number" && Number.isFinite(height) && height > 0 && height < COOKTOP_MAX_HEIGHT_IN) {
+    return true;
+  }
+  if (typeof bottom === "number" && Number.isFinite(bottom) && bottom >= COUNTER_COOKTOP_MIN_BOTTOM_IN) {
+    return true;
+  }
+  return false;
+}
+
+function cooktopSitsOverBases(item: FlipRunItem, items: readonly FlipRunItem[]): boolean {
+  if (item.kind !== "range" || typeof item.leftIn !== "number") return false;
+  const width = runItemWidth(item);
+  if (width <= 0) return false;
+  const covered = items.reduce((sum, other) => {
+    if (other === item || (other.kind !== "base_cabinet" && other.kind !== "base_filler")) return sum;
+    return sum + runHorizontalOverlap(item, other);
+  }, 0);
+  return covered / width >= 0.45;
+}
+
+function isFlipRunOvenTower(item: FlipRunItem): boolean {
+  if (item.kind !== "tall_cabinet") return false;
+  const height = item.heightIn;
+  return typeof height === "number" && Number.isFinite(height) && height >= TALL_OVEN_TOWER_MIN_HEIGHT_IN;
+}
+
+/** Wall ovens inside a tall oven tower share that footprint and must not double-count. */
+export function isFlipRunEmbeddedWallOven(item: FlipRunItem, items: readonly FlipRunItem[]): boolean {
+  if (item.kind !== "range" && item.kind !== "microwave" && item.kind !== "unknown") return false;
+  if (isFlipRunCooktop(item)) return false;
+  const text = runItemText(item);
+  const labeledOven = /\b(wall oven|built-?in oven|oven)\b/.test(text) && !/\bmicrowave\b/.test(text);
+  const bottom = item.bottomIn;
+  const elevated = typeof bottom === "number" && Number.isFinite(bottom) && bottom >= WALL_OVEN_MIN_BOTTOM_IN;
+  const towers = items.filter((other) => other !== item && isFlipRunOvenTower(other));
+  const embedded = towers.some((tower) => {
+    const overlap = runHorizontalOverlap(item, tower);
+    const span = Math.min(runItemWidth(item), runItemWidth(tower));
+    return span > 0 && overlap / span >= 0.6;
+  });
+  return embedded && (labeledOven || elevated || item.kind === "range");
+}
 
 export type FlipWallRunSummary = {
   hasBaseRun: boolean;
@@ -265,12 +342,15 @@ export function summarizeFlipWallRun(
   wallLengthIn: number,
 ): FlipWallRunSummary {
   const wall = Number.isFinite(wallLengthIn) && wallLengthIn > 0 ? wallLengthIn : 0;
-  const baseItems = items.filter((item) => FLIP_BASE_RUN_KINDS.includes(item.kind));
+  const baseItems = items.filter(
+    (item) =>
+      FLIP_BASE_RUN_KINDS.includes(item.kind) &&
+      !isFlipRunCooktop(item) &&
+      !cooktopSitsOverBases(item, items) &&
+      !isFlipRunEmbeddedWallOven(item, items),
+  );
   const doorItems = items.filter((item) => item.kind === "door_opening");
-  const measure = (item: FlipRunItem): number => {
-    const width = item.widthIn;
-    return typeof width === "number" && Number.isFinite(width) && width > 0 ? width : 0;
-  };
+  const measure = (item: FlipRunItem): number => runItemWidth(item);
   const doorWidthIn = roundedInches(doorItems.reduce((sum, item) => sum + measure(item), 0));
   const targetIn = roundedInches(Math.max(0, wall - doorWidthIn));
   const baseCoveredIn = roundedInches(baseItems.reduce((sum, item) => sum + measure(item), 0));
