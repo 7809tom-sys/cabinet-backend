@@ -39,7 +39,12 @@ import {
 
 export const FLIP_WALL_DETECTION_MODEL =
   process.env.FLIP_DETECTION_MODEL?.trim() || "gemini-3-flash-preview";
-export const FLIP_WALL_DETECTION_PROMPT_VERSION = "flip-wall-detection-v6";
+export const FLIP_WALL_DETECTION_PROMPT_VERSION = "flip-wall-detection-v7";
+export const FLIP_CAMERA_ANGLES = ["straight_on", "slight_angle", "angled"] as const;
+export type FlipCameraAngle = (typeof FLIP_CAMERA_ANGLES)[number];
+export const FLIP_ANGLE_SHOT_WARNING =
+  "Angle shot cannot give accurate measurement — shoot straight-on for best results";
+export const FLIP_ANGLE_NOTE_PREFIX = "__flipAngle:";
 /** Ample completion budget so multi-cabinet walls do not truncate mid-JSON. */
 export const FLIP_WALL_DETECTION_MAX_TOKENS = 16_000;
 
@@ -107,6 +112,18 @@ const flipAdjacentWallAiSchema = z.object({
   items: z.array(flipDetectionItemSchema),
 });
 
+const optionalBoolean = z.preprocess((value) => {
+  if (value == null || value === "") return undefined;
+  if (typeof value === "boolean") return value;
+  if (typeof value === "number" && Number.isFinite(value)) return value !== 0;
+  if (typeof value === "string") {
+    const normalized = value.trim().toLowerCase();
+    if (normalized === "true" || normalized === "yes" || normalized === "1") return true;
+    if (normalized === "false" || normalized === "no" || normalized === "0") return false;
+  }
+  return value;
+}, z.boolean().optional());
+
 const flipDetectionAiSchema = z.object({
   wall: z.object({
     corners: z.array(z.array(numeric)),
@@ -119,6 +136,9 @@ const flipDetectionAiSchema = z.object({
   items: z.array(flipDetectionItemSchema),
   fiducials: z.array(fiducialSchema).optional().default([]),
   adjacentWalls: z.array(flipAdjacentWallAiSchema).optional(),
+  cameraAngle: z.string().optional(),
+  isAngleShot: optionalBoolean,
+  angleShotReason: z.string().optional(),
 });
 
 export type FlipDetectionAiResult = z.infer<typeof flipDetectionAiSchema>;
@@ -237,12 +257,23 @@ export const flipWallDetectionJsonSchema = {
       },
       fiducials: { type: "array", items: jsonFiducial },
       adjacentWalls: { type: "array", items: jsonAdjacentWall },
+      cameraAngle: { type: "string", enum: [...FLIP_CAMERA_ANGLES] },
+      isAngleShot: { type: "boolean" },
+      angleShotReason: { type: "string" },
     },
-    required: ["wall", "items", "fiducials", "adjacentWalls"],
+    required: [
+      "wall",
+      "items",
+      "fiducials",
+      "adjacentWalls",
+      "cameraAngle",
+      "isAngleShot",
+      "angleShotReason",
+    ],
   },
 } as const;
 
-export const FLIP_WALL_DETECTION_SYSTEM_PROMPT = `You are a careful kitchen surveyor reading one photograph of a kitchen wall. The primary wall (wall + items) is the main straight-on wall plane.
+export const FLIP_WALL_DETECTION_SYSTEM_PROMPT = `You are a careful kitchen surveyor reading one photograph of a kitchen wall. The primary wall (wall + items) is the main wall plane. Always evaluate the camera perspective before measuring.
 
 When a tape-measured wall width is supplied, the system will correct perspective using the wall corners you return, that width and the wall height. Return accurate photo-space boxes. Also echo the supplied width as estimatedWallLengthIn. You may leave item inch fields at 0 when a tape width is supplied.
 
@@ -276,6 +307,11 @@ Rules:
 - If an adjacent perpendicular or angled return wall is clearly visible in the same wide photo, such as an L-shaped 144 in × 144 in kitchen corner, detect the corner seam and return that second wall in adjacentWalls. Each adjacent wall needs its own 4-corner wall plane (corners), side (left or right relative to the primary wall), cornerAngleDeg (typically 90 or 45), label, estimatedWallLengthIn, wallConfidence, and its own items.
 - For an L-shaped 90° corner, measure each wall inside-corner-to-end. Include the 24 in depth of the perpendicular wall's base cabinets at the inside corner in estimatedWallLengthIn for BOTH walls. A 144 in × 144 in L-kitchen whose visible run past the perpendicular cabinet face is about 120 in is still 144 in on each wall.
 - If no adjacent return wall is clearly visible, return an empty adjacentWalls array.
+- Evaluate camera perspective and return cameraAngle, isAngleShot and angleShotReason.
+- Straight-on (cameraAngle "straight_on", isAngleShot false): the camera faces the primary wall perpendicularly. Horizontal cabinet tops, bottoms and the countertop run nearly level and parallel to the image frame. Wall and cabinet edges stay nearly perpendicular. Leave angleShotReason empty.
+- Slight angle (cameraAngle "slight_angle"): the camera is a little off-axis, but horizontal runs are still mostly level and perspective distortion is minor. Set isAngleShot false unless the distortion is noticeable.
+- Angled (cameraAngle "angled", isAngleShot true): the camera is positioned off to the side or shooting diagonally into an L-corner, creating converging vanishing lines, foreshortened cabinet widths, or slanted top/bottom cabinet edges. Wall or cabinet edges are not perpendicular to the camera. Set angleShotReason to a short explanation such as "Oblique corner angle with converging horizontal cabinet lines".
+- A multi-wall corner photo with a visible adjacent return wall is an angle shot: set cameraAngle to "angled" and isAngleShot true.
 - Still exclude loose counter clutter, reflections, and islands that are not attached walls. Do not include anything that is not on the primary wall or a clearly visible attached return wall.
 - Do not invent hidden cabinets or measurements. If something is present but occluded or unreadable, use unknown, set needsInput true and say why. Do not return a hidden item unless part of it is visible.
 - Use 'unknown' rather than guessing the type of an object. If you can see a cabinet but cannot determine its type or full extent, return your best box and kind, set needsInput true and explain.
@@ -290,6 +326,194 @@ Rules:
 
 function sanitizeText(value: string, max: number): string {
   return value.replace(/\s+/g, " ").trim().slice(0, max);
+}
+
+export function isFlipCameraAngle(value: unknown): value is FlipCameraAngle {
+  return typeof value === "string" && (FLIP_CAMERA_ANGLES as readonly string[]).includes(value);
+}
+
+export function normalizeFlipCameraAngle(value: unknown): FlipCameraAngle | null {
+  if (typeof value !== "string") return null;
+  const token = value.trim().toLowerCase().replace(/[\s-]+/g, "_");
+  if (token === "straight_on" || token === "straight" || token === "frontal" || token === "front") {
+    return "straight_on";
+  }
+  if (token === "slight_angle" || token === "slight" || token === "slightly_angled") {
+    return "slight_angle";
+  }
+  if (
+    token === "angled" ||
+    token === "angle" ||
+    token === "oblique" ||
+    token === "diagonal" ||
+    token === "corner"
+  ) {
+    return "angled";
+  }
+  return isFlipCameraAngle(token) ? token : null;
+}
+
+function edgeLength(a: readonly number[], b: readonly number[]): number {
+  const dx = (b[0] ?? 0) - (a[0] ?? 0);
+  const dy = (b[1] ?? 0) - (a[1] ?? 0);
+  return Math.hypot(dx, dy);
+}
+
+export function flipWallQuadPerspectiveDistortion(
+  corners: readonly (readonly number[])[] | null | undefined,
+): { angled: boolean; slight: boolean; reason: string | null } {
+  const quad = sanitizeWallQuad(corners ?? []);
+  if (!quad) return { angled: false, slight: false, reason: null };
+  const [topLeft, topRight, bottomRight, bottomLeft] = quad;
+  const topWidth = Math.abs(topRight[0] - topLeft[0]);
+  const bottomWidth = Math.abs(bottomRight[0] - bottomLeft[0]);
+  const leftHeight = Math.abs(bottomLeft[1] - topLeft[1]);
+  const rightHeight = Math.abs(bottomRight[1] - topRight[1]);
+  const topSlope = topWidth > 1e-6 ? Math.abs(topRight[1] - topLeft[1]) / topWidth : 0;
+  const bottomSlope = bottomWidth > 1e-6 ? Math.abs(bottomRight[1] - bottomLeft[1]) / bottomWidth : 0;
+  const leftTilt = leftHeight > 1e-6 ? Math.abs(bottomLeft[0] - topLeft[0]) / leftHeight : 0;
+  const rightTilt = rightHeight > 1e-6 ? Math.abs(bottomRight[0] - topRight[0]) / rightHeight : 0;
+  const widthRatio =
+    Math.max(topWidth, bottomWidth) > 1e-6
+      ? Math.min(topWidth, bottomWidth) / Math.max(topWidth, bottomWidth)
+      : 1;
+  const leftLen = edgeLength(topLeft, bottomLeft);
+  const rightLen = edgeLength(topRight, bottomRight);
+  const heightRatio =
+    Math.max(leftLen, rightLen) > 1e-6 ? Math.min(leftLen, rightLen) / Math.max(leftLen, rightLen) : 1;
+  const maxHorizontalSlope = Math.max(topSlope, bottomSlope);
+  const maxVerticalTilt = Math.max(leftTilt, rightTilt);
+  if (
+    maxHorizontalSlope > 0.12 ||
+    maxVerticalTilt > 0.12 ||
+    widthRatio < 0.82 ||
+    heightRatio < 0.82
+  ) {
+    return {
+      angled: true,
+      slight: true,
+      reason: "Horizontal or vertical perspective distortion with non-perpendicular wall edges",
+    };
+  }
+  if (
+    maxHorizontalSlope > 0.05 ||
+    maxVerticalTilt > 0.05 ||
+    widthRatio < 0.92 ||
+    heightRatio < 0.92
+  ) {
+    return {
+      angled: false,
+      slight: true,
+      reason: "Slight camera angle with mild perspective distortion",
+    };
+  }
+  return { angled: false, slight: false, reason: null };
+}
+
+export function resolveFlipCameraPerspective(ai: {
+  cameraAngle?: unknown;
+  isAngleShot?: unknown;
+  angleShotReason?: unknown;
+  adjacentWalls?: readonly unknown[] | null;
+  wall?: { corners?: readonly (readonly number[])[] | null } | null;
+}): FlipAngleShotFields {
+  const reportedAngle = normalizeFlipCameraAngle(ai.cameraAngle) ?? "straight_on";
+  const reportedAngleShot = ai.isAngleShot === true || reportedAngle === "angled";
+  let cameraAngle = reportedAngle;
+  let isAngleShot = reportedAngleShot;
+  let angleShotReason = sanitizeText(typeof ai.angleShotReason === "string" ? ai.angleShotReason : "", 240) || null;
+  const adjacentWalls = Array.isArray(ai.adjacentWalls) ? ai.adjacentWalls : [];
+  if (adjacentWalls.length > 0) {
+    isAngleShot = true;
+    cameraAngle = "angled";
+    angleShotReason =
+      angleShotReason || "Multi-wall corner angle shot with a visible adjacent return wall";
+  }
+  const distortion = flipWallQuadPerspectiveDistortion(ai.wall?.corners);
+  if (distortion.angled) {
+    isAngleShot = true;
+    cameraAngle = "angled";
+    angleShotReason = angleShotReason || distortion.reason;
+  } else if (distortion.slight && cameraAngle === "straight_on" && !isAngleShot) {
+    cameraAngle = "slight_angle";
+    angleShotReason = angleShotReason || distortion.reason;
+  }
+  if (cameraAngle === "angled") isAngleShot = true;
+  if (isAngleShot && cameraAngle === "straight_on") cameraAngle = "angled";
+  const warn = isAngleShot || cameraAngle === "angled";
+  const warnings = warn ? [FLIP_ANGLE_SHOT_WARNING] : [];
+  return {
+    cameraAngle,
+    isAngleShot: warn ? true : isAngleShot,
+    angleShotReason: warn ? angleShotReason : cameraAngle === "slight_angle" ? angleShotReason : null,
+    angleWarning: warn ? FLIP_ANGLE_SHOT_WARNING : null,
+    warnings,
+  };
+}
+
+export function encodeFlipAngleNote(fields: FlipAngleShotFields): string {
+  return `${FLIP_ANGLE_NOTE_PREFIX}${JSON.stringify({
+    cameraAngle: fields.cameraAngle,
+    isAngleShot: fields.isAngleShot,
+    angleShotReason: fields.angleShotReason,
+    angleWarning: fields.angleWarning,
+    warnings: fields.warnings,
+  })}`;
+}
+
+export function decodeFlipAngleNote(note: string | null | undefined): FlipAngleShotFields | null {
+  if (!note || !note.startsWith(FLIP_ANGLE_NOTE_PREFIX)) return null;
+  try {
+    const parsed = JSON.parse(note.slice(FLIP_ANGLE_NOTE_PREFIX.length)) as Partial<FlipAngleShotFields>;
+    return resolveFlipCameraPerspective({
+      cameraAngle: parsed.cameraAngle,
+      isAngleShot: parsed.isAngleShot,
+      angleShotReason: parsed.angleShotReason,
+    });
+  } catch {
+    return null;
+  }
+}
+
+export function stripFlipAngleNotes(notes: readonly string[] | null | undefined): string[] {
+  return (notes ?? []).filter((note) => !note.startsWith(FLIP_ANGLE_NOTE_PREFIX));
+}
+
+export function readFlipAngleFromNotes(
+  notes: readonly string[] | null | undefined,
+): FlipAngleShotFields | null {
+  for (const note of notes ?? []) {
+    const decoded = decodeFlipAngleNote(note);
+    if (decoded) return decoded;
+  }
+  if ((notes ?? []).includes(FLIP_ANGLE_SHOT_WARNING)) {
+    return resolveFlipCameraPerspective({
+      cameraAngle: "angled",
+      isAngleShot: true,
+      angleShotReason: "Saved detection recorded an angle-shot warning",
+    });
+  }
+  return null;
+}
+
+export function withFlipAngleDetectionNotes(
+  notes: readonly string[] | null | undefined,
+  fields: FlipAngleShotFields,
+): string[] {
+  const visible = stripFlipAngleNotes(notes).filter((note) => note !== FLIP_ANGLE_SHOT_WARNING);
+  const withWarning =
+    fields.angleWarning != null ? [fields.angleWarning, ...visible] : visible;
+  return [...withWarning, encodeFlipAngleNote(fields)];
+}
+
+export function defaultFlipAngleShotFields(): FlipAngleShotFields {
+  return {
+    cameraAngle: "straight_on",
+    isAngleShot: false,
+    angleShotReason: null,
+    angleWarning: null,
+    warnings: [],
+  };
 }
 
 function clamp01(value: number): number {
@@ -512,6 +736,14 @@ export type FlipPreparedItem = Omit<FlipDetectedItem, "id">;
 
 export type FlipAdjacentWallAi = NonNullable<FlipDetectionAiResult["adjacentWalls"]>[number];
 
+export type FlipAngleShotFields = {
+  cameraAngle: FlipCameraAngle;
+  isAngleShot: boolean;
+  angleShotReason: string | null;
+  angleWarning: string | null;
+  warnings: string[];
+};
+
 export type FlipPreparedAdjacentWall = {
   side: "left" | "right";
   cornerAngleDeg: number;
@@ -525,7 +757,7 @@ export type FlipPreparedAdjacentWall = {
   wallQuad: FlipWallQuad;
   notes: string[];
   items: FlipPreparedItem[];
-};
+} & FlipAngleShotFields;
 
 export type FlipPreparedDetection = {
   tapeLengthIn: number;
@@ -538,7 +770,7 @@ export type FlipPreparedDetection = {
   notes: string[];
   items: FlipPreparedItem[];
   adjacentWalls: FlipPreparedAdjacentWall[];
-};
+} & FlipAngleShotFields;
 
 export type BuildFlipDetectionInput = {
   wallLengthIn: number | null | undefined;
@@ -643,7 +875,7 @@ function adjacentWallAsPrimaryAi(
 function buildPreparedFlipWallPlane(
   ai: FlipDetectionAiResult,
   input: BuildFlipDetectionInput,
-): Omit<FlipPreparedDetection, "adjacentWalls"> {
+): Omit<FlipPreparedDetection, "adjacentWalls" | keyof FlipAngleShotFields> {
   const suppliedWallLengthIn = hasPositiveWallLength(input.wallLengthIn) ? input.wallLengthIn : null;
   const estimatedFromPhoto = suppliedWallLengthIn == null;
   const wallLengthIn = suppliedWallLengthIn ?? resolveFlipEstimatedWallLengthIn(ai);
@@ -877,6 +1109,7 @@ export function buildFlipWallDetection(
         wallQuad: prepared.wallQuad,
         notes: prepared.notes,
         items: prepared.items,
+        ...defaultFlipAngleShotFields(),
       });
     } catch (error) {
       console.error("Flip adjacent wall calibration failed", {
@@ -886,7 +1119,21 @@ export function buildFlipWallDetection(
       });
     }
   }
-  return { ...primary, adjacentWalls };
+  const perspective = resolveFlipCameraPerspective({
+    ...ai,
+    adjacentWalls: adjacentWalls.length > 0 ? adjacentWalls : ai.adjacentWalls,
+  });
+  const notes = withFlipAngleDetectionNotes(primary.notes, perspective);
+  return {
+    ...primary,
+    notes,
+    adjacentWalls: adjacentWalls.map((adjacent) => ({
+      ...adjacent,
+      ...perspective,
+      notes: withFlipAngleDetectionNotes(adjacent.notes, perspective),
+    })),
+    ...perspective,
+  };
 }
 
 export type DetectFlipWallInput = {
@@ -1133,6 +1380,12 @@ export function normalizeFlipDetectionPayload(parsed: unknown): unknown {
     adjacentWalls: adjacentRaw
       .map(normalizeAdjacentWall)
       .filter((entry): entry is Record<string, unknown> => entry != null),
+    cameraAngle: asString(nested.cameraAngle ?? nested.camera_angle) || undefined,
+    isAngleShot:
+      nested.isAngleShot == null && nested.is_angle_shot == null
+        ? undefined
+        : asBoolean(nested.isAngleShot ?? nested.is_angle_shot, false),
+    angleShotReason: asString(nested.angleShotReason ?? nested.angle_shot_reason) || undefined,
   };
 }
 
@@ -1232,7 +1485,8 @@ async function invokeFlipWallDetection(input: DetectFlipWallInput, extraReminder
     `Wall kind: ${wallKind}.`,
     scaleLine,
     ceilingLine,
-    "Return the wall corners, estimatedWallLengthIn, wall confidence, notes, all visible items with their front subdivisions and inch estimates, any clearly visible standard single-gang switch or outlet plates in fiducials, and adjacentWalls (empty when no return wall is clearly visible).",
+    "Return the wall corners, estimatedWallLengthIn, wall confidence, notes, all visible items with their front subdivisions and inch estimates, any clearly visible standard single-gang switch or outlet plates in fiducials, adjacentWalls (empty when no return wall is clearly visible), cameraAngle (straight_on, slight_angle or angled), isAngleShot, and angleShotReason.",
+    "Evaluate camera perspective: straight_on when the camera faces the primary wall perpendicularly and horizontal cabinet tops, bottoms and the countertop run nearly level with the image frame; angled when the camera is off to the side or shooting diagonally into an L-corner with converging vanishing lines, foreshortened cabinet widths, or slanted top and bottom cabinet edges.",
   ];
   if (extraReminder) userLines.push(extraReminder);
   return invokeLLM({

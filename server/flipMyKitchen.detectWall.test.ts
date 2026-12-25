@@ -113,6 +113,21 @@ describe("Flip My Kitchen photo-only wall detection", () => {
     expect(detector).toContain("const estimatedFromPhoto = suppliedWallLengthIn == null;");
     expect(detector).not.toContain("A tape-measured wall length is required before detection.");
   });
+
+  it("returns angle-shot warning fields on detectWall and the saved project detection payload", () => {
+    const source = read("server/routers/flipMyKitchen.ts");
+    const layout = read("shared/flipLayout.ts");
+    expect(source).toContain("isAngleShot: prepared.isAngleShot");
+    expect(source).toContain("cameraAngle: prepared.cameraAngle");
+    expect(source).toContain("angleWarning: prepared.angleWarning");
+    expect(source).toContain("warnings: prepared.warnings");
+    expect(source).toContain("detectionSummary: flipDetectionSummary(prepared)");
+    expect(source).toContain("withFlipAngleDetectionNotes(prepared.notes, prepared)");
+    expect(source).toContain("readFlipAngleFromNotes");
+    expect(layout).toContain("angleWarning: string | null");
+    expect(layout).toContain("isAngleShot: boolean");
+    expect(layout).toContain("detectionSummary: FlipDetectionSummary");
+  });
 });
 
 describe("detectWall tape-confirmed length gating", () => {
