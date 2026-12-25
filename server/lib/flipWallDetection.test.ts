@@ -980,8 +980,11 @@ describe("Flip My Kitchen L-corner 24 in return calibration", () => {
     expect(layout.tapeLengthIn).toBe(144);
     expect(layout.estimatedWallLengthIn).toBe(144);
     expect(layout.adjacentWalls[0]!.tapeLengthIn).toBe(144);
-    expect(layout.items.find((item) => item.label === "B24-left")?.leftIn).toBe(0);
-    expect(layout.adjacentWalls[0]!.items.find((item) => item.label === "Left corner 36")?.leftIn).toBe(0);
+    expect(layout.items.find((item) => item.leftIn === 0 && item.kind === "base_cabinet")?.leftIn).toBe(0);
+    expect(
+      layout.adjacentWalls[0]!.items.find((item) => item.leftIn === 0 && item.kind === "base_cabinet")
+        ?.leftIn,
+    ).toBe(0);
   });
 });
 
@@ -1109,5 +1112,140 @@ describe("Flip My Kitchen angle-shot perspective detection", () => {
     expect(layout.cameraAngle).toBe("straight_on");
     expect(layout.isAngleShot).toBe(false);
     expect(layout.warnings).toEqual([]);
+  });
+});
+
+function lCornerDetection(input: {
+  cornerLabel: string;
+  applianceLeftIn: number;
+  applianceKind?: string;
+  applianceLabel?: string;
+  applianceWidthIn?: number;
+}) {
+  const applianceKind = input.applianceKind ?? "dishwasher";
+  const applianceWidth = input.applianceWidthIn ?? 24;
+  return {
+    wall: {
+      corners: [
+        [0.06, 0.08],
+        [0.58, 0.08],
+        [0.58, 0.92],
+        [0.06, 0.92],
+      ],
+      ceilingHeightIn: 96,
+      ceilingConfidence: 0.9,
+      wallConfidence: 0.9,
+      notes: ["L-corner primary wall"],
+      estimatedWallLengthIn: 144,
+    },
+    items: [
+      lCornerItem("base_cabinet", input.cornerLabel, 0, 36),
+      lCornerItem("base_cabinet", "B24", 36, 24),
+      lCornerItem("base_cabinet", "B30", 60, 30),
+      lCornerItem("range", "Range 30", 90, 30),
+      lCornerItem("base_cabinet", "B24-end", 120, 24),
+    ],
+    fiducials: [],
+    adjacentWalls: [
+      {
+        side: "left" as const,
+        cornerAngleDeg: 90,
+        label: "Left return wall",
+        corners: [
+          [0.62, 0.12],
+          [0.94, 0.12],
+          [0.94, 0.88],
+          [0.62, 0.88],
+        ],
+        estimatedWallLengthIn: 144,
+        wallConfidence: 0.88,
+        items: [
+          lCornerItem(applianceKind, input.applianceLabel ?? "DW 24", input.applianceLeftIn, applianceWidth),
+          lCornerItem("base_cabinet", "Return B30", input.applianceLeftIn + applianceWidth, 30),
+          lCornerItem(
+            "base_cabinet",
+            "Return B36",
+            input.applianceLeftIn + applianceWidth + 30,
+            36,
+          ),
+        ],
+      },
+    ],
+  };
+}
+
+describe("Flip My Kitchen geometric Blind-Corner deduction", () => {
+  it("corrects a vision Easy Reach / Lazy Susan to Blind Corner when the return appliance is 27 in from the L-corner", () => {
+    const parsed = parseFlipDetectionAiContent(
+      JSON.stringify(lCornerDetection({ cornerLabel: "Lazy Susan LS36", applianceLeftIn: 27 })),
+    );
+    const layout = buildFlipWallDetection(parsed, {
+      wallLengthIn: 144,
+      suppliedCeilingHeightIn: 96,
+      tapeConfirmed: true,
+    });
+    const corner = layout.items.find((item) => item.leftIn === 0 && item.kind === "base_cabinet");
+    expect(corner?.label).toMatch(/BBC|blind[_ -]?corner/i);
+    expect(corner?.label).not.toMatch(/lazy.?susan|easy.?reach|LS36|ER36/i);
+  });
+
+  it("promotes a vision-mislabeled plain B36 at the L-corner to Blind Corner when the appliance is 27 in away", () => {
+    const parsed = parseFlipDetectionAiContent(
+      JSON.stringify(lCornerDetection({ cornerLabel: "B36", applianceLeftIn: 27 })),
+    );
+    const layout = buildFlipWallDetection(parsed, {
+      wallLengthIn: 144,
+      suppliedCeilingHeightIn: 96,
+      tapeConfirmed: true,
+    });
+    const corner = layout.items.find((item) => item.leftIn === 0 && item.kind === "base_cabinet");
+    expect(corner?.label).toMatch(/BBC|blind[_ -]?corner/i);
+  });
+
+  it("forces Blind Corner when the return appliance is 30 in from the 90° corner", () => {
+    const parsed = parseFlipDetectionAiContent(
+      JSON.stringify(
+        lCornerDetection({
+          cornerLabel: "Easy Reach ER36",
+          applianceLeftIn: 30,
+          applianceKind: "range",
+          applianceLabel: "Range 30",
+          applianceWidthIn: 30,
+        }),
+      ),
+    );
+    const layout = buildFlipWallDetection(parsed, {
+      wallLengthIn: 144,
+      suppliedCeilingHeightIn: 96,
+      tapeConfirmed: true,
+    });
+    const corner = layout.items.find((item) => item.leftIn === 0 && item.kind === "base_cabinet");
+    expect(corner?.label).toMatch(/BBC|blind[_ -]?corner/i);
+  });
+
+  it("preserves Lazy Susan when the nearest appliance is 36 in from the 90° corner", () => {
+    const parsed = parseFlipDetectionAiContent(
+      JSON.stringify(lCornerDetection({ cornerLabel: "LS36", applianceLeftIn: 36 })),
+    );
+    const layout = buildFlipWallDetection(parsed, {
+      wallLengthIn: 144,
+      suppliedCeilingHeightIn: 96,
+      tapeConfirmed: true,
+    });
+    const corner = layout.items.find((item) => item.leftIn === 0 && item.kind === "base_cabinet");
+    expect(corner?.label).toBe("LS36");
+  });
+
+  it("preserves Easy Reach when the nearest appliance is 42 in from the 90° corner", () => {
+    const parsed = parseFlipDetectionAiContent(
+      JSON.stringify(lCornerDetection({ cornerLabel: "ERB36", applianceLeftIn: 42 })),
+    );
+    const layout = buildFlipWallDetection(parsed, {
+      wallLengthIn: 144,
+      suppliedCeilingHeightIn: 96,
+      tapeConfirmed: true,
+    });
+    const corner = layout.items.find((item) => item.leftIn === 0 && item.kind === "base_cabinet");
+    expect(corner?.label).toBe("ERB36");
   });
 });

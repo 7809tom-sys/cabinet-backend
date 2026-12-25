@@ -25,6 +25,13 @@ import {
   FLIP_WALL_KIND_LABELS,
   resolveFlipWallKind,
 } from "../../shared/flipMyKitchen";
+import {
+  enforceGeometricBlindCornerRule,
+  isFlipBlindCornerItem,
+  isFlipEasyReachItem,
+  isFlipLazySusanItem,
+  isFlipNinetyDegreeCorner,
+} from "../../shared/flipBlindCorner";
 
 /**
  * Phase 2 wall detection. The model returns photo-space boxes and the wall's
@@ -684,9 +691,14 @@ function isElevatedRangeLike(kind: FlipItemKind, mapped: FlipMappedBox | null, l
 }
 
 function sanitizeKind(value: string): FlipItemKind {
-  return (FLIP_ITEM_KINDS as readonly string[]).includes(value)
-    ? (value as FlipItemKind)
-    : "unknown";
+  if ((FLIP_ITEM_KINDS as readonly string[]).includes(value)) {
+    return value as FlipItemKind;
+  }
+  const token = value.trim().toLowerCase().replace(/[\s-]+/g, "_");
+  if ((FLIP_ITEM_KINDS as readonly string[]).includes(token)) {
+    return token as FlipItemKind;
+  }
+  return KIND_ALIASES[token] ?? "unknown";
 }
 
 function sanitizeFrontKind(value: string): FlipFrontKind {
@@ -928,6 +940,7 @@ function buildPreparedFlipWallPlane(
     const raw = cappedItems[index]!;
     const kind = sanitizeKind(raw.kind);
     const bbox = sanitizeBbox(raw.bbox);
+    const rawKindToken = raw.kind.trim().toLowerCase().replace(/[\s-]+/g, "_");
     const mappedFromPhoto = estimatedFromPhoto ? mappedBoxFromAiInches(raw) : null;
     const openingKind = kind === "door_opening" || kind === "window";
     const mapped =
@@ -949,9 +962,16 @@ function buildPreparedFlipWallPlane(
     if (kind === "unknown" && !needsInputReason) {
       needsInputReason = "The AI could see an object but could not identify it. Add the item details.";
     }
-    const label =
+    let label =
       sanitizeText(raw.label, 160) ||
       sanitizeText(FLIP_ITEM_KIND_LABELS[kind], 160);
+    if (rawKindToken === "blind_corner" && !isFlipBlindCornerItem({ kind, label })) {
+      label = sanitizeText(`Blind Corner ${label}`.trim(), 160);
+    } else if (rawKindToken === "easy_reach" && !isFlipEasyReachItem({ kind, label })) {
+      label = sanitizeText(`Easy Reach ${label}`.trim(), 160);
+    } else if (rawKindToken === "lazy_susan" && !isFlipLazySusanItem({ kind, label })) {
+      label = sanitizeText(`Lazy Susan ${label}`.trim(), 160);
+    }
 
     const fronts: FlipPreparedFront[] = [];
     if (FLIP_CABINET_KINDS.includes(kind)) {
@@ -1131,6 +1151,7 @@ export function buildFlipWallDetection(
       });
     }
   }
+  applyFlipDetectionBlindCornerRule(primary, adjacentWalls, primaryInsideCorner90);
   const perspective = resolveFlipCameraPerspective({
     ...ai,
     adjacentWalls: adjacentWalls.length > 0 ? adjacentWalls : ai.adjacentWalls,
@@ -1146,6 +1167,41 @@ export function buildFlipWallDetection(
     })),
     ...perspective,
   };
+}
+
+function applyFlipDetectionBlindCornerRule(
+  primary: Omit<FlipPreparedDetection, "adjacentWalls" | keyof FlipAngleShotFields>,
+  adjacentWalls: FlipPreparedAdjacentWall[],
+  insideCorner90: boolean,
+): void {
+  const ninetyAdjacent = adjacentWalls.filter((adjacent) =>
+    isFlipNinetyDegreeCorner(adjacent.cornerAngleDeg),
+  );
+  if (ninetyAdjacent.length === 0) {
+    if (!insideCorner90) return;
+    enforceGeometricBlindCornerRule({
+      wall: {
+        items: primary.items,
+        lengthIn: primary.tapeLengthIn,
+        cornerEnd: "left",
+      },
+    });
+    return;
+  }
+  for (const adjacent of ninetyAdjacent) {
+    enforceGeometricBlindCornerRule({
+      wall: {
+        items: primary.items,
+        lengthIn: primary.tapeLengthIn,
+        cornerEnd: adjacent.side,
+      },
+      otherWall: {
+        items: adjacent.items,
+        lengthIn: adjacent.tapeLengthIn,
+        cornerEnd: "left",
+      },
+    });
+  }
 }
 
 export type DetectFlipWallInput = {
@@ -1181,6 +1237,11 @@ const KIND_ALIASES: Record<string, FlipItemKind> = {
   base: "base_cabinet",
   drawer_bank: "base_cabinet",
   drawer_base: "base_cabinet",
+  blind_corner: "base_cabinet",
+  easy_reach: "base_cabinet",
+  lazy_susan: "base_cabinet",
+  corner_cabinet: "base_cabinet",
+  corner_base: "base_cabinet",
   range_hood: "hood",
   rangehood: "hood",
   hood_fan: "hood",

@@ -141,6 +141,64 @@ describe("Flip designer layout persistence", () => {
     ).toBe(true);
   });
 
+  it("maps a Blind Corner label onto a BBC master code for the 3D designer", () => {
+    const layout = buildFlipDesignerLayout({
+      width: 144,
+      depth: 144,
+      ceilingHeightIn: 96,
+      isAda: false,
+      flipIntake: FLIP_DEFAULT_INTAKE,
+      kitchenShape: "l_shape",
+      walls: [
+        {
+          id: 1,
+          kind: "back",
+          label: "Back Wall",
+          lengthIn: 144,
+          items: [
+            {
+              id: 11,
+              kind: "base_cabinet",
+              label: "B36",
+              leftIn: 108,
+              widthIn: 36,
+              heightIn: 34.5,
+              bottomIn: 0,
+            },
+          ],
+        },
+        {
+          id: 2,
+          kind: "right",
+          label: "Right Wall",
+          lengthIn: 144,
+          items: [
+            {
+              id: 21,
+              kind: "base_cabinet",
+              label: "B36",
+              leftIn: 0,
+              widthIn: 36,
+              heightIn: 34.5,
+              bottomIn: 0,
+            },
+            {
+              id: 22,
+              kind: "dishwasher",
+              label: "DW 24",
+              leftIn: 27,
+              widthIn: 24,
+              heightIn: 34.5,
+              bottomIn: 0,
+            },
+          ],
+        },
+      ],
+    });
+    expect(layout.placedCabinets.some((cabinet) => cabinet.masterCode === "BBC36")).toBe(true);
+    expect(layout.placedCabinets.some((cabinet) => /^BBC/i.test(cabinet.description))).toBe(true);
+  });
+
   it("openDesigner writes detected cabinets into kitchen_designs instead of an empty shell", () => {
     const source = read("server/routers/flipMyKitchen.ts");
     expect(source).toContain("buildFlipDesignerLayout");

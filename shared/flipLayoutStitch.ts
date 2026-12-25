@@ -3,6 +3,13 @@
  * corners, count a shared corner cabinet once, and keep islands free-standing.
  */
 
+import {
+  classifyFlipCornerBase,
+  enforceGeometricBlindCornerRule,
+  isFlipBlindCornerItem,
+  isFlipEasyReachOrLazySusanItem,
+  isFlipNinetyDegreeCorner,
+} from "./flipBlindCorner";
 import { resolveFlipWallKind, type FlipWallKind } from "./flipMyKitchen";
 import {
   resolveFlipWallGraph,
@@ -18,7 +25,7 @@ const CORNER_ENDPOINT_TOLERANCE_IN = 3;
 const CORNER_WIDTH_TOLERANCE_IN = 3;
 
 const CORNER_SKU_RE =
-  /\b(ERB36|LS36|BCR[A-Z0-9-]*|BBC[A-Z0-9-]*|DCW24[A-Z0-9-]*|WDC24[A-Z0-9-]*)\b/i;
+  /\b(ERB?\d*|BER\d*|LSB?\d*|LS\d+|BCR[A-Z0-9-]*|BBC[A-Z0-9-]*|DCW24[A-Z0-9-]*|WDC24[A-Z0-9-]*)\b/i;
 
 const KEEP_WALL_RANK: Record<FlipWallKind, number> = {
   back: 0,
@@ -38,6 +45,7 @@ export type FlipStitchItem = {
   widthIn: number | null;
   heightIn?: number | null;
   bottomIn?: number | null;
+  notes?: string | null;
 };
 
 export type FlipStitchWall<TItem extends FlipStitchItem = FlipStitchItem> = {
@@ -88,6 +96,8 @@ export function flipStitchItemKey(wallId: number, item: FlipStitchItem, index: n
 export function isFlipCornerCabinetItem(item: Pick<FlipStitchItem, "kind" | "label">): boolean {
   const label = item.label ?? "";
   if (CORNER_SKU_RE.test(label) || /\bcorner\b/i.test(label)) return true;
+  if (isFlipBlindCornerItem(item) || isFlipEasyReachOrLazySusanItem(item)) return true;
+  if (/\b(easy[_ -]?reach|lazy[_ -]?susan|blind[_ -]?corner)\b/i.test(label)) return true;
   return false;
 }
 
@@ -141,6 +151,9 @@ function normalizeCornerLabel(label: string): string {
 
 function cornerItemsMatch(a: FlipStitchItem, b: FlipStitchItem): boolean {
   if (itemPlane(a.kind) !== itemPlane(b.kind)) return false;
+  const classA = classifyFlipCornerBase(a);
+  const classB = classifyFlipCornerBase(b);
+  if (classA === "blind_corner" && classB === "blind_corner") return true;
   const skuA = cornerSkuToken(a.label);
   const skuB = cornerSkuToken(b.label);
   if (skuA && skuB) {
@@ -174,7 +187,10 @@ export function stitchFlipWallLayout<TWall extends FlipStitchWall>(
   walls: readonly TWall[],
   options?: FlipStitchOptions,
 ): FlipStitchedLayout<TWall> {
-  const resolved = walls.map((wall) => resolvedWall(wall));
+  const resolved = walls.map((wall) => ({
+    ...resolvedWall(wall),
+    items: wall.items.map((item) => ({ ...item })) as TWall["items"],
+  }));
   const dropped = new Set<string>();
   const corners: Array<FlipSharedCorner<TWall["items"][number]>> = [];
   const graph = resolveFlipWallGraph({
@@ -189,6 +205,20 @@ export function stitchFlipWallLayout<TWall extends FlipStitchWall>(
     const wallB = wallById.get(connection.toWallId);
     if (!wallA || !wallB) continue;
     if (wallA.kind === "island" || wallB.kind === "island") continue;
+    if (isFlipNinetyDegreeCorner(connection.angleDeg)) {
+      enforceGeometricBlindCornerRule({
+        wall: {
+          items: wallA.items as Array<TWall["items"][number] & { notes?: string | null }>,
+          lengthIn: wallA.lengthIn,
+          cornerEnd: connection.fromEnd,
+        },
+        otherWall: {
+          items: wallB.items as Array<TWall["items"][number] & { notes?: string | null }>,
+          lengthIn: wallB.lengthIn,
+          cornerEnd: connection.toEnd,
+        },
+      });
+    }
 
     const candidatesA = wallA.items
       .map((item, index) => ({ item, index }))
