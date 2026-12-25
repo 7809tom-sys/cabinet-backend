@@ -106,6 +106,13 @@ const FRIDGE_SANE_MIN_IN = 24;
 const FRIDGE_SANE_MAX_IN = 42;
 const MICROWAVE_SANE_MIN_IN = 18;
 const MICROWAVE_SANE_MAX_IN = 36;
+const MICROWAVE_WIDTH_TOLERANCE_IN = 0.25;
+const HOOD_BRIDGE_TOLERANCE_IN = 1;
+const BASE_SLIVER_MIN_WIDTH_IN = 6;
+const BASE_EDGE_SLIVER_MAX_IN = 1;
+const UPPER_FLOOR_LIFT_BOTTOM_IN = 40;
+const DEFAULT_UPPER_BOTTOM_IN = 54;
+const DEFAULT_FRIDGE_BRIDGE_BOTTOM_IN = 70;
 const BASE_ROW_OVERLAP_MIN_IN = 0.1;
 const BASE_HEIGHT_ANCHOR_NOTE =
   "Base height anchored to standard 34.5 in";
@@ -123,6 +130,12 @@ const BASE_DEOVERLAP_NOTE =
   "Base-row items were separated so they no longer pile on top of each other.";
 const TALL_BARRIER_NOTE =
   "Upper cabinet was stopped at a tall refrigerator, pantry, or oven tower.";
+const HOOD_BARRIER_NOTE =
+  "Upper cabinet was trimmed or shifted so it no longer overlaps a range hood or microwave.";
+const BASE_SLIVER_NOTE =
+  "A base-row remnant narrower than 6 in was dropped after wall clamping.";
+const UPPER_RECLASS_NOTE =
+  "An upper or over-appliance cabinet was lifted off the floor.";
 const FRIDGE_WIDTH_REASON =
   "Refrigerator width is outside the standard 24–42 in range — confirm the opening.";
 const MICROWAVE_WIDTH_REASON =
@@ -224,13 +237,38 @@ function isOpenShelving(item: FlipPreparedItem): boolean {
 function isUpperRowItem(item: FlipPreparedItem): boolean {
   if (!hasSize(item)) return false;
   if (item.kind === "wall_cabinet" || item.kind === "wall_filler" || item.kind === "hood") return true;
+  if (isHoodOrMicrowave(item) && item.kind !== "microwave") return true;
   return isOpenShelving(item);
+}
+
+function isHoodOrMicrowave(item: FlipPreparedItem): boolean {
+  if (item.kind === "hood" || item.kind === "microwave") return true;
+  const text = itemText(item);
+  return item.kind === "unknown" && /\b(range[- ]?hood|hood|otr|over[- ]the[- ]range microwave)\b/.test(text);
 }
 
 function isTallHorizontalBarrier(item: FlipPreparedItem): boolean {
   if (!hasSize(item)) return false;
   if (item.kind === "refrigerator") return true;
   return item.kind === "tall_cabinet" && (item.heightIn ?? 0) >= TALL_BARRIER_MIN_HEIGHT_IN;
+}
+
+function isUpperHorizontalBarrier(item: FlipPreparedItem): boolean {
+  return isTallHorizontalBarrier(item) || (hasSize(item) && isHoodOrMicrowave(item));
+}
+
+function isStandardWallCabinet(item: FlipPreparedItem): boolean {
+  if (!hasSize(item)) return false;
+  if (item.kind === "wall_cabinet") return true;
+  return isOpenShelving(item);
+}
+
+function looksLikeUpperCabinetLabel(item: FlipPreparedItem): boolean {
+  return /\b(upper|over|above|bridge)\b/i.test(`${item.label} ${item.notes ?? ""}`);
+}
+
+function isOverApplianceBridgeLabel(item: FlipPreparedItem): boolean {
+  return /bridge|\bover\b|over[-_ ]|over[- ]the[- ]range|\babove\b|\botr\b/.test(itemText(item));
 }
 
 function isOvenHousingTower(item: FlipPreparedItem): boolean {
@@ -294,7 +332,9 @@ function isTrueBridgeAboveTall(upper: FlipPreparedItem, barrier: FlipPreparedIte
   if (!hasSize(upper) || !hasSize(barrier)) return false;
   const barrierTop = itemTop(barrier);
   const bottom = upper.bottomIn ?? 0;
-  if (bottom + 0.5 >= barrierTop) return true;
+  const tolerance = isHoodOrMicrowave(barrier) ? HOOD_BRIDGE_TOLERANCE_IN : 0.5;
+  if (bottom + tolerance >= barrierTop) return true;
+  if (isHoodOrMicrowave(barrier)) return false;
   const text = itemText(upper);
   return (
     /bridge|over[- ]fridge|over[- ]oven|over[- ]range/.test(text) &&
@@ -1323,29 +1363,106 @@ function deoverlapUpperRow(
   if (changed) pushNote(notes, UPPER_DEOVERLAP_NOTE);
 }
 
+function matchingApplianceForUpper(
+  upper: FlipPreparedItem,
+  items: readonly FlipPreparedItem[],
+): FlipPreparedItem | null {
+  const text = itemText(upper);
+  const preferFridge = /\bfridge|refrigerator\b/.test(text);
+  const preferHood = /\bhood\b/.test(text);
+  const preferMicrowave = /\bmicrowave|otr\b/.test(text);
+  const candidates = items.filter((other) => {
+    if (other === upper || !hasSize(other)) return false;
+    if (preferFridge) return other.kind === "refrigerator";
+    if (preferHood) return isHoodOrMicrowave(other) && other.kind !== "microwave";
+    if (preferMicrowave) return other.kind === "microwave" || isHoodOrMicrowave(other);
+    return other.kind === "refrigerator" || isHoodOrMicrowave(other);
+  });
+  let best: FlipPreparedItem | null = null;
+  let bestOverlap = 0;
+  for (const candidate of candidates) {
+    const overlap = hasSize(upper) ? overlapWidth(upper, candidate) : 0;
+    if (overlap > bestOverlap) {
+      best = candidate;
+      bestOverlap = overlap;
+    }
+  }
+  if (best) return best;
+  if (preferFridge) return items.find((item) => item.kind === "refrigerator" && hasSize(item)) ?? null;
+  if (preferHood || preferMicrowave) {
+    return items.find((item) => isHoodOrMicrowave(item) && hasSize(item)) ?? null;
+  }
+  return null;
+}
+
+function defaultUpperBottomIn(item: FlipPreparedItem): number {
+  return /\bfridge|refrigerator\b/.test(itemText(item))
+    ? DEFAULT_FRIDGE_BRIDGE_BOTTOM_IN
+    : DEFAULT_UPPER_BOTTOM_IN;
+}
+
+function reclassifyAndLiftUpperCabinets(
+  items: FlipPreparedItem[],
+  wallHeightIn: number,
+  notes: string[],
+): void {
+  const ceiling = Number.isFinite(wallHeightIn) && wallHeightIn > 0 ? wallHeightIn : 96;
+  let changed = false;
+  for (const item of items) {
+    if (isLocked(item)) continue;
+    const height = item.heightIn ?? 0;
+    const labeledUpper = looksLikeUpperCabinetLabel(item) && height > 0 && height <= 36;
+    if (labeledUpper && (item.kind === "tall_cabinet" || item.kind === "base_cabinet" || item.kind === "unknown")) {
+      item.kind = "wall_cabinet";
+      changed = true;
+    }
+    if (item.kind !== "wall_cabinet" && !labeledUpper) continue;
+    if (item.kind !== "wall_cabinet") continue;
+    const bottom = item.bottomIn ?? 0;
+    if (bottom >= UPPER_FLOOR_LIFT_BOTTOM_IN) continue;
+    const appliance = matchingApplianceForUpper(item, items);
+    const target =
+      appliance && typeof appliance.bottomIn === "number" && typeof appliance.heightIn === "number"
+        ? roundInches(itemTop(appliance))
+        : defaultUpperBottomIn(item);
+    item.bottomIn = roundInches(target);
+    if (item.bottomIn < UPPER_FLOOR_LIFT_BOTTOM_IN) {
+      item.bottomIn = defaultUpperBottomIn(item);
+    }
+    const liveHeight = typeof item.heightIn === "number" ? item.heightIn : 0;
+    if (item.bottomIn + liveHeight > ceiling) {
+      item.heightIn = roundInches(Math.max(0.125, ceiling - item.bottomIn));
+    }
+    appendItemNote(item, UPPER_RECLASS_NOTE);
+    changed = true;
+  }
+  if (changed) pushNote(notes, UPPER_RECLASS_NOTE);
+}
+
 function clearMicrowaveUpperOverlap(
   items: FlipPreparedItem[],
   wallHeightIn: number,
   notes: string[],
 ): void {
   const ceiling = Number.isFinite(wallHeightIn) && wallHeightIn > 0 ? wallHeightIn : 96;
-  const microwaves = items.filter(
+  const appliances = items.filter(
     (item) =>
-      item.kind === "microwave" &&
+      isHoodOrMicrowave(item) &&
       hasSize(item) &&
       typeof item.bottomIn === "number" &&
       typeof item.heightIn === "number",
   );
-  if (microwaves.length === 0) return;
+  if (appliances.length === 0) return;
   let changed = false;
-  for (const microwave of microwaves) {
-    const microwaveTop = roundInches((microwave.bottomIn ?? 0) + (microwave.heightIn ?? 0));
+  for (const appliance of appliances) {
+    const applianceTop = roundInches((appliance.bottomIn ?? 0) + (appliance.heightIn ?? 0));
     for (const upper of items) {
-      if (!isUpperRowItem(upper) || isLocked(upper) || !hasSize(upper)) continue;
-      if (overlapWidth(upper, microwave) <= UPPER_OVERLAP_MIN_IN) continue;
+      if (!isUpperRowItem(upper) || upper.kind === "hood" || isLocked(upper) || !hasSize(upper)) continue;
+      if (!isOverApplianceBridgeLabel(upper) && !isApplianceBridge(upper, items)) continue;
+      if (overlapWidth(upper, appliance) <= UPPER_OVERLAP_MIN_IN) continue;
       const bottom = typeof upper.bottomIn === "number" ? upper.bottomIn : 0;
-      if (bottom + 0.001 >= microwaveTop) continue;
-      upper.bottomIn = microwaveTop;
+      if (bottom + 0.001 >= applianceTop) continue;
+      upper.bottomIn = applianceTop;
       const height = typeof upper.heightIn === "number" ? upper.heightIn : 0;
       if (upper.bottomIn + height > ceiling) {
         upper.heightIn = roundInches(Math.max(0.125, ceiling - upper.bottomIn));
@@ -1496,43 +1613,165 @@ function deoverlapBaseRow(
   if (changed) pushNote(notes, BASE_DEOVERLAP_NOTE);
 }
 
+function isFillerLike(item: FlipPreparedItem): boolean {
+  return item.kind === "base_filler" || item.kind === "wall_filler" || item.kind === "end_panel";
+}
+
+function isDroppableBaseCabinet(item: FlipPreparedItem): boolean {
+  if (isFillerLike(item) || item.kind === "wall_cabinet") return false;
+  if (item.kind === "base_cabinet" || item.kind === "tall_cabinet") return true;
+  return /\b(drawer|drawer[- ]bank|base cabinet)\b/.test(itemText(item));
+}
+
+function clampEveryItemToWall(items: FlipPreparedItem[], wallLengthIn: number): void {
+  for (const item of items) {
+    if (!hasSize(item) || isLocked(item) || item.kind === "window" || item.kind === "door_opening") continue;
+    if (item.leftIn < 0) item.leftIn = 0;
+    if (item.widthIn > wallLengthIn) {
+      item.leftIn = 0;
+      setWidth(item, wallLengthIn);
+      continue;
+    }
+    if (itemRight(item) > wallLengthIn) {
+      const remain = roundInches(Math.max(0, wallLengthIn - Math.max(0, item.leftIn)));
+      if (remain <= BASE_EDGE_SLIVER_MAX_IN) {
+        item.widthIn = remain;
+        continue;
+      }
+      if (item.leftIn + item.widthIn > wallLengthIn) {
+        item.leftIn = roundInches(Math.max(0, wallLengthIn - item.widthIn));
+      }
+      if (itemRight(item) > wallLengthIn) {
+        setWidth(item, Math.max(0.125, wallLengthIn - item.leftIn));
+      }
+    }
+  }
+}
+
+function dropBaseRowSlivers(
+  items: FlipPreparedItem[],
+  wallLengthIn: number,
+  notes: string[],
+): FlipPreparedItem[] {
+  clampEveryItemToWall(items, wallLengthIn);
+  const drop = new Set<FlipPreparedItem>();
+  for (const item of items) {
+    if (isLocked(item)) continue;
+    if (!hasSize(item)) {
+      const width = typeof item.widthIn === "number" && Number.isFinite(item.widthIn) ? item.widthIn : null;
+      if (width != null && width <= BASE_EDGE_SLIVER_MAX_IN && !isFillerLike(item) && typeof item.leftIn === "number") {
+        drop.add(item);
+      }
+      continue;
+    }
+    const width = item.widthIn;
+    const left = item.leftIn;
+    const overflow = left + width - wallLengthIn;
+    const pinnedAtEdge = left <= 0.001 || left + width >= wallLengthIn - 0.001 || left >= wallLengthIn - 0.001;
+    if (
+      !isFillerLike(item) &&
+      width <= BASE_EDGE_SLIVER_MAX_IN &&
+      (pinnedAtEdge || overflow > 0.001 || left >= wallLengthIn - 0.001 || width <= 0)
+    ) {
+      drop.add(item);
+      continue;
+    }
+    if (isDroppableBaseCabinet(item) && width < BASE_SLIVER_MIN_WIDTH_IN) {
+      drop.add(item);
+    }
+  }
+  const kept = items.filter((item) => !drop.has(item));
+  for (const item of kept) {
+    if (!hasSize(item) || isLocked(item)) continue;
+    if (item.leftIn < 0) item.leftIn = 0;
+    if (itemRight(item) > wallLengthIn + 0.001) {
+      if (item.widthIn <= wallLengthIn) {
+        item.leftIn = roundInches(Math.max(0, wallLengthIn - item.widthIn));
+      } else {
+        item.leftIn = 0;
+        setWidth(item, wallLengthIn);
+      }
+    }
+  }
+  if (drop.size > 0) pushNote(notes, BASE_SLIVER_NOTE);
+  return kept;
+}
+
+function tryShiftUpperBesideBarrier(
+  upper: FlipPreparedItem,
+  barrier: FlipPreparedItem,
+  wallLengthIn: number,
+): boolean {
+  if (!hasSize(upper) || !hasSize(barrier) || isLocked(upper)) return false;
+  const width = upper.widthIn;
+  const leftSlot = roundInches(barrier.leftIn - width);
+  const rightSlot = roundInches(itemRight(barrier));
+  const preferLeft = upper.leftIn + width / 2 <= barrier.leftIn + barrier.widthIn / 2;
+  const tryLeft = (): boolean => {
+    if (leftSlot < -0.001) return false;
+    upper.leftIn = roundInches(Math.max(0, leftSlot));
+    return overlapWidth(upper, barrier) <= UPPER_FINAL_OVERLAP_IN;
+  };
+  const tryRight = (): boolean => {
+    if (rightSlot + width > wallLengthIn + 0.001) return false;
+    upper.leftIn = rightSlot;
+    return overlapWidth(upper, barrier) <= UPPER_FINAL_OVERLAP_IN;
+  };
+  return preferLeft ? tryLeft() || tryRight() : tryRight() || tryLeft();
+}
+
 function trimUppersAgainstTallBarriers(
   items: FlipPreparedItem[],
   notes: string[],
+  wallLengthIn: number,
 ): FlipPreparedItem[] {
-  const barriers = items.filter((item) => isTallHorizontalBarrier(item));
+  const barriers = items.filter((item) => isUpperHorizontalBarrier(item));
   if (barriers.length === 0) return items;
   const drop = new Set<FlipPreparedItem>();
   let changed = false;
+  let hoodChanged = false;
 
   for (const upper of items) {
-    if (!isUpperRowItem(upper) || upper.kind === "hood" || isLocked(upper) || !hasSize(upper)) continue;
+    if (!isStandardWallCabinet(upper) || isLocked(upper) || !hasSize(upper)) continue;
     if (drop.has(upper)) continue;
     for (const barrier of barriers) {
-      if (!hasSize(barrier) || !hasSize(upper)) continue;
+      if (!hasSize(barrier) || !hasSize(upper) || barrier === upper) continue;
       if (overlapWidth(upper, barrier) <= UPPER_FINAL_OVERLAP_IN) continue;
       if (isTrueBridgeAboveTall(upper, barrier)) continue;
       if ((upper.bottomIn ?? 0) + 0.001 >= itemTop(barrier)) continue;
 
+      const hoodBarrier = isHoodOrMicrowave(barrier);
       const leftRemain = roundInches(Math.max(0, barrier.leftIn - upper.leftIn));
       const rightLeft = roundInches(itemRight(barrier));
       const rightRemain = roundInches(Math.max(0, itemRight(upper) - rightLeft));
+      let resolved = false;
       if (leftRemain >= UPPER_SLIVER_MIN_WIDTH_IN && leftRemain >= rightRemain) {
         setWidth(upper, leftRemain);
+        resolved = true;
       } else if (rightRemain >= UPPER_SLIVER_MIN_WIDTH_IN) {
         upper.leftIn = rightLeft;
         setWidth(upper, rightRemain);
+        resolved = true;
       } else if (leftRemain >= UPPER_SLIVER_MIN_WIDTH_IN) {
         setWidth(upper, leftRemain);
+        resolved = true;
+      } else if (hoodBarrier && tryShiftUpperBesideBarrier(upper, barrier, wallLengthIn)) {
+        resolved = true;
       } else {
         drop.add(upper);
+        resolved = true;
       }
-      appendItemNote(upper, TALL_BARRIER_NOTE);
+      if (!resolved) continue;
+      appendItemNote(upper, hoodBarrier ? HOOD_BARRIER_NOTE : TALL_BARRIER_NOTE);
       changed = true;
+      if (hoodBarrier) hoodChanged = true;
     }
   }
 
-  if (changed) pushNote(notes, TALL_BARRIER_NOTE);
+  if (changed) {
+    pushNote(notes, TALL_BARRIER_NOTE);
+    if (hoodChanged) pushNote(notes, HOOD_BARRIER_NOTE);
+  }
   if (drop.size === 0) return items;
   pushNote(notes, "An upper sliver narrower than 6 in beside a tall appliance was dropped.");
   return items.filter((item) => !drop.has(item));
@@ -1674,12 +1913,9 @@ function flagApplianceWidthSanity(
         30,
       );
       const detected = detectedWidthIn(item) ?? item.widthIn;
-      if (
-        detected < MICROWAVE_SANE_MIN_IN ||
-        detected > MICROWAVE_SANE_MAX_IN ||
-        item.widthIn < MICROWAVE_SANE_MIN_IN ||
-        item.widthIn > MICROWAVE_SANE_MAX_IN
-      ) {
+      const tooNarrow = (width: number) => width < MICROWAVE_SANE_MIN_IN - MICROWAVE_WIDTH_TOLERANCE_IN;
+      const tooWide = (width: number) => width > MICROWAVE_SANE_MAX_IN + MICROWAVE_WIDTH_TOLERANCE_IN;
+      if (tooNarrow(detected) || tooWide(detected) || tooNarrow(item.widthIn) || tooWide(item.widthIn)) {
         appendNeedsInputReason(item, MICROWAVE_WIDTH_REASON);
         pushNote(notes, `${item.label}: ${MICROWAVE_WIDTH_REASON}`);
       }
@@ -1723,6 +1959,7 @@ export function calibrateFlipKitchenDetection(
 
   const isAda = input.isAda === true;
   convertFalseWideFillers(items, notes);
+  reclassifyAndLiftUpperCabinets(items, input.wallHeightIn, notes);
   anchorStandardBaseHeights(items, notes, isAda);
 
   const locks = identifyApplianceLocks(items);
@@ -1771,7 +2008,8 @@ export function calibrateFlipKitchenDetection(
     ),
   );
   for (const item of items) {
-    if (item.kind === "hood" || item.kind === "microwave") stackedUppers.add(item);
+    if (item.kind === "hood" || item.kind === "microwave" || isHoodOrMicrowave(item)) stackedUppers.add(item);
+    if (isApplianceBridge(item, items) || isOverApplianceBridgeLabel(item)) stackedUppers.add(item);
   }
 
   packRun(
@@ -1798,6 +2036,8 @@ export function calibrateFlipKitchenDetection(
     [
       refreshed.rangeBridge,
       refreshed.fridgeBridge,
+      ...items.filter((item) => item.kind === "hood" || item.kind === "microwave" || isHoodOrMicrowave(item)),
+      ...items.filter((item) => isApplianceBridge(item, items) || isOverApplianceBridgeLabel(item)),
       ...windowItems(items),
     ].filter((item): item is FlipPreparedItem => item != null),
   );
@@ -1820,7 +2060,7 @@ export function calibrateFlipKitchenDetection(
   alignApplianceStacks(identifyApplianceLocks(items));
   keepUppersClearOfWindows(items, notes, wallLengthIn);
   deoverlapUpperRow(items, wallLengthIn, notes);
-  items = trimUppersAgainstTallBarriers(items, notes);
+  items = trimUppersAgainstTallBarriers(items, notes, wallLengthIn);
   deoverlapUpperRow(items, wallLengthIn, notes);
   enforceUpperZeroOverlap(items, wallLengthIn, notes);
   clearMicrowaveUpperOverlap(items, input.wallHeightIn, notes);
@@ -1828,8 +2068,12 @@ export function calibrateFlipKitchenDetection(
   flagEdgeCroppedAppliances(items, wallLengthIn, notes);
   flagApplianceWidthSanity(items, wallLengthIn, notes);
   deoverlapBaseRow(items, wallLengthIn, notes);
-  items = trimUppersAgainstTallBarriers(items, notes);
+  items = dropBaseRowSlivers(items, wallLengthIn, notes);
+  items = trimUppersAgainstTallBarriers(items, notes, wallLengthIn);
   enforceUpperZeroOverlap(items, wallLengthIn, notes);
+  items = dropBaseRowSlivers(items, wallLengthIn, notes);
+  clampEveryItemToWall(items, wallLengthIn);
+  items = dropBaseRowSlivers(items, wallLengthIn, notes);
 
   if (notes.length > 0) {
     notes.unshift("Kitchen-logic calibration adjusted the AI estimates; original photo measurements are kept.");

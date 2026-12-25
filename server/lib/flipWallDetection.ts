@@ -636,6 +636,7 @@ const KIND_ALIASES: Record<string, FlipItemKind> = {
   otr: "microwave",
   microwave_oven: "microwave",
   over_the_range_microwave: "microwave",
+  otr_microwave: "microwave",
   pantry: "tall_cabinet",
   oven_tower: "tall_cabinet",
   oven_cabinet: "tall_cabinet",
@@ -643,6 +644,12 @@ const KIND_ALIASES: Record<string, FlipItemKind> = {
   upper: "wall_cabinet",
   wall: "wall_cabinet",
   base: "base_cabinet",
+  drawer_bank: "base_cabinet",
+  drawer_base: "base_cabinet",
+  range_hood: "hood",
+  rangehood: "hood",
+  hood_fan: "hood",
+  vent_hood: "hood",
 };
 
 function asFiniteNumber(value: unknown): number | null {
