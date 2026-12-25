@@ -3,10 +3,12 @@ import { invokeLLM } from "../_core/llm";
 import {
   FLIP_WALL_DETECTION_MAX_TOKENS,
   buildFlipWallDetection,
+  clampFlipEstimatedWallLengthIn,
   detectFlipWallWithAi,
   extractFlipDetectionJsonText,
   flipWallDetectionJsonSchema,
   parseFlipDetectionAiContent,
+  resolveFlipEstimatedWallLengthIn,
 } from "./flipWallDetection";
 
 vi.mock("../_core/llm", () => ({ invokeLLM: vi.fn() }));
@@ -388,5 +390,134 @@ describe("Flip My Kitchen Phase 2 calibrated photo guards", () => {
     expect(base.heightIn).toBe(34.5);
     expect(base.bottomIn).toBe(0);
     expect(base.aiHeightIn).toBeGreaterThan(34.5);
+  });
+
+  it("keeps tape-measured detection on the supplied wall length", async () => {
+    mockContent(JSON.stringify(aiResponse));
+    const result = await detectFlipWallWithAi({
+      imageDataUrl: "data:image/jpeg;base64,AAAA",
+      wallLabel: "Back wall",
+      wallKind: "back",
+      wallLengthIn: 120,
+      ceilingHeightIn: 96,
+    });
+    const layout = buildFlipWallDetection(result, {
+      wallLengthIn: 120,
+      suppliedCeilingHeightIn: 96,
+    });
+    expect(layout.tapeLengthIn).toBe(120);
+    expect(layout.estimatedWallLengthIn).toBeNull();
+    expect(layout.items[0]!.widthIn).toBeGreaterThan(0);
+    const call = mockInvokeLLM.mock.calls[0]![0];
+    const userContent = call.messages[1]?.content;
+    expect(Array.isArray(userContent)).toBe(true);
+    if (!Array.isArray(userContent)) throw new Error("Expected multimodal content");
+    const text = userContent.find(
+      (part) => typeof part === "object" && part.type === "text",
+    ) as { type: "text"; text: string } | undefined;
+    expect(text?.text).toContain("tape-measured this wall's width at 120 inches");
+  });
+});
+
+describe("Flip My Kitchen photo-estimated wall length", () => {
+  beforeEach(() => {
+    mockInvokeLLM.mockReset();
+  });
+
+  const estimatedAiResponse = {
+    ...aiResponse,
+    wall: {
+      ...aiResponse.wall,
+      estimatedWallLengthIn: 118.4,
+    },
+    items: [
+      {
+        ...aiResponse.items[0],
+        leftIn: 12,
+        widthIn: 30,
+        heightIn: 34.5,
+        bottomIn: 0,
+      },
+    ],
+  };
+
+  it("asks the vision model to estimate inches when no wall length is supplied", async () => {
+    mockContent(JSON.stringify(estimatedAiResponse));
+    await detectFlipWallWithAi({
+      imageDataUrl: "data:image/jpeg;base64,AAAA",
+      wallLabel: "Back wall",
+      wallKind: "back",
+      wallLengthIn: null,
+      ceilingHeightIn: 96,
+    });
+    const call = mockInvokeLLM.mock.calls[0]![0];
+    expect(String(call.messages[0]?.content)).toContain("estimatedWallLengthIn");
+    expect(String(call.messages[0]?.content)).toContain("34.5 in standard base height");
+    expect(String(call.messages[0]?.content)).toContain("32.5 in if ADA");
+    expect(String(call.messages[0]?.content)).toContain("30 in standard range/oven width");
+    expect(String(call.messages[0]?.content)).toContain("24 in dishwasher width");
+    expect(String(call.messages[0]?.content)).toContain("36 in fridge opening");
+    expect(String(call.messages[0]?.content)).toContain("18 in backsplash height");
+    const userContent = call.messages[1]?.content;
+    expect(Array.isArray(userContent)).toBe(true);
+    if (!Array.isArray(userContent)) throw new Error("Expected multimodal content");
+    const text = userContent.find(
+      (part) => typeof part === "object" && part.type === "text",
+    ) as { type: "text"; text: string } | undefined;
+    expect(text?.text).toContain("No wall length was supplied");
+    expect(text?.text).toContain("estimatedWallLengthIn");
+    expect(text?.text).not.toContain("tape-measured this wall's width");
+  });
+
+  it("detects a wall with no supplied length and returns a clamped estimated wallLengthIn", () => {
+    const parsed = parseFlipDetectionAiContent(JSON.stringify(estimatedAiResponse));
+    const layout = buildFlipWallDetection(parsed, {
+      wallLengthIn: null,
+      suppliedCeilingHeightIn: 96,
+    });
+    expect(layout.estimatedWallLengthIn).toBe(118.5);
+    expect(layout.tapeLengthIn).toBe(118.5);
+    expect(layout.items[0]!.leftIn).toBe(12);
+    expect(layout.items[0]!.widthIn).toBe(30);
+    expect(layout.items[0]!.heightIn).toBe(34.5);
+    expect(layout.notes.join(" ")).toContain("Wall length estimated from the photo");
+  });
+
+  it("derives wall length from detected item span when the model omits estimatedWallLengthIn", () => {
+    const parsed = parseFlipDetectionAiContent(
+      JSON.stringify({
+        ...aiResponse,
+        items: [
+          {
+            ...aiResponse.items[0],
+            leftIn: 6,
+            widthIn: 36,
+            heightIn: 34.5,
+            bottomIn: 0,
+          },
+          {
+            ...aiResponse.items[0],
+            label: "Second base",
+            bbox: [0.45, 0.64, 0.25, 0.26],
+            leftIn: 42,
+            widthIn: 78,
+            heightIn: 34.5,
+            bottomIn: 0,
+          },
+        ],
+      }),
+    );
+    expect(resolveFlipEstimatedWallLengthIn(parsed)).toBe(120);
+    const layout = buildFlipWallDetection(parsed, {
+      wallLengthIn: undefined,
+      suppliedCeilingHeightIn: 96,
+    });
+    expect(layout.estimatedWallLengthIn).toBe(120);
+  });
+
+  it("clamps estimated wall length into sensible kitchen bounds", () => {
+    expect(clampFlipEstimatedWallLengthIn(12)).toBe(24);
+    expect(clampFlipEstimatedWallLengthIn(400)).toBe(360);
+    expect(clampFlipEstimatedWallLengthIn(119.7)).toBe(119.5);
   });
 });

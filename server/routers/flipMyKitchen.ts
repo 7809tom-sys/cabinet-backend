@@ -36,8 +36,8 @@ import {
   FLIP_FEATURE_STATES,
   FLIP_WALL_KINDS,
   clampFlipRefaceForFeature,
-  flipRoomDimensionWalls,
   resolveFlipAccess,
+  resolveFlipDesignerRoom,
   type FlipFeatureState,
   type FlipWallKind,
 } from "@shared/flipMyKitchen";
@@ -289,21 +289,20 @@ function flipItemView(row: FlipDetectedItemRow): FlipDetectedItem {
   };
 }
 
-function detectionStaleReasons(
-  row: FlipWallDetectionRow,
-  wall: typeof flipWalls.$inferSelect,
-  project: typeof flipProjects.$inferSelect,
+export function detectionStaleReasons(
+  row: Pick<FlipWallDetectionRow, "status" | "tapeLengthIn" | "photoId" | "ceilingHeightIn">,
+  wall: { lengthIn: unknown; tapeConfirmed: boolean },
+  project: Pick<typeof flipProjects.$inferSelect, "ceilingHeightIn">,
   currentPhotoId: number | null,
 ): string[] {
   if (row.status !== "complete") return [];
   const reasons: string[] = [];
   const wallLength = numeric(wall.lengthIn);
   const detectedLength = numeric(row.tapeLengthIn);
-  if (!wall.tapeConfirmed) reasons.push("The wall is not marked tape-confirmed.");
   if (
     wallLength == null ||
     detectedLength == null ||
-    Math.abs(wallLength - detectedLength) > 0.01
+    Math.abs(wallLength - detectedLength) > 0.5
   ) {
     reasons.push("The wall length changed since detection.");
   }
@@ -468,7 +467,7 @@ async function recordDetectionFailure(
     projectId: number;
     wallId: number;
     photoId: number;
-    tapeLengthIn: number;
+    tapeLengthIn: number | null;
     ceilingHeightIn: number | null;
     message: string;
   },
@@ -527,6 +526,9 @@ function userFacingDetectionError(error: unknown): string {
   }
   if (/flip-storage/i.test(raw)) {
     return "The wall photo could not be read for detection. Try again.";
+  }
+  if (/could not estimate this wall's length/i.test(raw)) {
+    return "The AI could not estimate this wall's length from the photo. Try a clearer, straight-on photo.";
   }
   return "The AI could not read this wall. Try a clearer, straight-on photo.";
 }
@@ -1099,12 +1101,7 @@ export const flipMyKitchenRouter = router({
         const project = await ownedProject(db, ctx.user.id, input.projectId);
         const wall = await ownedWall(db, project.id, input.wallId);
         const wallLength = numeric(wall.lengthIn);
-        if (wallLength == null || wallLength <= 0 || !wall.tapeConfirmed) {
-          throw new TRPCError({
-            code: "PRECONDITION_FAILED",
-            message: `Measure ${wall.label} with a tape measure and check the confirmation before detecting it.`,
-          });
-        }
+        const suppliedWallLength = wallLength != null && wallLength > 0 ? wallLength : null;
         const [photo] = await db
           .select()
           .from(flipPhotos)
@@ -1146,11 +1143,11 @@ export const flipMyKitchenRouter = router({
             imageDataUrl,
             wallLabel: wall.label,
             wallKind: wall.kind,
-            wallLengthIn: wallLength,
+            wallLengthIn: wallLength != null && wallLength > 0 ? wallLength : null,
             ceilingHeightIn: projectCeiling,
           });
           prepared = buildFlipWallDetection(ai, {
-            wallLengthIn: wallLength,
+            wallLengthIn: wallLength != null && wallLength > 0 ? wallLength : null,
             suppliedCeilingHeightIn: projectCeiling,
             isAda: intake.isAda,
           });
@@ -1169,7 +1166,7 @@ export const flipMyKitchenRouter = router({
             projectId: project.id,
             wallId: wall.id,
             photoId: photo.id,
-            tapeLengthIn: wallLength,
+            tapeLengthIn: suppliedWallLength,
             ceilingHeightIn: projectCeiling,
             message,
           });
@@ -1181,6 +1178,22 @@ export const flipMyKitchenRouter = router({
           photoId: photo.id,
           prepared,
         });
+        const estimatedLength =
+          prepared.estimatedWallLengthIn != null && prepared.estimatedWallLengthIn > 0
+            ? prepared.estimatedWallLengthIn
+            : prepared.tapeLengthIn;
+        if (suppliedWallLength == null && estimatedLength != null && estimatedLength > 0) {
+          await db
+            .update(flipWalls)
+            .set({
+              lengthIn: estimatedLength.toFixed(3),
+              tapeConfirmed: false,
+              tapeConfirmedByUserId: null,
+              tapeConfirmedAt: null,
+              updatedAt: new Date(),
+            })
+            .where(and(eq(flipWalls.id, wall.id), eq(flipWalls.projectId, project.id)));
+        }
         const fresh = await ownedProject(db, ctx.user.id, project.id);
         return loadProjectView(db, fresh);
       }),
@@ -1617,51 +1630,37 @@ export const flipMyKitchenRouter = router({
               asc(flipDetectedItems.id),
             ),
         ]);
-        if (walls.length < 2) {
-          throw new TRPCError({
-            code: "PRECONDITION_FAILED",
-            message: "Add at least a back wall and a side wall before opening the designer.",
-          });
-        }
-        const wallsWithPhotos = new Set(photos.map((photo) => photo.wallId).filter((id): id is number => id != null));
+        const photoCountByWall = new Map<number, number>();
         const wallPhotoIdByWall = new Map<number, number>();
         for (const photo of photos) {
-          if (photo.kind === "wall" && photo.wallId != null && !wallPhotoIdByWall.has(photo.wallId)) {
+          if (photo.wallId == null) continue;
+          photoCountByWall.set(photo.wallId, (photoCountByWall.get(photo.wallId) ?? 0) + 1);
+          if (photo.kind === "wall" && !wallPhotoIdByWall.has(photo.wallId)) {
             wallPhotoIdByWall.set(photo.wallId, photo.id);
           }
         }
-        const missingPhoto = walls.find((wall) => !wallsWithPhotos.has(wall.id));
-        if (missingPhoto) {
+        const room = resolveFlipDesignerRoom(
+          walls.map((wall) => ({
+            ...wall,
+            lengthIn: numeric(wall.lengthIn),
+            photoCount: photoCountByWall.get(wall.id) ?? 0,
+          })),
+        );
+        if (!room.ok) {
           throw new TRPCError({
             code: "PRECONDITION_FAILED",
-            message: `Add a photo for ${missingPhoto.label} before opening the designer.`,
+            message: room.message,
           });
         }
-        const unmeasured = walls.find((wall) => {
-          const length = numeric(wall.lengthIn);
-          return length == null || length <= 0 || !wall.tapeConfirmed;
-        });
-        if (unmeasured) {
-          throw new TRPCError({
-            code: "PRECONDITION_FAILED",
-            message: `Measure ${unmeasured.label} with a tape measure and check the confirmation before opening the designer.`,
-          });
-        }
-        const { widthWall, depthWall } = flipRoomDimensionWalls(walls);
-        const width = widthWall ? numeric(widthWall.lengthIn) : null;
-        const depth = depthWall ? numeric(depthWall.lengthIn) : null;
-        if (!widthWall || !depthWall || !width || !depth) {
-          throw new TRPCError({
-            code: "PRECONDITION_FAILED",
-            message: "Keep a back wall and a side wall with tape measurements so the room has a width and depth.",
-          });
-        }
+        const { widthWall, depthWall, width, depth, photographedWalls } = room;
         let ceiling = numeric(project.ceilingHeightIn);
         if (ceiling == null) {
           const widthWallDetection =
             detections.find(
               (detection) =>
-                detection.wallId === widthWall.id && detection.status === "complete",
+                widthWall != null &&
+                detection.wallId === widthWall.id &&
+                detection.status === "complete",
             ) ?? detections.find((detection) => detection.status === "complete");
           if (widthWallDetection) {
             const detectionWall = walls.find((wall) => wall.id === widthWallDetection.wallId);
@@ -1707,10 +1706,10 @@ export const flipMyKitchenRouter = router({
         // custom wall labels keeps its detection in Flip rather than placing a
         // window or door on the wrong side of the room.
         const standardOrientation =
-          widthWall.kind === "back" &&
-          (depthWall.kind === "left" || depthWall.kind === "right");
+          widthWall?.kind === "back" &&
+          (depthWall?.kind === "left" || depthWall?.kind === "right");
         if (standardOrientation) {
-          for (const wall of walls) {
+          for (const wall of photographedWalls) {
             const side = sideForWallKind[wall.kind];
             if (!side || usedSides.has(side)) continue;
             const wallLength = numeric(wall.lengthIn);

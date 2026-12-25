@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
   clampFlipRefaceForFeature,
+  FLIP_DEFAULT_ROOM_DIMENSION_IN,
   flipRoomDimensionWalls,
   formatInches,
   parseInchInput,
   resolveFlipAccess,
+  resolveFlipDesignerRoom,
 } from "./flipMyKitchen";
 
 describe("Flip My Kitchen switch access", () => {
@@ -91,5 +93,61 @@ describe("Flip My Kitchen provisional room outline", () => {
     ]);
     expect(widthWall?.id).toBe(1);
     expect(depthWall?.id).toBe(2);
+  });
+});
+
+describe("Flip My Kitchen designer readiness", () => {
+  const fourWalls = [
+    { id: 1, kind: "back" as const, lengthIn: 144, photoCount: 1, tapeConfirmed: false },
+    { id: 2, kind: "right" as const, lengthIn: null, photoCount: 0, tapeConfirmed: false },
+    { id: 3, kind: "front" as const, lengthIn: null, photoCount: 0, tapeConfirmed: false },
+    { id: 4, kind: "left" as const, lengthIn: null, photoCount: 0, tapeConfirmed: false },
+  ];
+
+  it("bypasses three empty walls without photos in a 4-wall project", () => {
+    const room = resolveFlipDesignerRoom(fourWalls);
+    expect(room.ok).toBe(true);
+    if (!room.ok) throw new Error("Expected designer room resolution to succeed");
+    expect(room.photographedWalls.map((wall) => wall.id)).toEqual([1]);
+    expect(room.readyWalls.map((wall) => wall.id)).toEqual([1]);
+    expect(room.width).toBe(144);
+    expect(room.depth).toBe(FLIP_DEFAULT_ROOM_DIMENSION_IN);
+    expect(fourWalls).toHaveLength(4);
+    expect(fourWalls.filter((wall) => wall.photoCount === 0)).toHaveLength(3);
+  });
+
+  it("defaults a missing axis when a photographed side wall still has no length", () => {
+    const room = resolveFlipDesignerRoom([
+      { id: 1, kind: "back" as const, lengthIn: 150, photoCount: 1 },
+      { id: 2, kind: "left" as const, lengthIn: null, photoCount: 1 },
+      { id: 3, kind: "right" as const, lengthIn: null, photoCount: 0 },
+      { id: 4, kind: "front" as const, lengthIn: null, photoCount: 0 },
+    ]);
+    expect(room.ok).toBe(true);
+    if (!room.ok) throw new Error("Expected designer room resolution to succeed");
+    expect(room.photographedWalls.map((wall) => wall.id)).toEqual([1, 2]);
+    expect(room.width).toBe(150);
+    expect(room.depth).toBe(FLIP_DEFAULT_ROOM_DIMENSION_IN);
+  });
+
+  it("does not require tape confirmation when a photographed wall has a length", () => {
+    const room = resolveFlipDesignerRoom([
+      { id: 1, kind: "back" as const, lengthIn: 132, photoCount: 1, tapeConfirmed: false },
+      { id: 2, kind: "left" as const, lengthIn: 96, photoCount: 1, tapeConfirmed: false },
+    ]);
+    expect(room.ok).toBe(true);
+    if (!room.ok) throw new Error("Expected designer room resolution to succeed");
+    expect(room.width).toBe(132);
+    expect(room.depth).toBe(96);
+  });
+
+  it("rejects a project with no photographed walls", () => {
+    const room = resolveFlipDesignerRoom(
+      fourWalls.map((wall) => ({ ...wall, photoCount: 0, lengthIn: null })),
+    );
+    expect(room).toEqual({
+      ok: false,
+      message: "Add a photo for at least one wall before opening the designer.",
+    });
   });
 });

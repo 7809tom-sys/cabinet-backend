@@ -309,7 +309,7 @@ describe("Flip My Kitchen Phase 2 server integration", () => {
     expect(source).toContain("const roomHeightForOpenings = ceiling ?? 96;");
     expect(source).toContain("const sideForWallKind: Record<string, \"top\" | \"bottom\" | \"left\" | \"right\">");
     expect(source).toContain("const standardOrientation =");
-    expect(source).toContain("widthWall.kind === \"back\"");
+    expect(source).toContain("widthWall?.kind === \"back\"");
     expect(source).toContain("sideLength - imageLeft - openingWidth");
     expect(source).toContain("persistedEntities: {");
     expect(source).toContain("openings,");
