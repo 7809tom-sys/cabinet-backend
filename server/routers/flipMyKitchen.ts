@@ -57,6 +57,7 @@ import {
   type FlipBoundingBox,
   type FlipCameraAngle,
   type FlipCeilingSource,
+  type FlipDesignSuggestion,
   type FlipDetectedItem,
   type FlipDetectionSummary,
   type FlipFront,
@@ -114,6 +115,7 @@ import {
   resolveFlipIntake,
   saveStoredFlipIntake,
 } from "../lib/flipIntakeStore";
+import { buildFlipDesignSuggestions } from "../lib/flipDesignSuggestions";
 import {
   loadFlipPricingConfig,
   saveFlipPricingConfig,
@@ -409,13 +411,17 @@ function flipAngleFieldsFromNotes(notes: readonly string[] | null | undefined): 
   return readFlipAngleFromNotes(notes) ?? defaultFlipAngleShotFields();
 }
 
-function flipDetectionSummary(fields: FlipAngleShotFields): FlipDetectionSummary {
+function flipDetectionSummary(
+  fields: FlipAngleShotFields,
+  designSuggestions: FlipDesignSuggestion[] = [],
+): FlipDetectionSummary {
   return {
     cameraAngle: fields.cameraAngle as FlipCameraAngle,
     isAngleShot: fields.isAngleShot,
     angleShotReason: fields.angleShotReason,
     angleWarning: fields.angleWarning,
     warnings: fields.warnings,
+    designSuggestions,
   };
 }
 
@@ -433,7 +439,10 @@ function flipDetectionView(
   const staleReasons = detectionStaleReasons(row, wall, project, currentPhotoId);
   const storedNotes = Array.isArray(row.notes) ? row.notes : [];
   const angle = flipAngleFieldsFromNotes(storedNotes);
-  const summary = flipDetectionSummary(angle);
+  const items = itemRows.map(flipItemView);
+  const designSuggestions =
+    row.status === "complete" ? buildFlipDesignSuggestions(items) : [];
+  const summary = flipDetectionSummary(angle, designSuggestions);
   return {
     id: row.id,
     status: row.status,
@@ -451,10 +460,11 @@ function flipDetectionView(
     angleShotReason: summary.angleShotReason,
     angleWarning: summary.angleWarning,
     detectionSummary: summary,
+    designSuggestions,
     error: row.error,
     stale: staleReasons.length > 0,
     staleReasons,
-    items: itemRows.map(flipItemView),
+    items,
   };
 }
 
@@ -584,6 +594,7 @@ function adjacentPreparedAsDetection(adjacent: FlipPreparedAdjacentWall): FlipPr
     notes: adjacent.notes,
     items: adjacent.items,
     adjacentWalls: [],
+    designSuggestions: adjacent.designSuggestions ?? buildFlipDesignSuggestions(adjacent.items),
     cameraAngle: adjacent.cameraAngle,
     isAngleShot: adjacent.isAngleShot,
     angleShotReason: adjacent.angleShotReason,
@@ -800,10 +811,8 @@ async function loadProjectView(db: Database, project: typeof flipProjects.$infer
   });
   return {
     project: { ...projectView(project, intake), ...graph },
-    walls: walls.map((wall) => ({
-      ...wallView(wall),
-      photos: views.filter((photo) => photo.wallId === wall.id),
-      detection: detectionByWall.has(wall.id)
+    walls: walls.map((wall) => {
+      const detection = detectionByWall.has(wall.id)
         ? flipDetectionView(
             detectionByWall.get(wall.id)!,
             itemsByWall.get(wall.id) ?? [],
@@ -811,8 +820,14 @@ async function loadProjectView(db: Database, project: typeof flipProjects.$infer
             project,
             wallPhotos.get(wall.id)?.id ?? null,
           )
-        : null,
-    })),
+        : null;
+      return {
+        ...wallView(wall),
+        photos: views.filter((photo) => photo.wallId === wall.id),
+        detection,
+        designSuggestions: detection?.designSuggestions ?? [],
+      };
+    }),
     otherPhotos: views.filter((photo) => photo.wallId == null),
   };
 }
@@ -1609,7 +1624,8 @@ export const flipMyKitchenRouter = router({
           angleWarning: prepared.angleWarning,
           angleShotReason: prepared.angleShotReason,
           warnings: prepared.warnings,
-          detectionSummary: flipDetectionSummary(prepared),
+          detectionSummary: flipDetectionSummary(prepared, prepared.designSuggestions),
+          designSuggestions: prepared.designSuggestions,
         };
       }),
 
