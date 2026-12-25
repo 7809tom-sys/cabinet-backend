@@ -257,8 +257,8 @@ function roundedInches(value: number): number {
 /**
  * Base-level widths plus base-height appliances and fillers must account for
  * the wall once actual door openings are removed. Windows do not break the base
- * run. Unknown or needs-input items are deliberately not counted; the gap then
- * asks the customer to resolve them.
+ * run. Needs-input bases still count when they have a measured width, so a
+ * cropped cabinet does not report a false 0 in covered / full-wall shortfall.
  */
 export function summarizeFlipWallRun(
   items: readonly FlipRunItem[],
@@ -268,7 +268,6 @@ export function summarizeFlipWallRun(
   const baseItems = items.filter((item) => FLIP_BASE_RUN_KINDS.includes(item.kind));
   const doorItems = items.filter((item) => item.kind === "door_opening");
   const measure = (item: FlipRunItem): number => {
-    if (item.needsInput) return 0;
     const width = item.widthIn;
     return typeof width === "number" && Number.isFinite(width) && width > 0 ? width : 0;
   };

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   FLIP_STANDARD_DOUBLE_DOOR_UPPER_WIDTHS_IN,
   snapFlipCabinetWidth,
+  summarizeFlipWallRun,
 } from "../../shared/flipLayout";
 import {
   calibrateFlipKitchenDetection,
@@ -601,7 +602,319 @@ describe("Project 30006 and 30007 real-photo calibration guards", () => {
       const overlap =
         Math.min((upper.leftIn ?? 0) + (upper.widthIn ?? 0), (windowItem.leftIn ?? 0) + (windowItem.widthIn ?? 0)) -
         Math.max(upper.leftIn ?? 0, windowItem.leftIn ?? 0);
-      expect(overlap).toBeLessThan(0.5);
+      expect(overlap).toBeLessThan(0.001);
     }
+  });
+});
+
+function horizontalOverlapIn(a: FlipPreparedItem, b: FlipPreparedItem): number {
+  return (
+    Math.min((a.leftIn ?? 0) + (a.widthIn ?? 0), (b.leftIn ?? 0) + (b.widthIn ?? 0)) -
+    Math.max(a.leftIn ?? 0, b.leftIn ?? 0)
+  );
+}
+
+describe("Phase 2 live-test calibration regressions", () => {
+  it("anchors uncropped 37 in bases, clears a fridge-bridge overlap, and lifts the microwave upper", () => {
+    const result = calibrateFlipKitchenDetection({
+      items: [
+        item({
+          kind: "base_cabinet",
+          label: "B36-uncropped",
+          leftIn: 0,
+          widthIn: 36,
+          heightIn: 37.375,
+          aiHeightIn: 37.375,
+          bottomIn: 0,
+          bbox: [0.05, 0.45, 0.22, 0.4],
+        }),
+        item({
+          kind: "base_cabinet",
+          label: "SB36-uncropped",
+          leftIn: 36,
+          widthIn: 36,
+          heightIn: 36.25,
+          aiHeightIn: 36.25,
+          bottomIn: 0,
+          bbox: [0.28, 0.46, 0.22, 0.39],
+        }),
+        item({ kind: "range", label: "RANGE-30", leftIn: 72, widthIn: 30, heightIn: 36 }),
+        item({
+          kind: "microwave",
+          label: "OTR-30",
+          leftIn: 72,
+          widthIn: 30,
+          heightIn: 16,
+          bottomIn: 54,
+        }),
+        item({
+          kind: "wall_cabinet",
+          label: "upper-over-microwave",
+          leftIn: 72,
+          widthIn: 30,
+          heightIn: 30,
+          bottomIn: 54,
+        }),
+        item({
+          kind: "refrigerator",
+          label: "FRIDGE-36",
+          leftIn: 108,
+          widthIn: 36,
+          heightIn: 70,
+        }),
+        item({
+          kind: "wall_cabinet",
+          label: "FRIDGE-BRIDGE",
+          leftIn: 108,
+          widthIn: 36,
+          heightIn: 18,
+          bottomIn: 78,
+        }),
+        item({
+          kind: "wall_cabinet",
+          label: "triple-door-upper",
+          leftIn: 96,
+          widthIn: 36,
+          heightIn: 30,
+          bottomIn: 54,
+          fronts: [
+            front({ kind: "door", label: "Door A", widthIn: 12 }),
+            front({ kind: "door", label: "Door B", widthIn: 12 }),
+            front({ kind: "door", label: "Door C", widthIn: 12 }),
+          ],
+        }),
+      ],
+      wallLengthIn: 144,
+      wallHeightIn: 96,
+    });
+
+    const leftBase = byLabel(result.items, "B36-uncropped");
+    const sinkBase = byLabel(result.items, "SB36-uncropped");
+    expect(leftBase.heightIn).toBe(34.5);
+    expect(leftBase.bottomIn).toBe(0);
+    expect(leftBase.aiHeightIn).toBe(37.375);
+    expect(sinkBase.heightIn).toBe(34.5);
+    expect(sinkBase.aiHeightIn).toBe(36.25);
+
+    const fridgeBridge = byLabel(result.items, "FRIDGE-BRIDGE");
+    const triple = byLabel(result.items, "triple-door-upper");
+    expect(horizontalOverlapIn(triple, fridgeBridge)).toBeLessThanOrEqual(0);
+
+    const microwave = byLabel(result.items, "OTR-30");
+    const microwaveUpper = byLabel(result.items, "upper-over-microwave");
+    expect(microwaveUpper.bottomIn ?? 0).toBeGreaterThanOrEqual(
+      (microwave.bottomIn ?? 0) + (microwave.heightIn ?? 0) - 0.001,
+    );
+    expect((microwaveUpper.bottomIn ?? 0) + (microwaveUpper.heightIn ?? 0)).toBeLessThanOrEqual(96);
+  });
+
+  it("anchors ADA bases to 32.5 in and keeps the original AI height", () => {
+    const result = calibrateFlipKitchenDetection({
+      items: [
+        item({
+          kind: "base_cabinet",
+          label: "ADA-B30",
+          leftIn: 0,
+          widthIn: 30,
+          heightIn: 34.5,
+          aiHeightIn: 34.5,
+        }),
+        item({
+          kind: "dishwasher",
+          label: "ADA-DW",
+          leftIn: 30,
+          widthIn: 24,
+          heightIn: 34.5,
+          aiHeightIn: 34.5,
+        }),
+      ],
+      wallLengthIn: 96,
+      wallHeightIn: 96,
+      isAda: true,
+    });
+    const base = byLabel(result.items, "ADA-B30");
+    const dishwasher = byLabel(result.items, "ADA-DW");
+    expect(base.heightIn).toBe(32.5);
+    expect(base.bottomIn).toBe(0);
+    expect(base.aiHeightIn).toBe(34.5);
+    expect(base.notes).toContain("Base height anchored to ADA 32.5 in");
+    expect(dishwasher.heightIn).toBe(32.5);
+    expect(dishwasher.bottomIn).toBe(0);
+  });
+
+  it("counts NEEDS INPUT cropped bases in the base-run sum and de-overlaps open shelving", () => {
+    const cropped = item({
+      kind: "base_cabinet",
+      label: "B24-cropped",
+      leftIn: 0,
+      widthIn: 24,
+      heightIn: 16,
+      aiHeightIn: 16,
+      needsInput: true,
+      needsInputReason: "Base is cropped at the bottom of the photo.",
+      bbox: [0.02, 0.7, 0.18, 0.29],
+    });
+    const result = calibrateFlipKitchenDetection({
+      items: [
+        cropped,
+        item({
+          kind: "base_cabinet",
+          label: "B36",
+          leftIn: 24,
+          widthIn: 36,
+          heightIn: 18,
+          needsInput: true,
+          needsInputReason: "Floor cropped.",
+          bbox: [0.22, 0.68, 0.28, 0.31],
+        }),
+        item({
+          kind: "range",
+          label: "RANGE-30",
+          leftIn: 60,
+          widthIn: 30,
+        }),
+        item({
+          kind: "base_cabinet",
+          label: "B30",
+          leftIn: 90,
+          widthIn: 30,
+        }),
+        item({
+          kind: "wall_cabinet",
+          label: "W3030",
+          leftIn: 0,
+          widthIn: 30,
+          heightIn: 30,
+          bottomIn: 54,
+        }),
+        item({
+          kind: "wall_cabinet",
+          label: "open shelving",
+          leftIn: 24,
+          widthIn: 30,
+          heightIn: 30,
+          bottomIn: 54,
+        }),
+      ],
+      wallLengthIn: 120,
+      wallHeightIn: 96,
+    });
+
+    const croppedBase = byLabel(result.items, "B24-cropped");
+    expect(croppedBase.needsInput).toBe(true);
+    expect(croppedBase.heightIn).toBe(34.5);
+    expect(croppedBase.aiHeightIn).toBe(16);
+
+    const summary = summarizeFlipWallRun(
+      result.items.map((entry) => ({
+        kind: entry.kind,
+        widthIn: entry.widthIn,
+        needsInput: entry.needsInput,
+      })),
+      120,
+    );
+    expect(summary.baseCoveredIn).toBeGreaterThan(0);
+    expect(summary.baseCoveredIn).toBeGreaterThanOrEqual(24 + 36 + 30 + 30 - 0.1);
+    expect(summary.gapIn).toBeLessThan(120);
+
+    const upper = byLabel(result.items, "W3030");
+    const shelving = byLabel(result.items, "open shelving");
+    expect(horizontalOverlapIn(upper, shelving)).toBeLessThanOrEqual(0);
+  });
+
+  it("locks a 34.75 in dishwasher to 24 in and clears a 0.25 in window overlap", () => {
+    const result = calibrateFlipKitchenDetection({
+      items: [
+        item({
+          kind: "wall_cabinet",
+          label: "left-upper-9",
+          leftIn: 0,
+          widthIn: 9,
+          heightIn: 30,
+          bottomIn: 54,
+        }),
+        item({
+          kind: "window",
+          label: "Wall 2 window",
+          leftIn: 8.75,
+          widthIn: 30,
+          heightIn: 36,
+          bottomIn: 42,
+        }),
+        item({
+          kind: "dishwasher",
+          label: "DW-wide",
+          leftIn: 48,
+          widthIn: 34.75,
+          aiWidthIn: 34.75,
+          heightIn: 31.75,
+          aiHeightIn: 31.75,
+        }),
+        item({
+          kind: "base_cabinet",
+          label: "angled-base",
+          leftIn: 0,
+          widthIn: 24,
+          heightIn: 30.75,
+          aiHeightIn: 30.75,
+        }),
+        item({
+          kind: "microwave",
+          label: "OTR-30",
+          leftIn: 72,
+          widthIn: 30,
+          heightIn: 16,
+          bottomIn: 54,
+        }),
+        item({
+          kind: "wall_cabinet",
+          label: "upper-over-otr",
+          leftIn: 72,
+          widthIn: 30,
+          heightIn: 30,
+          bottomIn: 56,
+        }),
+      ],
+      wallLengthIn: 120,
+      wallHeightIn: 96,
+    });
+
+    const dishwasher = byLabel(result.items, "DW-wide");
+    expect(dishwasher.widthIn).toBe(24);
+    expect(dishwasher.aiWidthIn).toBe(34.75);
+    expect(dishwasher.heightIn).toBe(34.5);
+
+    const angled = byLabel(result.items, "angled-base");
+    expect(angled.heightIn).toBe(34.5);
+    expect(angled.aiHeightIn).toBe(30.75);
+
+    const leftUpper = byLabel(result.items, "left-upper-9");
+    const windowItem = byLabel(result.items, "Wall 2 window");
+    expect(horizontalOverlapIn(leftUpper, windowItem)).toBeLessThanOrEqual(0);
+
+    const microwave = byLabel(result.items, "OTR-30");
+    const upper = byLabel(result.items, "upper-over-otr");
+    expect(upper.bottomIn ?? 0).toBeGreaterThanOrEqual(
+      (microwave.bottomIn ?? 0) + (microwave.heightIn ?? 0) - 0.001,
+    );
+  });
+
+  it("flags an out-of-range dishwasher when a 24 in lock cannot fit the wall", () => {
+    const result = calibrateFlipKitchenDetection({
+      items: [
+        item({
+          kind: "dishwasher",
+          label: "DW-too-wide",
+          leftIn: 0,
+          widthIn: 34.75,
+          aiWidthIn: 34.75,
+        }),
+      ],
+      wallLengthIn: 20,
+      wallHeightIn: 96,
+    });
+    const dishwasher = byLabel(result.items, "DW-too-wide");
+    expect(dishwasher.needsInput).toBe(true);
+    expect(dishwasher.needsInputReason).toContain("18–24 in");
   });
 });
