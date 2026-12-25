@@ -37,10 +37,27 @@ import {
   tierLabel,
   type PricingTier,
 } from "./pricingTier";
+import {
+  FLIP_DEFAULT_PRICING_CONFIG,
+  markupBpsFromMultiplier,
+  normalizeFlipPricingConfig,
+  sellMultiplierFromGrossMarginPercent,
+  sellMultiplierFromMarkupPercent,
+  type FlipPricingConfig,
+} from "./flipPricingConfig";
 
 export const FLIP_QUOTE_MARKUP_FLOOR = 0.2;
 export const FLIP_NEW_KITCHEN_LTL_FREIGHT_USD = 800;
 export const FLIP_QUOTE_ESTIMATE_LABEL = "Estimate / starting range";
+
+/**
+ * Reface uses its own margin rate and never the 55% RTA Homeowner markup.
+ * 20% gross margin = sell at cost / 0.80 = ×1.25.
+ */
+export const REFACE_GROSS_MARGIN_FLOOR = 0.2;
+export const REFACE_HOMEOWNER_MARKUP_MULTIPLIER = 1.25;
+export const REFACE_CONTRACTOR_MARKUP_MULTIPLIER = 1.25;
+export const REFACE_WHOLESALE_MARKUP_MULTIPLIER = 1;
 
 /** 20% gross-margin floor: sell ≥ cost × 1.25. */
 export const FLIP_GROSS_MARGIN_FLOOR_BPS = 12500;
@@ -57,6 +74,7 @@ export const FLIP_DEFAULT_TIER_MARKUP_BPS: TierMarkupBps = {
 export type FlipQuotePricingInput = {
   pricingTier?: PricingTier | string | null;
   tierMarkupBps?: Partial<TierMarkupBps> | null;
+  pricingConfig?: Partial<FlipPricingConfig> | null;
 };
 
 export type FlipResolvedQuotePricing = {
@@ -64,6 +82,7 @@ export type FlipResolvedQuotePricing = {
   tierLabel: string;
   markupBps: number;
   markupPercent: number;
+  sellMultiplier: number;
 };
 
 /**
@@ -123,6 +142,7 @@ export type FlipQuoteProjectInput = {
   walls: readonly FlipQuoteWall[];
   pricingTier?: PricingTier | string | null;
   tierMarkupBps?: Partial<TierMarkupBps> | null;
+  pricingConfig?: Partial<FlipPricingConfig> | null;
 };
 
 export type FlipNeedsInputFlag = {
@@ -171,9 +191,17 @@ export type FlipQuoteOption = {
   markupUsd: number;
   freightAllowanceUsd: number;
   totalUsd: number;
+  customerPriceUsd: number;
   pricingTier: PricingTier;
   tierLabel: string;
   markupPercent: number;
+  materialCostUsd: number;
+  freightCostUsd: number;
+  totalCostUsd: number;
+  marginUsd: number;
+  marginPercent: number;
+  grossMarginPercent: number;
+  supplierName: string;
 };
 
 export type FlipNewConstructionHandoff = {
@@ -234,6 +262,8 @@ export type FlipDesignerHandoff = {
   pricingTier: PricingTier;
   refaceTotalUsd: number;
   newKitchenTotalUsd: number;
+  refaceCostUsd: number;
+  newKitchenCostUsd: number;
   walls: Array<{
     id: number;
     label: string;
@@ -462,11 +492,12 @@ export function flipMarkupPercentFromBps(bps: number): number {
 }
 
 /**
- * Resolve the Flip quote multiplier for a storefront tier.
+ * Resolve the New Kitchen RTA multiplier for a storefront tier.
  *
  * Live `pricing_settings` values win when they are set. Neutral/unset
  * homeowner markup (10000) falls back to +55% / ×1.55. Contractor markup is
  * clamped to the 20% gross-margin floor (12500). Wholesale defaults to cost.
+ * Reface does not use this resolver.
  */
 export function resolveFlipTierMarkupBps(
   tier: PricingTier,
@@ -487,23 +518,112 @@ export function resolveFlipTierMarkupBps(
   return clampBps(live);
 }
 
-export function resolveFlipQuotePricing(input?: FlipQuotePricingInput | null): FlipResolvedQuotePricing {
+function resolveFlipConfig(input?: FlipQuotePricingInput | null): FlipPricingConfig {
+  return normalizeFlipPricingConfig(input?.pricingConfig ?? FLIP_DEFAULT_PRICING_CONFIG);
+}
+
+function resolveFlipRefaceSellMultiplier(
+  tier: PricingTier,
+  config?: Partial<FlipPricingConfig> | null,
+): number {
+  if (tier === "wholesale") return REFACE_WHOLESALE_MARKUP_MULTIPLIER;
+  return sellMultiplierFromGrossMarginPercent(normalizeFlipPricingConfig(config).refaceMarginPercent);
+}
+
+function resolveFlipNewKitchenSellMultiplier(
+  tier: PricingTier,
+  settings?: Partial<TierMarkupBps> | null,
+  config?: Partial<FlipPricingConfig> | null,
+): number {
+  const resolved = normalizeFlipPricingConfig(config);
+  if (tier === "wholesale") return resolveFlipTierMarkupBps("wholesale", settings) / NEUTRAL_BPS;
+  if (tier === "contractor") {
+    const floor = sellMultiplierFromGrossMarginPercent(resolved.newKitchenContractorMarginPercent);
+    return Math.max(resolveFlipTierMarkupBps("contractor", settings) / NEUTRAL_BPS, floor);
+  }
+  return sellMultiplierFromMarkupPercent(resolved.newKitchenHomeownerMarkupPercent);
+}
+
+/** Reface margin is independent of the 55% RTA Homeowner markup. */
+export function resolveFlipRefaceMarkupBps(
+  tier: PricingTier,
+  config?: Partial<FlipPricingConfig> | null,
+): number {
+  return markupBpsFromMultiplier(resolveFlipRefaceSellMultiplier(tier, config));
+}
+
+export function resolveFlipNewKitchenMarkupBps(
+  tier: PricingTier,
+  settings?: Partial<TierMarkupBps> | null,
+  config?: Partial<FlipPricingConfig> | null,
+): number {
+  return markupBpsFromMultiplier(resolveFlipNewKitchenSellMultiplier(tier, settings, config));
+}
+
+export function resolveFlipQuotePricing(
+  input?: FlipQuotePricingInput | null,
+  track: "reface" | "new_kitchen" = "new_kitchen",
+): FlipResolvedQuotePricing {
   const pricingTier = input?.pricingTier == null ? DEFAULT_PRICING_TIER : normalizeTier(input.pricingTier);
-  const markupBps = resolveFlipTierMarkupBps(pricingTier, input?.tierMarkupBps);
+  const config = resolveFlipConfig(input);
+  const sellMultiplier =
+    track === "reface"
+      ? resolveFlipRefaceSellMultiplier(pricingTier, config)
+      : resolveFlipNewKitchenSellMultiplier(pricingTier, input?.tierMarkupBps, config);
+  const markupBps = markupBpsFromMultiplier(sellMultiplier);
   return {
     pricingTier,
     tierLabel: tierLabel(pricingTier),
     markupBps,
     markupPercent: flipMarkupPercentFromBps(markupBps),
+    sellMultiplier,
   };
 }
 
 function applyTierMarkup(
   materialSubtotalUsd: number,
-  markupBps: number,
+  sellMultiplier: number,
 ): { markupUsd: number; markedUpUsd: number } {
-  const markedUpUsd = roundMoney(materialSubtotalUsd * (markupBps / NEUTRAL_BPS));
+  const markedUpUsd = roundMoney(materialSubtotalUsd * sellMultiplier);
   return { markupUsd: roundMoney(markedUpUsd - materialSubtotalUsd), markedUpUsd };
+}
+
+function grossMarginPercent(sellUsd: number, costUsd: number): number {
+  if (!(sellUsd > 0)) return 0;
+  return Math.round(((sellUsd - costUsd) / sellUsd) * 10000) / 100;
+}
+
+function quoteCostFields(
+  materialCostUsd: number,
+  freightCostUsd: number,
+  markedUpUsd: number,
+  totalUsd: number,
+  markupPercent: number,
+  supplierName: string,
+): Pick<
+  FlipQuoteOption,
+  | "customerPriceUsd"
+  | "materialCostUsd"
+  | "freightCostUsd"
+  | "totalCostUsd"
+  | "markupPercent"
+  | "marginUsd"
+  | "marginPercent"
+  | "grossMarginPercent"
+  | "supplierName"
+> {
+  const marginPercent = grossMarginPercent(markedUpUsd, materialCostUsd);
+  return {
+    customerPriceUsd: totalUsd,
+    materialCostUsd,
+    freightCostUsd,
+    totalCostUsd: roundMoney(materialCostUsd + freightCostUsd),
+    markupPercent,
+    marginUsd: roundMoney(markedUpUsd - materialCostUsd),
+    marginPercent,
+    grossMarginPercent: marginPercent,
+    supplierName,
+  };
 }
 
 function optionCounts(counts: CountedLayout): FlipQuoteOption["counts"] {
@@ -524,7 +644,8 @@ export function buildFlipRefaceQuote(
   isAda = false,
   pricing?: FlipQuotePricingInput | null,
 ): FlipQuoteOption {
-  const resolved = resolveFlipQuotePricing(pricing);
+  const resolved = resolveFlipQuotePricing(pricing, "reface");
+  const config = resolveFlipConfig(pricing);
   const counts = countLayout(walls, isAda);
   const lines = [
     line("reface-doors", "Replacement doors (planning allowance)", counts.doorSqFt, "sq_ft", FLIP_PLANNING_ALLOWANCES.refaceDoorPerSqFtUsd),
@@ -534,7 +655,7 @@ export function buildFlipRefaceQuote(
     line("reface-pulls", "Pull hardware (planning allowance)", counts.pulls, "each", FLIP_PLANNING_ALLOWANCES.pullEachUsd),
   ];
   const materialSubtotalUsd = roundMoney(lines.reduce((sum, entry) => sum + entry.amountUsd, 0));
-  const { markupUsd, markedUpUsd } = applyTierMarkup(materialSubtotalUsd, resolved.markupBps);
+  const { markupUsd, markedUpUsd } = applyTierMarkup(materialSubtotalUsd, resolved.sellMultiplier);
   return {
     id: "reface",
     title: "Cabinet Refacing (Keep Existing Boxes)",
@@ -556,7 +677,7 @@ export function buildFlipRefaceQuote(
     totalUsd: markedUpUsd,
     pricingTier: resolved.pricingTier,
     tierLabel: resolved.tierLabel,
-    markupPercent: resolved.markupPercent,
+    ...quoteCostFields(materialSubtotalUsd, 0, markedUpUsd, markedUpUsd, resolved.markupPercent, config.refaceSupplierName),
   };
 }
 
@@ -565,7 +686,8 @@ export function buildFlipNewKitchenQuote(
   isAda = false,
   pricing?: FlipQuotePricingInput | null,
 ): FlipQuoteOption {
-  const resolved = resolveFlipQuotePricing(pricing);
+  const resolved = resolveFlipQuotePricing(pricing, "new_kitchen");
+  const config = resolveFlipConfig(pricing);
   const counts = countLayout(walls, isAda);
   const lines = [
     line("new-base-boxes", "New base cabinet boxes (planning allowance)", counts.baseBoxSqFt, "sq_ft", FLIP_PLANNING_ALLOWANCES.newBaseBoxPerSqFtUsd),
@@ -578,7 +700,7 @@ export function buildFlipNewKitchenQuote(
     line("new-pulls", "Pull hardware (planning allowance)", counts.pulls, "each", FLIP_PLANNING_ALLOWANCES.pullEachUsd),
   ];
   const materialSubtotalUsd = roundMoney(lines.reduce((sum, entry) => sum + entry.amountUsd, 0));
-  const { markupUsd, markedUpUsd } = applyTierMarkup(materialSubtotalUsd, resolved.markupBps);
+  const { markupUsd, markedUpUsd } = applyTierMarkup(materialSubtotalUsd, resolved.sellMultiplier);
   return {
     id: "new_kitchen",
     title: "New Kitchen (Full Replacement)",
@@ -600,7 +722,14 @@ export function buildFlipNewKitchenQuote(
     totalUsd: roundMoney(markedUpUsd + FLIP_NEW_KITCHEN_LTL_FREIGHT_USD),
     pricingTier: resolved.pricingTier,
     tierLabel: resolved.tierLabel,
-    markupPercent: resolved.markupPercent,
+    ...quoteCostFields(
+      materialSubtotalUsd,
+      FLIP_NEW_KITCHEN_LTL_FREIGHT_USD,
+      markedUpUsd,
+      roundMoney(markedUpUsd + FLIP_NEW_KITCHEN_LTL_FREIGHT_USD),
+      resolved.markupPercent,
+      config.newKitchenSupplierName,
+    ),
   };
 }
 
@@ -645,8 +774,11 @@ export function buildFlipSideBySideQuote(input: FlipQuoteProjectInput): FlipSide
   const pricing: FlipQuotePricingInput = {
     pricingTier: input.pricingTier,
     tierMarkupBps: input.tierMarkupBps,
+    pricingConfig: input.pricingConfig,
   };
-  const resolved = resolveFlipQuotePricing(pricing);
+  const resolved = resolveFlipQuotePricing(pricing, "new_kitchen");
+  const optionA = buildFlipRefaceQuote(input.walls, isAda, pricing);
+  const optionB = buildFlipNewKitchenQuote(input.walls, isAda, pricing);
   return {
     projectId: input.projectId ?? null,
     isAda,
@@ -655,12 +787,12 @@ export function buildFlipSideBySideQuote(input: FlipQuoteProjectInput): FlipSide
     adaNotice: flipAdaNotice(isAda),
     estimateLabel: FLIP_QUOTE_ESTIMATE_LABEL,
     needsInput: collectFlipNeedsInput(input.walls),
-    optionA: buildFlipRefaceQuote(input.walls, isAda, pricing),
-    optionB: buildFlipNewKitchenQuote(input.walls, isAda, pricing),
+    optionA,
+    optionB,
     newConstructionHandoff: buildFlipNewConstructionHandoff({ ...input, isAda, roomType }),
     pricingTier: resolved.pricingTier,
     tierLabel: resolved.tierLabel,
-    markupPercent: resolved.markupPercent,
+    markupPercent: optionB.markupPercent,
   };
 }
 
@@ -677,6 +809,7 @@ export function buildFlipDesignerHandoff(
   const pricing: FlipQuotePricingInput = {
     pricingTier: input.pricingTier,
     tierMarkupBps: input.tierMarkupBps,
+    pricingConfig: input.pricingConfig,
   };
   const resolved = resolveFlipQuotePricing(pricing);
   const reface = buildFlipRefaceQuote(input.walls, intake.isAda, pricing);
@@ -690,6 +823,8 @@ export function buildFlipDesignerHandoff(
     pricingTier: resolved.pricingTier,
     refaceTotalUsd: reface.totalUsd,
     newKitchenTotalUsd: newKitchen.totalUsd,
+    refaceCostUsd: reface.totalCostUsd,
+    newKitchenCostUsd: newKitchen.totalCostUsd,
     walls: walls.map((wall) => ({
       id: wall.id,
       label: wall.label,

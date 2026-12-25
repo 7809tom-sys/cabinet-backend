@@ -13,11 +13,14 @@ import {
   FLIP_DEFAULT_WHOLESALE_MARKUP_BPS,
   FLIP_NEW_KITCHEN_LTL_FREIGHT_USD,
   FLIP_PLANNING_ALLOWANCES,
+  REFACE_GROSS_MARGIN_FLOOR,
+  REFACE_HOMEOWNER_MARKUP_MULTIPLIER,
   buildFlipDesignerHandoff,
   buildFlipNewKitchenQuote,
   buildFlipRefaceQuote,
   buildFlipSideBySideQuote,
   collectFlipNeedsInput,
+  resolveFlipRefaceMarkupBps,
   resolveFlipTierMarkupBps,
   type FlipQuoteWall,
 } from "./flipQuote";
@@ -206,10 +209,17 @@ describe("Flip My Kitchen Phase 3 side-by-side quote", () => {
     expect(quote.markupFloorPercent).toBe(20);
     expect(quote.pricingTier).toBe("homeowner");
     expect(quote.tierLabel).toBe("Homeowner");
-    expect(quote.markupPercent).toBe(55);
-    expect(quote.totalUsd).toBe(roundMoney(quote.materialSubtotalUsd * 1.55));
+    expect(quote.markupPercent).toBe(25);
+    expect(quote.totalUsd).toBe(roundMoney(quote.materialSubtotalUsd * REFACE_HOMEOWNER_MARKUP_MULTIPLIER));
     expect(quote.markupUsd).toBeCloseTo(quote.totalUsd - quote.materialSubtotalUsd, 2);
-    expect(quote.totalUsd).toBeGreaterThanOrEqual(quote.materialSubtotalUsd * 1.25);
+    expect(quote.materialCostUsd).toBe(quote.materialSubtotalUsd);
+    expect(quote.freightCostUsd).toBe(0);
+    expect(quote.totalCostUsd).toBe(quote.materialCostUsd);
+    expect(quote.grossMarginPercent).toBe(20);
+    expect(quote.marginPercent).toBe(20);
+    expect(quote.marginUsd).toBe(quote.markupUsd);
+    expect(quote.customerPriceUsd).toBe(quote.totalUsd);
+    expect(quote.supplierName).toBe("Door Supplier");
     expect(quote.lines.every((line) => !/sku/i.test(line.label))).toBe(true);
   });
 
@@ -223,6 +233,15 @@ describe("Flip My Kitchen Phase 3 side-by-side quote", () => {
     expect(next.pricingTier).toBe("homeowner");
     expect(next.markupPercent).toBe(55);
     expect(next.totalUsd).toBe(roundMoney(next.materialSubtotalUsd * 1.55 + 800));
+    expect(next.materialCostUsd).toBe(next.materialSubtotalUsd);
+    expect(next.freightCostUsd).toBe(800);
+    expect(next.totalCostUsd).toBe(roundMoney(next.materialCostUsd + 800));
+    expect(next.grossMarginPercent).toBe(35.48);
+    expect(next.marginPercent).toBe(35.48);
+    expect(next.customerPriceUsd).toBe(next.totalUsd);
+    expect(next.supplierName).toBe("RTA Catalog");
+    expect(next.marginUsd).toBe(next.markupUsd);
+    expect(reface.markupPercent).toBe(25);
     expect(next.materialSubtotalUsd).toBeGreaterThan(reface.materialSubtotalUsd);
     expect(next.areasSqFt.cabinetBoxes).toBeGreaterThan(0);
     expect(next.lines.some((line) => line.code === "new-base-boxes")).toBe(true);
@@ -243,6 +262,8 @@ describe("Flip My Kitchen Phase 3 side-by-side quote", () => {
     expect(quote.tierLabel).toBe("Homeowner");
     expect(quote.markupPercent).toBe(55);
     expect(quote.optionA.pricingTier).toBe("homeowner");
+    expect(quote.optionA.markupPercent).toBe(25);
+    expect(quote.optionB.markupPercent).toBe(55);
     expect(quote.optionB.tierLabel).toBe("Homeowner");
     expect(quote.adaNotice).toBe("Designed to ADA guidelines. Verify with local code.");
     expect(quote.needsInput).toEqual(
@@ -314,27 +335,37 @@ describe("Flip My Kitchen Phase 3 designer handoff", () => {
     expect(handoff.pricingTier).toBe("homeowner");
     expect(handoff.refaceTotalUsd).toBe(buildFlipRefaceQuote(sampleWalls(), true).totalUsd);
     expect(handoff.newKitchenTotalUsd).toBe(buildFlipNewKitchenQuote(sampleWalls(), true).totalUsd);
+    expect(handoff.refaceCostUsd).toBe(buildFlipRefaceQuote(sampleWalls(), true).totalCostUsd);
+    expect(handoff.newKitchenCostUsd).toBe(buildFlipNewKitchenQuote(sampleWalls(), true).totalCostUsd);
     expect(reface.refaceTotalUsd).toBe(buildFlipRefaceQuote(sampleWalls()).totalUsd);
     expect(reface.newKitchenTotalUsd).toBe(buildFlipNewKitchenQuote(sampleWalls()).totalUsd);
+    expect(reface.refaceCostUsd).toBe(buildFlipRefaceQuote(sampleWalls()).totalCostUsd);
+    expect(reface.newKitchenCostUsd).toBe(buildFlipNewKitchenQuote(sampleWalls()).totalCostUsd);
   });
 });
 
 describe("Flip My Kitchen storefront pricing tiers", () => {
-  it("applies the homeowner +55% markup to product lines and passes $800 freight at cost", () => {
+  it("keeps homeowner Reface on the 20% margin floor and applies +55% only to New Kitchen RTA", () => {
     const reface = buildFlipRefaceQuote(sampleWalls(), false, { pricingTier: "homeowner" });
     const next = buildFlipNewKitchenQuote(sampleWalls(), false, { pricingTier: "homeowner" });
+    expect(REFACE_GROSS_MARGIN_FLOOR).toBe(0.2);
+    expect(REFACE_HOMEOWNER_MARKUP_MULTIPLIER).toBe(1.25);
     expect(reface.pricingTier).toBe("homeowner");
     expect(reface.tierLabel).toBe("Homeowner");
-    expect(reface.markupPercent).toBe(55);
-    expect(reface.totalUsd).toBe(roundMoney(reface.materialSubtotalUsd * 1.55));
-    expect(reface.totalUsd).toBeGreaterThanOrEqual(reface.materialSubtotalUsd * 1.25);
+    expect(reface.markupPercent).toBe(25);
+    expect(reface.grossMarginPercent).toBe(20);
+    expect(reface.totalUsd).toBe(roundMoney(reface.materialSubtotalUsd * 1.25));
+    expect(reface.totalUsd).not.toBe(roundMoney(reface.materialSubtotalUsd * 1.55));
+    expect(next.markupPercent).toBe(55);
     expect(next.totalUsd).toBe(roundMoney(next.materialSubtotalUsd * 1.55 + 800));
     expect(next.freightAllowanceUsd).toBe(800);
+    expect(next.freightCostUsd).toBe(800);
+    expect(resolveFlipRefaceMarkupBps("homeowner")).toBe(12500);
     expect(resolveFlipTierMarkupBps("homeowner")).toBe(FLIP_DEFAULT_HOMEOWNER_MARKUP_BPS);
     expect(resolveFlipTierMarkupBps("homeowner", { homeownerMarkupBps: 10000 })).toBe(15500);
   });
 
-  it("applies contractorMarkupBps with a 20% margin floor (+25%)", () => {
+  it("applies contractorMarkupBps with a 20% margin floor (+25%) on New Kitchen and keeps Reface on the floor", () => {
     const live = buildFlipNewKitchenQuote(sampleWalls(), false, {
       pricingTier: "contractor",
       tierMarkupBps: { contractorMarkupBps: 12900 },
@@ -343,34 +374,49 @@ describe("Flip My Kitchen storefront pricing tiers", () => {
     expect(live.tierLabel).toBe("Contractor");
     expect(live.markupPercent).toBe(29);
     expect(live.totalUsd).toBe(roundMoney(live.materialSubtotalUsd * 1.29 + 800));
+    expect(live.materialCostUsd).toBe(live.materialSubtotalUsd);
+    expect(live.totalCostUsd).toBe(roundMoney(live.materialCostUsd + 800));
 
     const floored = buildFlipRefaceQuote(sampleWalls(), false, {
       pricingTier: "contractor",
-      tierMarkupBps: { contractorMarkupBps: 11000 },
+      tierMarkupBps: { contractorMarkupBps: 12900 },
     });
     expect(floored.markupPercent).toBe(25);
+    expect(floored.grossMarginPercent).toBe(20);
     expect(floored.totalUsd).toBe(roundMoney(floored.materialSubtotalUsd * 1.25));
     expect(resolveFlipTierMarkupBps("contractor")).toBe(FLIP_DEFAULT_CONTRACTOR_MARKUP_BPS);
     expect(resolveFlipTierMarkupBps("contractor", { contractorMarkupBps: 10000 })).toBe(12500);
+    expect(resolveFlipRefaceMarkupBps("contractor")).toBe(12500);
   });
 
-  it("applies wholesaleMarkupBps or base cost for the wholesale tier", () => {
+  it("applies wholesaleMarkupBps or base cost for New Kitchen and keeps Reface at cost", () => {
     const atCost = buildFlipNewKitchenQuote(sampleWalls(), false, { pricingTier: "wholesale" });
     expect(atCost.pricingTier).toBe("wholesale");
     expect(atCost.tierLabel).toBe("Wholesale");
     expect(atCost.markupPercent).toBe(0);
+    expect(atCost.grossMarginPercent).toBe(0);
     expect(atCost.totalUsd).toBeCloseTo(atCost.materialSubtotalUsd + 800, 2);
+    expect(atCost.totalCostUsd).toBe(atCost.totalUsd);
 
-    const live = buildFlipRefaceQuote(sampleWalls(), false, {
+    const liveKitchen = buildFlipNewKitchenQuote(sampleWalls(), false, {
       pricingTier: "wholesale",
       tierMarkupBps: { wholesaleMarkupBps: 12500 },
     });
-    expect(live.markupPercent).toBe(25);
-    expect(live.totalUsd).toBe(roundMoney(live.materialSubtotalUsd * 1.25));
+    expect(liveKitchen.markupPercent).toBe(25);
+    expect(liveKitchen.totalUsd).toBe(roundMoney(liveKitchen.materialSubtotalUsd * 1.25 + 800));
+
+    const reface = buildFlipRefaceQuote(sampleWalls(), false, {
+      pricingTier: "wholesale",
+      tierMarkupBps: { wholesaleMarkupBps: 12500 },
+    });
+    expect(reface.markupPercent).toBe(0);
+    expect(reface.totalUsd).toBe(reface.materialSubtotalUsd);
+    expect(reface.totalCostUsd).toBe(reface.totalUsd);
     expect(resolveFlipTierMarkupBps("wholesale")).toBe(FLIP_DEFAULT_WHOLESALE_MARKUP_BPS);
+    expect(resolveFlipRefaceMarkupBps("wholesale")).toBe(10000);
   });
 
-  it("carries refaceTotalUsd, newKitchenTotalUsd and pricingTier on the designer handoff", () => {
+  it("carries reface and new kitchen totals plus costs and pricingTier on the designer handoff", () => {
     const quote = buildFlipSideBySideQuote({
       walls: sampleWalls(),
       pricingTier: "contractor",
@@ -384,7 +430,29 @@ describe("Flip My Kitchen storefront pricing tiers", () => {
     expect(handoff.pricingTier).toBe("contractor");
     expect(handoff.refaceTotalUsd).toBe(quote.optionA.totalUsd);
     expect(handoff.newKitchenTotalUsd).toBe(quote.optionB.totalUsd);
+    expect(handoff.refaceCostUsd).toBe(quote.optionA.totalCostUsd);
+    expect(handoff.newKitchenCostUsd).toBe(quote.optionB.totalCostUsd);
     expect(handoff.refaceTotalUsd).toBeGreaterThan(0);
     expect(handoff.newKitchenTotalUsd).toBeGreaterThan(handoff.refaceTotalUsd);
+    expect(quote.optionA.materialCostUsd).toBeGreaterThan(0);
+    expect(quote.optionB.freightCostUsd).toBe(800);
+  });
+
+  it("flows a typed reface margin and homeowner markup through to the customer price", () => {
+    const reface = buildFlipRefaceQuote(sampleWalls(), false, {
+      pricingTier: "homeowner",
+      pricingConfig: { refaceMarginPercent: 30, refaceSupplierName: "Brad's Factory" },
+    });
+    const next = buildFlipNewKitchenQuote(sampleWalls(), false, {
+      pricingTier: "homeowner",
+      pricingConfig: { newKitchenHomeownerMarkupPercent: 60, newKitchenSupplierName: "RTA Catalog" },
+    });
+    expect(reface.marginPercent).toBe(30);
+    expect(reface.supplierName).toBe("Brad's Factory");
+    expect(reface.totalUsd).toBe(roundMoney(reface.materialCostUsd / 0.7));
+    expect(reface.customerPriceUsd).toBe(reface.totalUsd);
+    expect(next.markupPercent).toBe(60);
+    expect(next.totalUsd).toBe(roundMoney(next.materialCostUsd * 1.6 + 800));
+    expect(next.supplierName).toBe("RTA Catalog");
   });
 });

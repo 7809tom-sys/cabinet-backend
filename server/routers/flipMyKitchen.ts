@@ -105,6 +105,11 @@ import {
   saveStoredFlipIntake,
 } from "../lib/flipIntakeStore";
 import {
+  loadFlipPricingConfig,
+  saveFlipPricingConfig,
+} from "../lib/flipPricingConfigStore";
+import type { FlipPricingConfig } from "@shared/flipPricingConfig";
+import {
   buildFlipDesignerLayout,
   flipDesignerLayoutNeedsRefresh,
   type FlipDesignerSourceWall,
@@ -836,10 +841,15 @@ async function loadFlipTierMarkupBps(): Promise<Partial<TierMarkupBps>> {
 async function resolveFlipQuotePricingForViewer(
   user: FlipPricingViewer,
   override?: PricingTier | null,
-): Promise<{ pricingTier: PricingTier; tierMarkupBps: Partial<TierMarkupBps> }> {
+): Promise<{
+  pricingTier: PricingTier;
+  tierMarkupBps: Partial<TierMarkupBps>;
+  pricingConfig: FlipPricingConfig;
+}> {
   return {
     pricingTier: resolveFlipViewerTier(user, override),
     tierMarkupBps: await loadFlipTierMarkupBps(),
+    pricingConfig: await loadFlipPricingConfig(),
   };
 }
 
@@ -1317,6 +1327,7 @@ export const flipMyKitchenRouter = router({
           walls: quoteWallsFromView(view.walls, view.project.ceilingHeightIn),
           pricingTier: pricing.pricingTier,
           tierMarkupBps: pricing.tierMarkupBps,
+          pricingConfig: pricing.pricingConfig,
         });
         return {
           ...view,
@@ -2159,6 +2170,7 @@ export const flipMyKitchenRouter = router({
           walls,
           pricingTier: pricing.pricingTier,
           tierMarkupBps: pricing.tierMarkupBps,
+          pricingConfig: pricing.pricingConfig,
         });
         return {
           ...quote,
@@ -2171,6 +2183,7 @@ export const flipMyKitchenRouter = router({
             walls,
             pricingTier: pricing.pricingTier,
             tierMarkupBps: pricing.tierMarkupBps,
+            pricingConfig: pricing.pricingConfig,
           }),
         };
       }),
@@ -2209,7 +2222,30 @@ export const flipMyKitchenRouter = router({
           walls: quoteWallsFromView(view.walls, view.project.ceilingHeightIn),
           pricingTier: pricing.pricingTier,
           tierMarkupBps: pricing.tierMarkupBps,
+          pricingConfig: pricing.pricingConfig,
         });
+      }),
+
+    getPricingConfig: protectedProcedure.query(async ({ ctx }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database not available" });
+      await assertCanUseFeature(db, ctx.user);
+      return loadFlipPricingConfig();
+    }),
+
+    updatePricingConfig: adminProcedure
+      .input(
+        z.object({
+          refaceMarginPercent: z.number().min(0).max(80).optional(),
+          refaceSupplierName: z.string().trim().min(1).max(120).optional(),
+          newKitchenHomeownerMarkupPercent: z.number().min(0).max(200).optional(),
+          newKitchenContractorMarginPercent: z.number().min(0).max(80).optional(),
+          newKitchenSupplierName: z.string().trim().min(1).max(120).optional(),
+        }),
+      )
+      .mutation(async ({ ctx, input }) => {
+        requireOwner(ctx.user);
+        return saveFlipPricingConfig(input);
       }),
   }),
 });
