@@ -17,6 +17,12 @@ rendering, pricing, checkout or the Reface path.
   corners to the tape-measured wall width and ceiling height. Camera angle and
   distance are removed before the item's left, width, height and floor offset
   are stored.
+- **Kitchen-logic calibration.** After the raw inch mapping, the server locks
+  standard range, dishwasher and refrigerator stacks, scales base and upper
+  runs on their own depth planes, snaps cabinet boxes toward 3-inch widths,
+  merges paired single-door uppers, and may use a standard single-gang switch
+  or outlet plate as a bounded secondary scale check. Original AI inches stay
+  on each item. Customer edits and tape-confirmed values are left unchanged.
 - **Per-item confidence.** Every top-level item and every door/drawer front has
   a 0–1 confidence, its original AI dimensions, a `needsInput` flag and an
   explicit tape-confirmation flag. The original AI numbers are kept when the

@@ -97,6 +97,75 @@ export const FLIP_WALL_RUN_KINDS: readonly FlipItemKind[] = [
 export const FLIP_OPENING_KINDS: readonly FlipItemKind[] = FLIP_ITEM_KIND_GROUPS.opening;
 export const FLIP_APPLIANCE_KINDS: readonly FlipItemKind[] = FLIP_ITEM_KIND_GROUPS.appliance;
 
+/** Standard framed/frameless cabinet box widths, in 3-inch steps. */
+export const FLIP_STANDARD_CABINET_WIDTHS_IN = [9, 12, 15, 18, 21, 24, 27, 30, 33, 36, 42] as const;
+/** Combined width of a typical two-door wall cabinet. */
+export const FLIP_STANDARD_DOUBLE_DOOR_UPPER_WIDTHS_IN = [24, 30, 33, 36, 42] as const;
+export const FLIP_CABINET_SNAP_TOLERANCE_IN = 2;
+export const FLIP_DOUBLE_DOOR_MATCH_TOLERANCE_IN = 4;
+export const FLIP_MAX_REAL_FILLER_WIDTH_IN = 8;
+export const FLIP_THIN_PANEL_MAX_WIDTH_IN = 6;
+export const FLIP_FRIDGE_END_PANEL_WIDTH_IN = 0.75;
+export const FLIP_STANDARD_RANGE_WIDTH_IN = 30;
+export const FLIP_PRO_RANGE_WIDTH_IN = 36;
+export const FLIP_STANDARD_DISHWASHER_WIDTH_IN = 24;
+export const FLIP_STANDARD_FRIDGE_WIDTH_IN = 36;
+export const FLIP_STANDARD_FRIDGE_OPENING_WIDTH_IN = 37;
+export const FLIP_STANDARD_SINK_BASE_WIDTH_IN = 36;
+/** NEMA single-gang switch / outlet wall plate, flush on the backsplash plane. */
+export const FLIP_NEMA_SINGLE_GANG_WIDTH_IN = 2.75;
+export const FLIP_NEMA_SINGLE_GANG_HEIGHT_IN = 4.5;
+
+export const FLIP_BASE_PLANE_KINDS: readonly FlipItemKind[] = [
+  "base_cabinet",
+  "tall_cabinet",
+  "base_filler",
+  "end_panel",
+  "range",
+  "refrigerator",
+  "dishwasher",
+  "sink",
+  "door_opening",
+];
+export const FLIP_UPPER_PLANE_KINDS: readonly FlipItemKind[] = [
+  "wall_cabinet",
+  "wall_filler",
+  "hood",
+  "microwave",
+  "window",
+];
+
+export function flipItemDepthPlane(kind: FlipItemKind): "base" | "upper" | "other" {
+  if (FLIP_BASE_PLANE_KINDS.includes(kind)) return "base";
+  if (FLIP_UPPER_PLANE_KINDS.includes(kind)) return "upper";
+  return "other";
+}
+
+export function nearestFlipStandardWidth(
+  widthIn: number,
+  standards: readonly number[],
+  toleranceIn: number,
+): number | null {
+  if (!Number.isFinite(widthIn) || widthIn <= 0) return null;
+  let best: number | null = null;
+  let bestDelta = Number.POSITIVE_INFINITY;
+  for (const standard of standards) {
+    const delta = Math.abs(widthIn - standard);
+    if (delta < bestDelta) {
+      best = standard;
+      bestDelta = delta;
+    }
+  }
+  return best != null && bestDelta <= toleranceIn ? best : null;
+}
+
+export function snapFlipCabinetWidth(
+  widthIn: number,
+  toleranceIn = FLIP_CABINET_SNAP_TOLERANCE_IN,
+): number {
+  return nearestFlipStandardWidth(widthIn, FLIP_STANDARD_CABINET_WIDTHS_IN, toleranceIn) ?? widthIn;
+}
+
 export function flipItemKindGroup(kind: FlipItemKind): FlipItemKindGroup {
   if (FLIP_CABINET_KINDS.includes(kind)) return "cabinet";
   if (FLIP_ITEM_KIND_GROUPS.filler.includes(kind)) return "filler";

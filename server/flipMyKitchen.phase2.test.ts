@@ -98,7 +98,7 @@ describe("Flip My Kitchen Phase 2 geometry and layout", () => {
     expect(fullWall!.heightIn).toBeCloseTo(96, 2);
   });
 
-  it("uses the tape wall width and ceiling height for raw inches without snapping", () => {
+  it("uses the tape wall width and ceiling height for raw inches, then calibrates the live cabinet width", () => {
     const ai = sampleAi({
       bbox: [0.2, 0.64, 0.2, 0.26],
     });
@@ -108,15 +108,15 @@ describe("Flip My Kitchen Phase 2 geometry and layout", () => {
     });
     const base = layout.items[0]!;
     expect(base.leftIn).toBeCloseTo(15.125, 3);
-    expect(base.widthIn).toBeCloseTo(30.25, 3);
-    expect(base.widthIn).not.toBe(30);
+    expect(base.aiWidthIn).toBeCloseTo(30.25, 3);
+    expect(base.widthIn).toBe(30);
     expect(base.heightIn).toBeCloseTo(31.2, 3);
     expect(base.bottomIn).toBe(0);
     expect(base.tapeConfirmed).toBe(false);
     expect(base.source).toBe("ai");
-    expect(base.aiWidthIn).toBeCloseTo(30.25, 3);
     expect(base.fronts).toHaveLength(1);
-    expect(base.fronts[0]!.widthIn).toBeCloseTo(15.125, 3);
+    expect(base.fronts[0]!.aiWidthIn).toBeCloseTo(15.125, 3);
+    expect(base.fronts[0]!.widthIn).toBeCloseTo(15, 3);
     expect(base.fronts[0]!.heightIn).toBeCloseTo(31.2, 3);
     expect(base.fronts[0]!.source).toBe("ai");
     expect(base.fronts[0]!.tapeConfirmed).toBe(false);
@@ -134,9 +134,28 @@ describe("Flip My Kitchen Phase 2 geometry and layout", () => {
     });
     const cabinet = layout.items[0]!;
     expect(cabinet.leftIn).toBeCloseTo(60, 3);
-    expect(cabinet.widthIn).toBeCloseTo(37.5, 3);
+    expect(cabinet.aiWidthIn).toBeCloseTo(37.5, 3);
+    expect(cabinet.widthIn).toBe(36);
     expect(cabinet.heightIn).toBeCloseTo(24, 3);
     expect(cabinet.bottomIn).toBeCloseTo(60, 3);
+  });
+
+  it("locks a stretched range to 30 in while keeping the original AI width", () => {
+    const ai = sampleAi({
+      kind: "range",
+      label: "Range",
+      bbox: [0.2, 0.64, 0.233, 0.26],
+      fronts: [],
+    });
+    const layout = buildFlipWallDetection(ai, {
+      wallLengthIn: 120,
+      suppliedCeilingHeightIn: 96,
+    });
+    const range = layout.items[0]!;
+    expect(range.kind).toBe("range");
+    expect(range.aiWidthIn).toBeGreaterThan(32);
+    expect(range.widthIn).toBe(30);
+    expect(layout.notes.join(" ")).toContain("Kitchen-logic calibration");
   });
 
   it("keeps original AI dimensions while the customer can change the live values", () => {
