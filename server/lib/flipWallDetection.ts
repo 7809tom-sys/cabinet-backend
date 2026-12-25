@@ -34,7 +34,9 @@ import {
 
 export const FLIP_WALL_DETECTION_MODEL =
   process.env.FLIP_DETECTION_MODEL?.trim() || "gemini-3-flash-preview";
-export const FLIP_WALL_DETECTION_PROMPT_VERSION = "flip-wall-detection-v2";
+export const FLIP_WALL_DETECTION_PROMPT_VERSION = "flip-wall-detection-v3";
+/** Ample completion budget so multi-cabinet walls do not truncate mid-JSON. */
+export const FLIP_WALL_DETECTION_MAX_TOKENS = 16_000;
 
 export const MAX_FLIP_ITEMS_PER_WALL = 80;
 export const MAX_FLIP_FRONTS_PER_CABINET = 24;
@@ -357,6 +359,18 @@ const FLOOR_STANDING_KINDS = new Set<FlipItemKind>([
   "door_opening",
 ]);
 
+const COOKTOP_MAX_HEIGHT_IN = 15;
+const WALL_OVEN_MIN_BOTTOM_IN = 12;
+
+function isElevatedRangeLike(kind: FlipItemKind, mapped: FlipMappedBox | null, label: string): boolean {
+  if (kind !== "range" || mapped == null) return false;
+  const text = label.toLowerCase();
+  if (/\bcooktop\b|\bcook top\b|\brange top\b/.test(text)) return true;
+  if (mapped.heightIn > 0 && mapped.heightIn < COOKTOP_MAX_HEIGHT_IN) return true;
+  if (mapped.bottomIn >= WALL_OVEN_MIN_BOTTOM_IN) return true;
+  return false;
+}
+
 function sanitizeKind(value: string): FlipItemKind {
   return (FLIP_ITEM_KINDS as readonly string[]).includes(value)
     ? (value as FlipItemKind)
@@ -531,7 +545,7 @@ export function buildFlipWallDetection(
     const widthIn = mapped?.widthIn ?? null;
     const heightIn = mapped?.heightIn ?? null;
     const bottomIn = mapped
-      ? FLOOR_STANDING_KINDS.has(kind)
+      ? FLOOR_STANDING_KINDS.has(kind) && !isElevatedRangeLike(kind, mapped, label)
         ? 0
         : mapped.bottomIn
       : null;
@@ -607,13 +621,127 @@ export type DetectFlipWallInput = {
   ceilingHeightIn: number | null;
 };
 
-function parseAiContent(content: unknown): FlipDetectionAiResult {
-  let text = "";
-  if (typeof content === "string") {
-    text = content;
-  } else if (Array.isArray(content)) {
-    text = content
+const KIND_ALIASES: Record<string, FlipItemKind> = {
+  cooktop: "range",
+  cook_top: "range",
+  range_top: "range",
+  stove: "range",
+  oven: "range",
+  wall_oven: "range",
+  built_in_oven: "range",
+  fridge: "refrigerator",
+  refrigerator_freezer: "refrigerator",
+  dw: "dishwasher",
+  dish_washer: "dishwasher",
+  otr: "microwave",
+  microwave_oven: "microwave",
+  over_the_range_microwave: "microwave",
+  pantry: "tall_cabinet",
+  oven_tower: "tall_cabinet",
+  oven_cabinet: "tall_cabinet",
+  upper_cabinet: "wall_cabinet",
+  upper: "wall_cabinet",
+  wall: "wall_cabinet",
+  base: "base_cabinet",
+};
+
+function asFiniteNumber(value: unknown): number | null {
+  if (typeof value === "number" && Number.isFinite(value)) return value;
+  if (typeof value === "string" && value.trim() !== "") {
+    const parsed = Number(value);
+    if (Number.isFinite(parsed)) return parsed;
+  }
+  return null;
+}
+
+function asBoolean(value: unknown, fallback = false): boolean {
+  if (typeof value === "boolean") return value;
+  if (typeof value === "number" && Number.isFinite(value)) return value !== 0;
+  if (typeof value === "string") {
+    const normalized = value.trim().toLowerCase();
+    if (normalized === "true" || normalized === "yes" || normalized === "1") return true;
+    if (normalized === "false" || normalized === "no" || normalized === "0" || normalized === "") {
+      return false;
+    }
+  }
+  return fallback;
+}
+
+function asString(value: unknown, fallback = ""): string {
+  if (typeof value === "string") return value;
+  if (typeof value === "number" && Number.isFinite(value)) return String(value);
+  if (typeof value === "boolean") return value ? "true" : "false";
+  return fallback;
+}
+
+function asStringArray(value: unknown): string[] {
+  if (Array.isArray(value)) {
+    return value.map((entry) => asString(entry).trim()).filter(Boolean);
+  }
+  const single = asString(value).trim();
+  return single ? [single] : [];
+}
+
+function asBboxArray(value: unknown): number[] {
+  if (Array.isArray(value) && value.length >= 4) {
+    const nums = value.slice(0, 4).map((entry) => asFiniteNumber(entry));
+    if (nums.every((entry) => entry != null)) return nums as number[];
+  }
+  if (value && typeof value === "object" && !Array.isArray(value)) {
+    const record = value as Record<string, unknown>;
+    const x = asFiniteNumber(record.x ?? record.left ?? record.x1);
+    const y = asFiniteNumber(record.y ?? record.top ?? record.y1);
+    const width = asFiniteNumber(record.width ?? record.w);
+    const height = asFiniteNumber(record.height ?? record.h);
+    if (x != null && y != null && width != null && height != null) {
+      return [x, y, width, height];
+    }
+    const x2 = asFiniteNumber(record.x2 ?? record.right);
+    const y2 = asFiniteNumber(record.y2 ?? record.bottom);
+    if (x != null && y != null && x2 != null && y2 != null) {
+      return [x, y, x2 - x, y2 - y];
+    }
+  }
+  return [0, 0, 0, 0];
+}
+
+function asCorner(value: unknown): [number, number] | null {
+  if (Array.isArray(value) && value.length >= 2) {
+    const x = asFiniteNumber(value[0]);
+    const y = asFiniteNumber(value[1]);
+    if (x != null && y != null) return [x, y];
+  }
+  if (value && typeof value === "object" && !Array.isArray(value)) {
+    const record = value as Record<string, unknown>;
+    const x = asFiniteNumber(record.x);
+    const y = asFiniteNumber(record.y);
+    if (x != null && y != null) return [x, y];
+  }
+  return null;
+}
+
+function normalizeKindToken(value: unknown): string {
+  const raw = asString(value)
+    .trim()
+    .toLowerCase()
+    .replace(/[\s-]+/g, "_");
+  if ((FLIP_ITEM_KINDS as readonly string[]).includes(raw)) return raw;
+  return KIND_ALIASES[raw] ?? (raw || "unknown");
+}
+
+function contentToText(content: unknown): string {
+  if (typeof content === "string") return content;
+  if (content && typeof content === "object" && !Array.isArray(content)) {
+    try {
+      return JSON.stringify(content);
+    } catch {
+      return "";
+    }
+  }
+  if (Array.isArray(content)) {
+    return content
       .map((part) => {
+        if (typeof part === "string") return part;
         if (part && typeof part === "object" && "type" in part && (part as { type?: string }).type === "text") {
           const value = (part as { text?: unknown }).text;
           return typeof value === "string" ? value : "";
@@ -622,51 +750,174 @@ function parseAiContent(content: unknown): FlipDetectionAiResult {
       })
       .join("");
   }
-  text = text.trim();
-  text = text.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "").trim();
-  if (!text) throw new Error("The AI returned an empty layout.");
+  return "";
+}
+
+export function extractFlipDetectionJsonText(raw: string): string {
+  let text = raw.replace(/^\uFEFF/, "").trim();
+  const fenced = text.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  if (fenced?.[1]) text = fenced[1].trim();
+  const start = text.indexOf("{");
+  const end = text.lastIndexOf("}");
+  if (start >= 0 && end > start) text = text.slice(start, end + 1);
+  return text.replace(/,\s*([}\]])/g, "$1");
+}
+
+function normalizeFront(raw: unknown): Record<string, unknown> | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const front = raw as Record<string, unknown>;
+  return {
+    kind: asString(front.kind, "door") || "door",
+    label: asString(front.label),
+    bbox: asBboxArray(front.bbox ?? front.box ?? front.boundingBox),
+    confidence: asFiniteNumber(front.confidence) ?? 0,
+    needsInput: asBoolean(front.needsInput ?? front.needs_input, false),
+    needsInputReason: asString(front.needsInputReason ?? front.needs_input_reason),
+  };
+}
+
+function normalizeItem(raw: unknown): Record<string, unknown> | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const item = raw as Record<string, unknown>;
+  const frontsRaw = Array.isArray(item.fronts) ? item.fronts : [];
+  return {
+    kind: normalizeKindToken(item.kind ?? item.type ?? item.category),
+    label: asString(item.label ?? item.name),
+    bbox: asBboxArray(item.bbox ?? item.box ?? item.boundingBox),
+    confidence: asFiniteNumber(item.confidence) ?? 0,
+    needsInput: asBoolean(item.needsInput ?? item.needs_input, false),
+    needsInputReason: asString(item.needsInputReason ?? item.needs_input_reason),
+    fronts: frontsRaw.map(normalizeFront).filter((front): front is Record<string, unknown> => front != null),
+    notes: Array.isArray(item.notes) ? asStringArray(item.notes).join(" ") : asString(item.notes),
+  };
+}
+
+function normalizeFiducial(raw: unknown): Record<string, unknown> | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const fiducial = raw as Record<string, unknown>;
+  return {
+    kind: asString(fiducial.kind, "switch_plate") || "switch_plate",
+    label: asString(fiducial.label),
+    bbox: asBboxArray(fiducial.bbox ?? fiducial.box ?? fiducial.boundingBox),
+    confidence: asFiniteNumber(fiducial.confidence) ?? 0,
+  };
+}
+
+export function normalizeFlipDetectionPayload(parsed: unknown): unknown {
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return parsed;
+  const root = parsed as Record<string, unknown>;
+  const nested =
+    root.wall == null && root.items == null && root.layout && typeof root.layout === "object"
+      ? (root.layout as Record<string, unknown>)
+      : root.result && typeof root.result === "object" && !Array.isArray(root.result)
+        ? (root.result as Record<string, unknown>)
+        : root;
+  if (!nested.wall || typeof nested.wall !== "object" || Array.isArray(nested.wall)) {
+    return nested;
+  }
+  if (!Array.isArray(nested.items)) {
+    return nested;
+  }
+  const wall = nested.wall as Record<string, unknown>;
+  const corners = Array.isArray(wall.corners)
+    ? wall.corners.map(asCorner).filter((corner): corner is [number, number] => corner != null)
+    : [];
+  return {
+    wall: {
+      corners,
+      ceilingHeightIn: asFiniteNumber(wall.ceilingHeightIn ?? wall.ceiling_height_in) ?? 96,
+      ceilingConfidence: asFiniteNumber(wall.ceilingConfidence ?? wall.ceiling_confidence) ?? 0,
+      wallConfidence: asFiniteNumber(wall.wallConfidence ?? wall.wall_confidence) ?? 0,
+      notes: asStringArray(wall.notes),
+    },
+    items: nested.items.map(normalizeItem).filter((item): item is Record<string, unknown> => item != null),
+    fiducials: Array.isArray(nested.fiducials)
+      ? nested.fiducials
+          .map(normalizeFiducial)
+          .filter((fiducial): fiducial is Record<string, unknown> => fiducial != null)
+      : [],
+  };
+}
+
+function snippetForLog(text: string): string {
+  return text.replace(/\s+/g, " ").trim().slice(0, 240);
+}
+
+export function parseFlipDetectionAiContent(
+  content: unknown,
+  finishReason?: string | null,
+): FlipDetectionAiResult {
+  const text = contentToText(content).trim();
+  if (!text) {
+    const reason = finishReason === "length" ? "truncated empty layout" : "empty layout";
+    console.error("Flip wall detection parse failed", { reason, finishReason: finishReason ?? null });
+    throw new Error("The AI returned an empty layout.");
+  }
+  const extracted = extractFlipDetectionJsonText(text);
   let parsedJson: unknown;
   try {
-    parsedJson = JSON.parse(text);
-  } catch {
+    parsedJson = JSON.parse(extracted);
+  } catch (error) {
+    const reason =
+      finishReason === "length"
+        ? "truncated JSON"
+        : error instanceof Error
+          ? error.message
+          : "invalid JSON";
+    console.error("Flip wall detection parse failed", {
+      reason,
+      finishReason: finishReason ?? null,
+      snippet: snippetForLog(text),
+    });
     throw new Error("The AI returned an invalid layout.");
   }
-  const parsed = flipDetectionAiSchema.safeParse(parsedJson);
+  const normalized = normalizeFlipDetectionPayload(parsedJson);
+  const parsed = flipDetectionAiSchema.safeParse(normalized);
   if (!parsed.success) {
+    console.error("Flip wall detection parse failed", {
+      reason: "incomplete layout",
+      finishReason: finishReason ?? null,
+      issues: parsed.error.issues.slice(0, 8).map((issue) => ({
+        path: issue.path.join("."),
+        message: issue.message,
+      })),
+      snippet: snippetForLog(extracted),
+    });
     throw new Error("The AI returned an incomplete layout.");
   }
   return parsed.data;
 }
 
-/**
- * Send the private wall photo to the vision model. The caller fetches the
- * private storage object server-side and passes only a data URL; no public URL
- * is ever created for the photo.
- */
-export async function detectFlipWallWithAi(input: DetectFlipWallInput): Promise<FlipDetectionAiResult> {
+function parseAiContent(content: unknown, finishReason?: string | null): FlipDetectionAiResult {
+  return parseFlipDetectionAiContent(content, finishReason);
+}
+
+const JSON_ONLY_RETRY_REMINDER =
+  "Return JSON only, matching the schema exactly. Do not wrap the JSON in markdown fences or add commentary. Use numbers for coordinates and confidence, booleans for needsInput, and the listed item kind strings.";
+
+async function invokeFlipWallDetection(input: DetectFlipWallInput, extraReminder?: string) {
   const wallLabel = input.wallLabel.replace(/\s+/g, " ").trim().slice(0, 120) || "Wall";
   const wallKind = input.wallKind.replace(/[^a-z]/gi, "").slice(0, 24) || "other";
   const ceilingLine =
     input.ceilingHeightIn != null && Number.isFinite(input.ceilingHeightIn)
       ? `The customer supplied this ceiling height: ${input.ceilingHeightIn} inches. Echo it and use it as the wall height.`
       : "No ceiling height was supplied. Estimate the ceiling height in inches from the photo; if the ceiling is not visible, return 96 and lower ceilingConfidence.";
-  const result = await invokeLLM({
+  const userLines = [
+    `Wall label: ${wallLabel}.`,
+    `Wall kind: ${wallKind}.`,
+    `The customer tape-measured this wall's width at ${input.wallLengthIn} inches. Only detect items on this wall.`,
+    ceilingLine,
+    "Return the wall corners, wall confidence, notes, all visible items with their front subdivisions, and any clearly visible standard single-gang switch or outlet plates in fiducials.",
+  ];
+  if (extraReminder) userLines.push(extraReminder);
+  return invokeLLM({
     model: FLIP_WALL_DETECTION_MODEL,
     messages: [
       { role: "system", content: SYSTEM_PROMPT },
       {
         role: "user",
         content: [
-          {
-            type: "text",
-            text: [
-              `Wall label: ${wallLabel}.`,
-              `Wall kind: ${wallKind}.`,
-              `The customer tape-measured this wall's width at ${input.wallLengthIn} inches. Only detect items on this wall.`,
-              ceilingLine,
-              "Return the wall corners, wall confidence, notes, all visible items with their front subdivisions, and any clearly visible standard single-gang switch or outlet plates in fiducials.",
-            ].join("\n"),
-          },
+          { type: "text", text: userLines.join("\n") },
           { type: "image_url", image_url: { url: input.imageDataUrl } },
         ],
       },
@@ -675,7 +926,33 @@ export async function detectFlipWallWithAi(input: DetectFlipWallInput): Promise<
       type: "json_schema",
       json_schema: flipWallDetectionJsonSchema,
     },
-    maxTokens: 6000,
+    maxTokens: FLIP_WALL_DETECTION_MAX_TOKENS,
   });
-  return parseAiContent(result.choices?.[0]?.message?.content);
+}
+
+/**
+ * Send the private wall photo to the vision model. The caller fetches the
+ * private storage object server-side and passes only a data URL; no public URL
+ * is ever created for the photo.
+ */
+export async function detectFlipWallWithAi(input: DetectFlipWallInput): Promise<FlipDetectionAiResult> {
+  const first = await invokeFlipWallDetection(input);
+  try {
+    return parseAiContent(first.choices?.[0]?.message?.content, first.choices?.[0]?.finish_reason);
+  } catch (error) {
+    console.error("Flip wall detection parse failed; retrying once with a JSON-only reminder", {
+      reason: error instanceof Error ? error.message : String(error),
+      finishReason: first.choices?.[0]?.finish_reason ?? null,
+    });
+  }
+  const retry = await invokeFlipWallDetection(input, JSON_ONLY_RETRY_REMINDER);
+  try {
+    return parseAiContent(retry.choices?.[0]?.message?.content, retry.choices?.[0]?.finish_reason);
+  } catch (error) {
+    console.error("Flip wall detection parse failed after JSON-only retry", {
+      reason: error instanceof Error ? error.message : String(error),
+      finishReason: retry.choices?.[0]?.finish_reason ?? null,
+    });
+    throw error;
+  }
 }

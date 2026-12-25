@@ -1,9 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { invokeLLM } from "../_core/llm";
 import {
+  FLIP_WALL_DETECTION_MAX_TOKENS,
   buildFlipWallDetection,
   detectFlipWallWithAi,
+  extractFlipDetectionJsonText,
   flipWallDetectionJsonSchema,
+  parseFlipDetectionAiContent,
 } from "./flipWallDetection";
 
 vi.mock("../_core/llm", () => ({ invokeLLM: vi.fn() }));
@@ -80,7 +83,8 @@ describe("Flip My Kitchen AI wall detection request", () => {
     expect(mockInvokeLLM).toHaveBeenCalledTimes(1);
     const call = mockInvokeLLM.mock.calls[0]![0];
     expect(call.model).toBeTruthy();
-    expect(call.maxTokens).toBe(6000);
+    expect(call.maxTokens).toBe(FLIP_WALL_DETECTION_MAX_TOKENS);
+    expect(FLIP_WALL_DETECTION_MAX_TOKENS).toBeGreaterThanOrEqual(16_000);
     expect(call.responseFormat?.type).toBe("json_schema");
     if (call.responseFormat?.type !== "json_schema") {
       throw new Error("Expected a JSON schema response format");
@@ -154,6 +158,118 @@ describe("Flip My Kitchen AI wall detection request", () => {
   it("marks the JSON schema as a strict closed object", () => {
     expect(flipWallDetectionJsonSchema.strict).toBe(true);
     expect(flipWallDetectionJsonSchema.schema.additionalProperties).toBe(false);
+  });
+
+  it("recovers JSON wrapped in prose, fences, trailing commas, and stringy fields", async () => {
+    const noisy = {
+      wall: {
+        corners: [
+          { x: "0.1", y: "0.1" },
+          { x: 0.9, y: 0.1 },
+          { x: 0.9, y: 0.9 },
+          { x: 0.1, y: 0.9 },
+        ],
+        ceilingHeightIn: "96",
+        ceilingConfidence: "0.8",
+        wallConfidence: 0.9,
+        notes: "Straight-on view.",
+      },
+      items: [
+        {
+          kind: "cooktop",
+          label: "Cooktop",
+          bbox: { x: 0.45, y: 0.58, width: 0.2, height: 0.08 },
+          confidence: "0.88",
+          needsInput: "false",
+          needsInputReason: "",
+          fronts: [],
+          notes: ["Low cooktop over bases."],
+        },
+        {
+          kind: "base_cabinet",
+          label: "Base cabinet",
+          bbox: ["0.2", "0.64", "0.2", "0.26"],
+          confidence: 0.92,
+          needsInput: 0,
+          fronts: [
+            {
+              kind: "door",
+              label: "Door",
+              bbox: [0.2, 0.64, 0.1, 0.26],
+              confidence: 0.9,
+              needsInput: false,
+              needsInputReason: "",
+            },
+          ],
+        },
+        "corrupt-item",
+      ],
+    };
+    const raw = `Here is the layout:\n\`\`\`json\n${JSON.stringify(noisy).replace(/}$/, ",}")}\n\`\`\`\nThanks.`;
+    mockContent(raw);
+    const result = await detectFlipWallWithAi({
+      imageDataUrl: "data:image/jpeg;base64,AAAA",
+      wallLabel: "Back",
+      wallKind: "back",
+      wallLengthIn: 120,
+      ceilingHeightIn: 96,
+    });
+    expect(result.items).toHaveLength(2);
+    expect(result.items[0]!.kind).toBe("range");
+    expect(result.items[0]!.needsInput).toBe(false);
+    expect(result.items[1]!.bbox).toEqual([0.2, 0.64, 0.2, 0.26]);
+    expect(result.wall.notes).toEqual(["Straight-on view."]);
+    expect(mockInvokeLLM).toHaveBeenCalledTimes(1);
+  });
+
+  it("retries once with a JSON-only reminder when the first model reply is unreadable", async () => {
+    mockInvokeLLM
+      .mockResolvedValueOnce({
+        id: "test",
+        created: 0,
+        model: "test-model",
+        choices: [
+          {
+            index: 0,
+            message: { role: "assistant", content: "sorry, I cannot format that" },
+            finish_reason: "stop",
+          },
+        ],
+      })
+      .mockResolvedValueOnce({
+        id: "test",
+        created: 0,
+        model: "test-model",
+        choices: [
+          {
+            index: 0,
+            message: { role: "assistant", content: JSON.stringify({ ...aiResponse, fiducials: [] }) },
+            finish_reason: "stop",
+          },
+        ],
+      });
+    const result = await detectFlipWallWithAi({
+      imageDataUrl: "data:image/jpeg;base64,AAAA",
+      wallLabel: "Back",
+      wallKind: "back",
+      wallLengthIn: 120,
+      ceilingHeightIn: null,
+    });
+    expect(result.items).toHaveLength(1);
+    expect(mockInvokeLLM).toHaveBeenCalledTimes(2);
+    const retryCall = mockInvokeLLM.mock.calls[1]![0];
+    const retryContent = retryCall.messages[1]?.content;
+    expect(Array.isArray(retryContent)).toBe(true);
+    if (!Array.isArray(retryContent)) throw new Error("Expected multimodal retry content");
+    const retryText = retryContent.find(
+      (part) => typeof part === "object" && part.type === "text",
+    ) as { type: "text"; text: string } | undefined;
+    expect(retryText?.text).toMatch(/JSON only/i);
+  });
+
+  it("extracts a JSON object from surrounding commentary", () => {
+    expect(extractFlipDetectionJsonText('prefix {"wall":{}} suffix')).toBe('{"wall":{}}');
+    expect(() => parseFlipDetectionAiContent("not json")).toThrow(/invalid layout/i);
   });
 });
 

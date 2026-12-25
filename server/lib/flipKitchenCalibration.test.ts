@@ -899,6 +899,258 @@ describe("Phase 2 live-test calibration regressions", () => {
     );
   });
 
+  it("unpiles base cabinets clamped onto the right edge of a 132 in wall", () => {
+    const result = calibrateFlipKitchenDetection({
+      items: [
+        item({ kind: "base_cabinet", label: "Base 1", leftIn: 0, widthIn: 36 }),
+        item({ kind: "base_cabinet", label: "Base 2", leftIn: 108, widthIn: 21 }),
+        item({ kind: "base_cabinet", label: "Base 3", leftIn: 108, widthIn: 24 }),
+        item({ kind: "base_cabinet", label: "Base 4", leftIn: 123, widthIn: 18 }),
+        item({
+          kind: "range",
+          label: "Cooktop",
+          leftIn: 80.625,
+          widthIn: 51.375,
+          heightIn: 8,
+          bottomIn: 34.5,
+        }),
+      ],
+      wallLengthIn: 132,
+      wallHeightIn: 96,
+    });
+    const bases = ["Base 1", "Base 2", "Base 3", "Base 4"].map((label) => byLabel(result.items, label));
+    const ordered = [...bases].sort((a, b) => (a.leftIn ?? 0) - (b.leftIn ?? 0));
+    for (let index = 1; index < ordered.length; index += 1) {
+      expect(horizontalOverlapIn(ordered[index - 1]!, ordered[index]!)).toBeLessThanOrEqual(0.1);
+    }
+    for (const base of bases) {
+      expect(base.leftIn ?? 0).toBeGreaterThanOrEqual(0);
+      expect((base.leftIn ?? 0) + (base.widthIn ?? 0)).toBeLessThanOrEqual(132.001);
+    }
+    const cooktop = byLabel(result.items, "Cooktop");
+    expect(cooktop.kind).toBe("range");
+    const summary = summarizeFlipWallRun(
+      result.items.map((entry) => ({
+        kind: entry.kind,
+        label: entry.label,
+        leftIn: entry.leftIn,
+        widthIn: entry.widthIn,
+        heightIn: entry.heightIn,
+        bottomIn: entry.bottomIn,
+        needsInput: entry.needsInput,
+      })),
+      132,
+    );
+    expect(summary.baseCoveredIn).toBeLessThanOrEqual(132.1);
+    expect(summary.baseCoveredIn).toBeGreaterThan(80);
+  });
+
+  it("does not count a wall oven inside a tall oven tower in the base-run sum", () => {
+    const result = calibrateFlipKitchenDetection({
+      items: [
+        item({ kind: "base_cabinet", label: "B24", leftIn: 0, widthIn: 24 }),
+        item({
+          kind: "tall_cabinet",
+          label: "Oven tower",
+          leftIn: 24,
+          widthIn: 30,
+          heightIn: 96,
+          bottomIn: 0,
+        }),
+        item({
+          kind: "range",
+          label: "Wall oven",
+          leftIn: 24,
+          widthIn: 30,
+          heightIn: 24,
+          bottomIn: 30,
+        }),
+        item({ kind: "base_cabinet", label: "B36", leftIn: 54, widthIn: 36 }),
+      ],
+      wallLengthIn: 120,
+      wallHeightIn: 96,
+    });
+    const summary = summarizeFlipWallRun(
+      result.items.map((entry) => ({
+        kind: entry.kind,
+        label: entry.label,
+        leftIn: entry.leftIn,
+        widthIn: entry.widthIn,
+        heightIn: entry.heightIn,
+        bottomIn: entry.bottomIn,
+      })),
+      120,
+    );
+    expect(summary.baseCoveredIn).toBeLessThan(24 + 30 + 36 + 1);
+    expect(summary.baseCoveredIn).toBeGreaterThan(24 + 30 + 36 - 1);
+  });
+
+  it("stops standard uppers at a fridge or oven tower and keeps a true over-fridge bridge", () => {
+    const fridgeBleed = calibrateFlipKitchenDetection({
+      items: [
+        item({ kind: "base_cabinet", label: "SB36", leftIn: 67.5, widthIn: 36 }),
+        item({
+          kind: "wall_cabinet",
+          label: "Wall cabinet above sink right",
+          leftIn: 103.125,
+          widthIn: 20.125,
+          heightIn: 30,
+          bottomIn: 54,
+        }),
+        item({
+          kind: "refrigerator",
+          label: "FRIDGE-36",
+          leftIn: 103.5,
+          widthIn: 36,
+          heightIn: 70,
+        }),
+        item({
+          kind: "wall_cabinet",
+          label: "Wall cabinet above refrigerator",
+          leftIn: 103.5,
+          widthIn: 36,
+          heightIn: 18,
+          bottomIn: 78,
+        }),
+        item({ kind: "base_cabinet", label: "Right base", leftIn: 139.5, widthIn: 4.5 }),
+      ],
+      wallLengthIn: 144,
+      wallHeightIn: 96,
+    });
+    const fridge = byLabel(fridgeBleed.items, "FRIDGE-36");
+    const sinkUpper = fridgeBleed.items.find((entry) => entry.label === "Wall cabinet above sink right");
+    if (sinkUpper) {
+      expect(horizontalOverlapIn(sinkUpper, fridge)).toBeLessThanOrEqual(0.1);
+    }
+    const bridge = byLabel(fridgeBleed.items, "Wall cabinet above refrigerator");
+    expect(bridge.bottomIn ?? 0).toBeGreaterThanOrEqual((fridge.bottomIn ?? 0) + (fridge.heightIn ?? 0) - 0.5);
+    expect(horizontalOverlapIn(bridge, fridge)).toBeGreaterThan(20);
+
+    const cropped = calibrateFlipKitchenDetection({
+      items: [
+        item({
+          kind: "refrigerator",
+          label: "Cropped fridge",
+          leftIn: 0,
+          widthIn: 8.625,
+          heightIn: 70,
+        }),
+        item({
+          kind: "wall_cabinet",
+          label: "Wall cabinet far left",
+          leftIn: 6.875,
+          widthIn: 47.875,
+          heightIn: 30,
+          bottomIn: 54,
+        }),
+        item({ kind: "base_cabinet", label: "B36", leftIn: 8.625, widthIn: 36 }),
+      ],
+      wallLengthIn: 120,
+      wallHeightIn: 96,
+    });
+    const croppedFridge = byLabel(cropped.items, "Cropped fridge");
+    const farLeft = byLabel(cropped.items, "Wall cabinet far left");
+    expect(horizontalOverlapIn(farLeft, croppedFridge)).toBeLessThanOrEqual(0.1);
+    expect(farLeft.leftIn ?? 0).toBeGreaterThanOrEqual(
+      (croppedFridge.leftIn ?? 0) + (croppedFridge.widthIn ?? 0) - 0.1,
+    );
+
+    const towerWall = calibrateFlipKitchenDetection({
+      items: [
+        item({ kind: "base_cabinet", label: "B24", leftIn: 0, widthIn: 24 }),
+        item({
+          kind: "tall_cabinet",
+          label: "Oven tower 96",
+          leftIn: 60,
+          widthIn: 30,
+          heightIn: 96,
+        }),
+        item({
+          kind: "wall_cabinet",
+          label: "Upper inside oven tower",
+          leftIn: 62,
+          widthIn: 24,
+          heightIn: 30,
+          bottomIn: 54,
+        }),
+        item({
+          kind: "wall_cabinet",
+          label: "Upper A",
+          leftIn: 24,
+          widthIn: 18,
+          heightIn: 30,
+          bottomIn: 54,
+        }),
+        item({
+          kind: "wall_cabinet",
+          label: "Upper B",
+          leftIn: 36.625,
+          widthIn: 18,
+          heightIn: 30,
+          bottomIn: 54,
+        }),
+        item({ kind: "base_cabinet", label: "B30", leftIn: 90, widthIn: 30 }),
+      ],
+      wallLengthIn: 132,
+      wallHeightIn: 96,
+    });
+    const tower = byLabel(towerWall.items, "Oven tower 96");
+    const inside = towerWall.items.find((entry) => entry.label === "Upper inside oven tower");
+    if (inside) {
+      expect(horizontalOverlapIn(inside, tower)).toBeLessThanOrEqual(0.1);
+    }
+    const uppers = towerWall.items.filter((entry) => entry.kind === "wall_cabinet");
+    for (let i = 0; i < uppers.length; i += 1) {
+      for (let j = i + 1; j < uppers.length; j += 1) {
+        const a = uppers[i]!;
+        const b = uppers[j]!;
+        const vertical =
+          Math.min((a.bottomIn ?? 0) + (a.heightIn ?? 0), (b.bottomIn ?? 0) + (b.heightIn ?? 0)) -
+          Math.max(a.bottomIn ?? 0, b.bottomIn ?? 0);
+        if (vertical <= 0.1) continue;
+        expect(horizontalOverlapIn(a, b)).toBeLessThanOrEqual(0.1);
+      }
+    }
+  });
+
+  it("flags a 44.5 in fridge and a 44.875 in microwave as NEEDS INPUT", () => {
+    const result = calibrateFlipKitchenDetection({
+      items: [
+        item({
+          kind: "refrigerator",
+          label: "Apartment fridge",
+          leftIn: 12,
+          widthIn: 44.5,
+          aiWidthIn: 44.5,
+          heightIn: 70,
+        }),
+        item({
+          kind: "base_cabinet",
+          label: "B18",
+          leftIn: 60,
+          widthIn: 18,
+        }),
+        item({
+          kind: "microwave",
+          label: "Wide microwave",
+          leftIn: 78,
+          widthIn: 44.875,
+          aiWidthIn: 44.875,
+          heightIn: 16,
+          bottomIn: 54,
+        }),
+      ],
+      wallLengthIn: 144,
+      wallHeightIn: 96,
+    });
+    const fridge = byLabel(result.items, "Apartment fridge");
+    const microwave = byLabel(result.items, "Wide microwave");
+    expect(fridge.needsInput).toBe(true);
+    expect(fridge.needsInputReason).toContain("24–42 in");
+    expect(microwave.needsInput).toBe(true);
+    expect(microwave.needsInputReason).toContain("18–36 in");
+  });
+
   it("flags an out-of-range dishwasher when a 24 in lock cannot fit the wall", () => {
     const result = calibrateFlipKitchenDetection({
       items: [
