@@ -552,6 +552,9 @@ describe("Flip My Kitchen photo-estimated wall length", () => {
     expect(prompt).toContain("inspect the full upper run between the refrigerator, window and range");
     expect(prompt).toContain("12 to 18 in wall cabinet");
     expect(prompt).toContain("Never squeeze a range, refrigerator or dishwasher");
+    expect(prompt).toContain("Never merge adjacent upper cabinets of different widths");
+    expect(prompt).toContain("DCW24");
+    expect(prompt).toContain("TWO separate boxes");
   });
 
   it("expands a photo-estimated 172 in wall so the project 60002 pantry can be 18 in", () => {
@@ -801,6 +804,45 @@ describe("Flip My Kitchen photo-estimated wall length", () => {
     ) as { type: "text"; text: string } | undefined;
     expect(text?.text).toContain("inside-corner-to-end");
     expect(text?.text).toContain("24 in perpendicular base depth + 120 in visible run = 144 in");
+  });
+
+  it("passes island and front-sink-wall role context into the detection prompt", async () => {
+    mockContent(JSON.stringify(aiResponse));
+    await detectFlipWallWithAi({
+      imageDataUrl: "data:image/jpeg;base64,AAAA",
+      wallLabel: "Island",
+      wallKind: "island",
+      wallLengthIn: 72,
+      ceilingHeightIn: 96,
+    });
+    const islandContent = mockInvokeLLM.mock.calls[0]![0].messages[1]?.content;
+    expect(Array.isArray(islandContent)).toBe(true);
+    if (!Array.isArray(islandContent)) throw new Error("Expected multimodal content");
+    const islandText = islandContent.find(
+      (part) => typeof part === "object" && part.type === "text",
+    ) as { type: "text"; text: string } | undefined;
+    expect(islandText?.text).toContain("standalone kitchen island");
+    expect(islandText?.text).toContain("base cabinets and appliances only");
+    expect(islandText?.text).toContain("Do not expect perimeter wall upper cabinets");
+    expect(islandText?.text).toContain("Do not invent corner wall returns");
+
+    mockInvokeLLM.mockReset();
+    mockContent(JSON.stringify(aiResponse));
+    await detectFlipWallWithAi({
+      imageDataUrl: "data:image/jpeg;base64,AAAA",
+      wallLabel: "Front Sink Wall",
+      wallKind: "front",
+      wallLengthIn: 144,
+      ceilingHeightIn: 96,
+    });
+    const frontContent = mockInvokeLLM.mock.calls[0]![0].messages[1]?.content;
+    expect(Array.isArray(frontContent)).toBe(true);
+    if (!Array.isArray(frontContent)) throw new Error("Expected multimodal content");
+    const frontText = frontContent.find(
+      (part) => typeof part === "object" && part.type === "text",
+    ) as { type: "text"; text: string } | undefined;
+    expect(frontText?.text).toContain("Front Sink Wall");
+    expect(frontText?.text).toContain("front perimeter wall");
   });
 });
 

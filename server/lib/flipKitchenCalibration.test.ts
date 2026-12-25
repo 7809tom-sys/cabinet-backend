@@ -1828,3 +1828,153 @@ describe("Project 60003 catalog size validation", () => {
     expect(result.items.find((entry) => entry.label === "Corner 36")?.leftIn).toBe(0);
   });
 });
+
+describe("Tom 144 in Right wall upper-cabinet merge guard", () => {
+  const bases = [
+    item({ kind: "base_cabinet", label: "ERB36", leftIn: 0, widthIn: 36 }),
+    item({ kind: "base_cabinet", label: "3DB24", leftIn: 36, widthIn: 24 }),
+    item({ kind: "range", label: "RANGE-30", leftIn: 60, widthIn: 30 }),
+    item({
+      kind: "microwave",
+      label: "MW-30",
+      leftIn: 60,
+      widthIn: 30,
+      heightIn: 16,
+      bottomIn: 54,
+    }),
+    item({ kind: "base_cabinet", label: "B15", leftIn: 90, widthIn: 15 }),
+    item({ kind: "refrigerator", label: "FRIDGE-36", leftIn: 108, widthIn: 36, heightIn: 70 }),
+  ];
+
+  const remainingUppers = [
+    item({
+      kind: "wall_cabinet",
+      label: "W2430",
+      leftIn: 36,
+      widthIn: 24,
+      heightIn: 30,
+      fronts: [
+        front({ kind: "door", label: "W24 left", widthIn: 12 }),
+        front({ kind: "door", label: "W24 right", widthIn: 12 }),
+      ],
+    }),
+    item({
+      kind: "wall_cabinet",
+      label: "W3012",
+      leftIn: 60,
+      widthIn: 30,
+      heightIn: 12,
+      bottomIn: 70,
+    }),
+    item({ kind: "wall_cabinet", label: "W1230-right", leftIn: 90, widthIn: 12, heightIn: 30 }),
+    item({ kind: "wall_filler", label: "upper-filler", leftIn: 102, widthIn: 6, heightIn: 30 }),
+    item({
+      kind: "wall_cabinet",
+      label: "W361224",
+      leftIn: 108,
+      widthIn: 36,
+      heightIn: 12,
+      bottomIn: 70,
+    }),
+  ];
+
+  function upperCabinets(items: FlipPreparedItem[]): FlipPreparedItem[] {
+    return items
+      .filter((entry) => entry.kind === "wall_cabinet")
+      .sort((a, b) => (a.leftIn ?? 0) - (b.leftIn ?? 0));
+  }
+
+  it("never merges a detected 24 in corner upper and 12 in wall cabinet into one 36 in upper", () => {
+    const result = calibrateFlipKitchenDetection({
+      items: [
+        ...bases,
+        item({
+          kind: "wall_cabinet",
+          label: "DCW2430",
+          leftIn: 0,
+          widthIn: 24,
+          heightIn: 30,
+          fronts: [front({ kind: "door", label: "DCW door", widthIn: 24 })],
+        }),
+        item({
+          kind: "wall_cabinet",
+          label: "W1230",
+          leftIn: 24,
+          widthIn: 12,
+          heightIn: 30,
+          fronts: [front({ kind: "door", label: "W12 door", widthIn: 12 })],
+        }),
+        ...remainingUppers,
+      ],
+      wallLengthIn: 144,
+      wallHeightIn: 96,
+    });
+
+    const dcw = byLabel(result.items, "DCW2430");
+    const narrow = byLabel(result.items, "W1230");
+    expect(dcw.widthIn).toBe(24);
+    expect(dcw.leftIn).toBe(0);
+    expect(narrow.widthIn).toBe(12);
+    expect(narrow.leftIn).toBe(24);
+    expect(
+      result.items.some(
+        (entry) =>
+          entry.kind === "wall_cabinet" &&
+          (entry.widthIn ?? 0) >= 35 &&
+          (entry.leftIn ?? 0) < 2 &&
+          (entry.heightIn ?? 0) >= 24,
+      ),
+    ).toBe(false);
+    expect(byLabel(result.items, "W2430").leftIn).toBe(36);
+    expect(byLabel(result.items, "ERB36").widthIn).toBe(36);
+    expect(byLabel(result.items, "3DB24").widthIn).toBe(24);
+    expect(byLabel(result.items, "RANGE-30").widthIn).toBe(30);
+    expect(byLabel(result.items, "B15").widthIn).toBe(15);
+    expect(byLabel(result.items, "FRIDGE-36").widthIn).toBe(36);
+    expect(result.wallLengthIn).toBe(144);
+  });
+
+  it("inserts a separate 12 in upper when a 24 in corner cabinet ends at 24 in and W2430 starts at 36 in", () => {
+    const result = calibrateFlipKitchenDetection({
+      items: [
+        ...bases,
+        item({
+          kind: "wall_cabinet",
+          label: "DCW2430",
+          leftIn: 0,
+          widthIn: 24,
+          heightIn: 30,
+          fronts: [front({ kind: "door", label: "DCW door", widthIn: 24 })],
+        }),
+        ...remainingUppers,
+      ],
+      wallLengthIn: 144,
+      wallHeightIn: 96,
+    });
+
+    const dcw = byLabel(result.items, "DCW2430");
+    expect(dcw.widthIn).toBe(24);
+    expect(dcw.leftIn).toBe(0);
+    expect((dcw.leftIn ?? 0) + (dcw.widthIn ?? 0)).toBe(24);
+
+    const restored = upperCabinets(result.items).find(
+      (entry) =>
+        entry.label !== "DCW2430" &&
+        Math.abs((entry.leftIn ?? 0) - 24) <= 0.5 &&
+        Math.abs((entry.widthIn ?? 0) - 12) <= 1,
+    );
+    expect(restored).toBeTruthy();
+    expect(restored!.heightIn).toBe(30);
+    expect(byLabel(result.items, "W2430").leftIn).toBe(36);
+    expect(byLabel(result.items, "W2430").widthIn).toBe(24);
+    expect(
+      result.items.some(
+        (entry) =>
+          entry.kind === "wall_cabinet" &&
+          (entry.widthIn ?? 0) >= 35 &&
+          (entry.leftIn ?? 0) < 2 &&
+          (entry.heightIn ?? 0) >= 24,
+      ),
+    ).toBe(false);
+  });
+});

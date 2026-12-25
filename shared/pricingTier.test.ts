@@ -1,6 +1,8 @@
 import { describe, it, expect } from "vitest";
 import {
   resolveTierPrice,
+  resolvePricingFor,
+  resolveStorefrontTier,
   normalizeTier,
   tierLabel,
   DEFAULT_PRICING_TIER,
@@ -23,6 +25,18 @@ describe("normalizeTier", () => {
   });
   it("default tier is homeowner (retail) so trade pricing is never leaked by default", () => {
     expect(DEFAULT_PRICING_TIER).toBe("homeowner");
+  });
+});
+
+describe("resolvePricingFor admin tier", () => {
+  it("respects the admin assigned pricingTier instead of forcing wholesale", () => {
+    expect(resolvePricingFor({ role: "admin", pricingTier: "homeowner" })).toEqual({
+      audience: "admin",
+      tier: "homeowner",
+      canSeeTradePricing: true,
+    });
+    expect(resolveStorefrontTier({ role: "admin", pricingTier: "contractor" })).toBe("contractor");
+    expect(resolveStorefrontTier({ role: "admin" })).toBe("homeowner");
   });
 });
 

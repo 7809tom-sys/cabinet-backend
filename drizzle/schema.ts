@@ -6076,6 +6076,9 @@ export const flipWalls = mysqlTable("flip_walls", {
   projectId: int("projectId").notNull(),
   sortOrder: int("sortOrder").default(0).notNull(),
   label: varchar("label", { length: 120 }).notNull(),
+  // Live TiDB/MySQL column is still ENUM('back','right','front','left','other').
+  // Island and peninsula persist as `other` and are recovered from the label
+  // so existing rows stay readable without a destructive ENUM rewrite.
   kind: mysqlEnum("kind", ["back", "right", "front", "left", "other"]).default("other").notNull(),
   lengthIn: decimal("lengthIn", { precision: 8, scale: 3 }),
   tapeConfirmed: boolean("tapeConfirmed").default(false).notNull(),
