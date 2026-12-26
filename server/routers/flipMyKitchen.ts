@@ -46,6 +46,7 @@ import {
   type FlipWallKind,
 } from "@shared/flipMyKitchen";
 import {
+  pickFlipReturnWallSlot,
   FLIP_KITCHEN_SHAPES,
   FLIP_WALL_ENDS,
   resolveFlipWallGraph,
@@ -616,22 +617,6 @@ function adjacentPreparedAsDetection(adjacent: FlipPreparedAdjacentWall): FlipPr
   };
 }
 
-function matchAdjacentWallSlot(
-  walls: Array<typeof flipWalls.$inferSelect>,
-  occupiedWallIds: ReadonlySet<number>,
-  primaryWallId: number,
-  adjacent: FlipPreparedAdjacentWall,
-): typeof flipWalls.$inferSelect | null {
-  const label = adjacent.label.trim().toLowerCase();
-  const candidates = walls.filter((entry) => entry.id !== primaryWallId && !occupiedWallIds.has(entry.id));
-  return (
-    candidates.find((entry) => entry.kind === adjacent.side) ??
-    candidates.find((entry) => entry.label.trim().toLowerCase() === label) ??
-    candidates.find((entry) => entry.label.trim().toLowerCase().includes(adjacent.side)) ??
-    null
-  );
-}
-
 async function populateAdjacentFlipWallsFromWidePhoto(
   db: Database,
   input: {
@@ -660,9 +645,25 @@ async function populateAdjacentFlipWallsFromWidePhoto(
   );
   occupiedWallIds.add(input.primaryWallId);
   for (const adjacent of input.adjacentWalls) {
-    const slot = matchAdjacentWallSlot(walls, occupiedWallIds, input.primaryWallId, adjacent);
+    const picked = pickFlipReturnWallSlot({
+      walls,
+      occupiedWallIds,
+      primaryWallId: input.primaryWallId,
+      side: adjacent.side,
+      label: adjacent.label,
+    });
     // Keep the detected corner even when the matching slot already has its own photo.
-    if (!slot) continue;
+    if (!picked) continue;
+    const slot = picked.wall;
+    for (const [wallId, kind] of [[slot.id, picked.kind], [input.primaryWallId, picked.primaryKind]] as const) {
+      if (!kind) continue;
+      await db
+        .update(flipWalls)
+        .set({ kind, updatedAt: new Date() })
+        .where(and(eq(flipWalls.id, wallId), eq(flipWalls.projectId, input.projectId)));
+      const row = walls.find((entry) => entry.id === wallId);
+      if (row) row.kind = kind;
+    }
     await replaceWallDetection(db, {
       projectId: input.projectId,
       wallId: slot.id,

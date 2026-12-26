@@ -800,6 +800,46 @@ export type FlipMappedBox = {
   bottomIn: number;
 };
 
+/** Invert a 3x3 homography stored row-major with h33 = 1. */
+function invertHomography(h: readonly number[]): number[] | null {
+  const [a, b, c, d, e, f, g, i] = h as [number, number, number, number, number, number, number, number];
+  const j = h[8] ?? 1;
+  const m = [e * j - f * i, c * i - b * j, b * f - c * e, f * g - d * j, a * j - c * g, c * d - a * f, d * i - e * g, b * g - a * i, a * e - b * d];
+  if (!Number.isFinite(m[8]!) || Math.abs(m[8]!) < 1e-12) return null;
+  return m.map((value) => value / m[8]!);
+}
+
+function planeHeightForPhotoEdge(
+  homography: readonly number[],
+  leftIn: number,
+  rightIn: number,
+  photoY: number,
+  edge: "top" | "bottom",
+  cornerYs: readonly number[],
+): number | null {
+  const inverse = invertHomography(homography);
+  if (!inverse) return null;
+  const photoEdge = (planeY: number): number | null => {
+    const a = applyHomography(inverse, [leftIn, planeY]);
+    const b = applyHomography(inverse, [rightIn, planeY]);
+    if (!a || !b) return null;
+    return edge === "top" ? Math.min(a[1], b[1]) : Math.max(a[1], b[1]);
+  };
+  let low = Math.min(...cornerYs);
+  let high = Math.max(...cornerYs);
+  const atLow = photoEdge(low);
+  const atHigh = photoEdge(high);
+  if (atLow == null || atHigh == null || atLow > photoY + 1e-6 || atHigh < photoY - 1e-6) return null;
+  for (let step = 0; step < 40; step += 1) {
+    const middle = (low + high) / 2;
+    const value = photoEdge(middle);
+    if (value == null) return null;
+    if (value < photoY) low = middle;
+    else high = middle;
+  }
+  return (low + high) / 2;
+}
+
 /**
  * Map a photo-space box through the wall homography and clamp it to the wall.
  * The returned bottomIn is measured from the floor; vertical placement is
@@ -830,8 +870,16 @@ export function mapBoxToWall(
   const clampHorizontal = options?.clampHorizontal !== false;
   const minX = clampHorizontal ? clamp(Math.min(...xs), 0, wallLengthIn) : Math.min(...xs);
   const maxX = clampHorizontal ? clamp(Math.max(...xs), 0, wallLengthIn) : Math.max(...xs);
-  const minY = clamp(Math.min(...ys), 0, wallHeightIn);
-  const maxY = clamp(Math.max(...ys), 0, wallHeightIn);
+  // A photo box is upright, but on an angled wall the item's top and bottom
+  // edges slope. The box reaches the highest and lowest corner, so its corners
+  // overstate the height. Solve for the plane heights whose edge just touches it.
+  const spanMinX = Math.min(...xs);
+  const spanMaxX = Math.max(...xs);
+  const topY = planeHeightForPhotoEdge(homography, spanMinX, spanMaxX, y, "top", ys) ?? Math.min(...ys);
+  const bottomY = planeHeightForPhotoEdge(homography, spanMinX, spanMaxX, y + height, "bottom", ys) ?? Math.max(...ys);
+  const useEdges = bottomY > topY;
+  const minY = clamp(useEdges ? topY : Math.min(...ys), 0, wallHeightIn);
+  const maxY = clamp(useEdges ? bottomY : Math.max(...ys), 0, wallHeightIn);
   const widthIn = roundInches(maxX - minX);
   const heightIn = roundInches(maxY - minY);
   if (widthIn <= 0 || heightIn <= 0) return null;
