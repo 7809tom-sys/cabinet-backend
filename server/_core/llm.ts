@@ -69,6 +69,10 @@ export type InvokeParams = {
   model?: string;
   thinking?: Record<string, unknown>;
   reasoning?: Record<string, unknown>;
+  /** Abort the upstream Gemini call after this many milliseconds. */
+  timeoutMs?: number;
+  /** Override the default retry count for this call. */
+  maxRetries?: number;
 };
 
 export type ToolCall = {
@@ -302,16 +306,22 @@ const computeBackoffDelay = (
 
 // Retries non-2xx responses and network errors with exponential backoff, then
 // returns the final Response so callers keep their existing error handling.
+const DEFAULT_LLM_TIMEOUT_MS = 45_000;
+
 const fetchWithBackoff = async (
   url: string,
-  init: FetchInit
+  init: FetchInit,
+  options: { timeoutMs?: number; maxRetries?: number } = {},
 ): Promise<Response> => {
   let lastError: unknown;
+  const timeoutMs = options.timeoutMs ?? DEFAULT_LLM_TIMEOUT_MS;
+  const maxRetries = options.maxRetries ?? RETRY_MAX_RETRIES;
 
-  for (let attempt = 0; attempt <= RETRY_MAX_RETRIES; attempt++) {
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
     try {
-      const response = await fetch(url, init);
-      if (response.ok || attempt === RETRY_MAX_RETRIES) {
+      const timeoutSignal = AbortSignal.timeout(timeoutMs);
+      const response = await fetch(url, { ...init, signal: timeoutSignal });
+      if (response.ok || attempt === maxRetries) {
         return response;
       }
 
@@ -324,14 +334,14 @@ const fetchWithBackoff = async (
         // Body already settled; nothing to clean up.
       }
       console.warn(
-        `LLM request retry ${attempt + 1}/${RETRY_MAX_RETRIES} after status ${response.status}`
+        `LLM request retry ${attempt + 1}/${maxRetries} after status ${response.status}`
       );
       await sleep(computeBackoffDelay(attempt, retryAfterMs));
     } catch (error) {
       lastError = error;
-      if (attempt === RETRY_MAX_RETRIES) throw error;
+      if (attempt === maxRetries) throw error;
       console.warn(
-        `LLM request retry ${attempt + 1}/${RETRY_MAX_RETRIES} after network error`
+        `LLM request retry ${attempt + 1}/${maxRetries} after network error`
       );
       await sleep(computeBackoffDelay(attempt));
     }
@@ -357,6 +367,8 @@ export async function invokeLLM(params: InvokeParams): Promise<InvokeResult> {
     model,
     maxTokens,
     max_tokens,
+    timeoutMs,
+    maxRetries,
   } = params;
 
   const payload: Record<string, unknown> = {
@@ -406,7 +418,7 @@ export async function invokeLLM(params: InvokeParams): Promise<InvokeResult> {
       authorization: `Bearer ${ENV.geminiApiKey}`,
     },
     body: JSON.stringify(payload),
-  });
+  }, { timeoutMs, maxRetries });
 
   if (!response.ok) {
     const errorText = await response.text();

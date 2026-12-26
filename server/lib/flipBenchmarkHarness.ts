@@ -75,9 +75,18 @@ export type CategoryScore = {
   tp: number;
   fn: number;
   fp: number;
+  /** Canonical 0..1 ratio. Kept for backward compatibility. */
   precision: number;
+  /** Canonical 0..1 ratio. Kept for backward compatibility. */
   recall: number;
+  /** Canonical 0..1 ratio. Kept for backward compatibility. */
   strictAccuracy: number;
+  /** 0..100 display percent derived from `precision`. */
+  precisionPercent: number;
+  /** 0..100 display percent derived from `recall`. */
+  recallPercent: number;
+  /** 0..100 display percent derived from `strictAccuracy`. */
+  strictAccuracyPercent: number;
 };
 
 export type FlipBenchmarkRuleCheck = {
@@ -97,8 +106,10 @@ export type FlipBenchmarkCaseReport = {
   fn: number;
   fp: number;
   strictAccuracy: number;
+  strictAccuracyPercent: number;
   photoSvgDataUrl?: string;
   notes: string;
+  error?: string;
 };
 
 export type TrackReport = {
@@ -149,6 +160,10 @@ type DetectedLike = {
   fronts?: ReadonlyArray<{ kind: string }>;
 };
 
+function toPercent(ratioValue: number): number {
+  return Math.round(ratioValue * 1000) / 10;
+}
+
 const EMPTY_SCORE: CategoryScore = {
   expected: 0,
   detected: 0,
@@ -158,6 +173,9 @@ const EMPTY_SCORE: CategoryScore = {
   precision: 1,
   recall: 1,
   strictAccuracy: 1,
+  precisionPercent: 100,
+  recallPercent: 100,
+  strictAccuracyPercent: 100,
 };
 
 let cachedSummary: FlipBenchmarkReport | null = null;
@@ -487,11 +505,15 @@ function finalizeScore(score: CategoryScore): CategoryScore {
   const precision = score.tp + score.fp === 0 ? 1 : ratio(score.tp, score.tp + score.fp);
   const recall = score.tp + score.fn === 0 ? 1 : ratio(score.tp, score.tp + score.fn);
   const denom = score.tp + score.fn + score.fp;
+  const strictAccuracy = denom === 0 ? 1 : ratio(score.tp, denom);
   return {
     ...score,
     precision,
     recall,
-    strictAccuracy: denom === 0 ? 1 : ratio(score.tp, denom),
+    strictAccuracy,
+    precisionPercent: toPercent(precision),
+    recallPercent: toPercent(recall),
+    strictAccuracyPercent: toPercent(strictAccuracy),
   };
 }
 
@@ -505,6 +527,9 @@ function addScores(left: CategoryScore, right: CategoryScore): CategoryScore {
     precision: 0,
     recall: 0,
     strictAccuracy: 0,
+    precisionPercent: 0,
+    recallPercent: 0,
+    strictAccuracyPercent: 0,
   });
 }
 
@@ -596,6 +621,9 @@ export function scoreFlipBenchmarkItems(
       precision: 0,
       recall: 0,
       strictAccuracy: 0,
+      precisionPercent: 0,
+      recallPercent: 0,
+      strictAccuracyPercent: 0,
     });
   }
   const overall = FLIP_BENCHMARK_CATEGORIES.reduce(
@@ -807,6 +835,25 @@ export function evaluateFlipBenchmarkRuleChecks(
         : bothDetected
           ? `Adjacent-wall items bled onto the primary wall: ${bled.join(", ")}.`
           : "The primary wall or the adjacent return wall was missing after detection.",
+    });
+  }
+
+  const pantry = checks.find((check) => check.id === "pantry_door_width");
+  if (pantry) {
+    checks.push({
+      id: "pantry_width",
+      label: '18"/24" pantry width',
+      passed: pantry.passed,
+      details: pantry.details,
+    });
+  }
+  const anchor = checks.find((check) => check.id === "anchor_scale_dw_range");
+  if (anchor) {
+    checks.push({
+      id: "dw_range_anchor_scale",
+      label: "DW/range anchor scale",
+      passed: anchor.passed,
+      details: anchor.details,
     });
   }
 
@@ -1341,6 +1388,47 @@ function rawPlanToAi(benchmarkCase: FlipBenchmarkCase): FlipDetectionAiResult {
   return ai;
 }
 
+export const FLIP_LIVE_VISION_CASE_TIMEOUT_MS = 35_000;
+export const FLIP_LIVE_VISION_CONCURRENCY = 3;
+export const FLIP_LIVE_VISION_TOTAL_BUDGET_MS = 100_000;
+
+export type FlipLiveVisionDetect = (benchmarkCase: FlipBenchmarkCase) => Promise<{
+  items: DetectedLike[];
+  adjacentItems: DetectedLike[];
+}>;
+
+async function withTimeout<T>(promise: Promise<T>, timeoutMs: number, label: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<T>((_, reject) => {
+        timer = setTimeout(() => reject(new Error(`${label} timed out after ${timeoutMs} ms.`)), timeoutMs);
+      }),
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+async function mapPool<T, R>(
+  items: readonly T[],
+  concurrency: number,
+  worker: (item: T, index: number) => Promise<R>,
+): Promise<R[]> {
+  const results: R[] = new Array(items.length);
+  let next = 0;
+  const runners = Array.from({ length: Math.max(1, Math.min(concurrency, items.length)) }, async () => {
+    while (next < items.length) {
+      const index = next;
+      next += 1;
+      results[index] = await worker(items[index]!, index);
+    }
+  });
+  await Promise.all(runners);
+  return results;
+}
+
 async function detectCaseLive(benchmarkCase: FlipBenchmarkCase): Promise<{
   items: DetectedLike[];
   adjacentItems: DetectedLike[];
@@ -1389,6 +1477,7 @@ function scoreCase(
   benchmarkCase: FlipBenchmarkCase,
   detected: DetectedLike[],
   adjacentDetected: DetectedLike[],
+  error?: string,
 ): {
   overall: CategoryScore;
   byCategory: Record<FlipBenchmarkCategory, CategoryScore>;
@@ -1427,8 +1516,10 @@ function scoreCase(
       fn: overall.fn,
       fp: overall.fp,
       strictAccuracy: overall.strictAccuracy,
+      strictAccuracyPercent: overall.strictAccuracyPercent,
       photoSvgDataUrl: svgToDataUrl(svg),
-      notes: benchmarkCase.notes,
+      notes: error ? `${benchmarkCase.notes} Live vision error: ${error}` : benchmarkCase.notes,
+      error,
     },
   };
 }
@@ -1436,16 +1527,41 @@ function scoreCase(
 async function runTrack(
   track: FlipBenchmarkTrackId,
   mode: FlipBenchmarkMode,
+  liveDetect: FlipLiveVisionDetect = detectCaseLive,
+  liveOptions: { caseTimeoutMs: number; concurrency: number; deadlineAt: number } | null = null,
 ): Promise<TrackReport> {
   const cases = FLIP_BENCHMARK_CASES.filter((entry) => entry.track === track);
   let overall: CategoryScore = { ...EMPTY_SCORE };
   const byCategory = emptyByCategory();
   const ruleGroups: FlipBenchmarkRuleCheck[][] = [];
   const reports: FlipBenchmarkCaseReport[] = [];
-  for (const benchmarkCase of cases) {
-    const detected =
-      mode === "live_vision" ? await detectCaseLive(benchmarkCase) : detectCaseCalibration(benchmarkCase);
-    const scored = scoreCase(benchmarkCase, detected.items, detected.adjacentItems);
+  const scoredCases =
+    mode === "live_vision"
+      ? await mapPool(cases, liveOptions?.concurrency ?? FLIP_LIVE_VISION_CONCURRENCY, async (benchmarkCase) => {
+          const remaining = liveOptions ? liveOptions.deadlineAt - Date.now() : FLIP_LIVE_VISION_CASE_TIMEOUT_MS;
+          if (remaining <= 0) {
+            return {
+              scored: scoreCase(benchmarkCase, [], [], "Live vision budget exhausted before this case started."),
+            };
+          }
+          try {
+            const detected = await withTimeout(
+              liveDetect(benchmarkCase),
+              Math.min(liveOptions?.caseTimeoutMs ?? FLIP_LIVE_VISION_CASE_TIMEOUT_MS, remaining),
+              `Live vision case ${benchmarkCase.caseId}`,
+            );
+            return { scored: scoreCase(benchmarkCase, detected.items, detected.adjacentItems) };
+          } catch (error) {
+            const message = error instanceof Error ? error.message : "Live vision case failed.";
+            return { scored: scoreCase(benchmarkCase, [], [], message) };
+          }
+        })
+      : cases.map((benchmarkCase) => {
+          const detected = detectCaseCalibration(benchmarkCase);
+          return { scored: scoreCase(benchmarkCase, detected.items, detected.adjacentItems) };
+        });
+  for (const entry of scoredCases) {
+    const scored = entry.scored;
     overall = addScores(overall, scored.overall);
     for (const category of FLIP_BENCHMARK_CATEGORIES) {
       byCategory[category] = addScores(byCategory[category], scored.byCategory[category]);
@@ -1466,12 +1582,27 @@ async function runTrack(
 
 export async function runFlipBenchmark(
   mode: FlipBenchmarkMode = "calibration_regression",
+  options: {
+    liveDetect?: FlipLiveVisionDetect;
+    caseTimeoutMs?: number;
+    concurrency?: number;
+    totalBudgetMs?: number;
+  } = {},
 ): Promise<FlipBenchmarkReport> {
-  if (mode === "live_vision" && !ENV.geminiApiKey) {
+  if (mode === "live_vision" && !options.liveDetect && !ENV.geminiApiKey) {
     throw new Error("live_vision requires GEMINI_API_KEY.");
   }
-  const refacing = await runTrack("refacing", mode);
-  const newConstruction = await runTrack("new_construction", mode);
+  const liveOptions =
+    mode === "live_vision"
+      ? {
+          caseTimeoutMs: options.caseTimeoutMs ?? FLIP_LIVE_VISION_CASE_TIMEOUT_MS,
+          concurrency: options.concurrency ?? FLIP_LIVE_VISION_CONCURRENCY,
+          deadlineAt: Date.now() + (options.totalBudgetMs ?? FLIP_LIVE_VISION_TOTAL_BUDGET_MS),
+        }
+      : null;
+  const liveDetect = options.liveDetect ?? detectCaseLive;
+  const refacing = await runTrack("refacing", mode, liveDetect, liveOptions);
+  const newConstruction = await runTrack("new_construction", mode, liveDetect, liveOptions);
   const report: FlipBenchmarkReport = {
     generatedAt: new Date().toISOString(),
     promptVersion: FLIP_WALL_DETECTION_PROMPT_VERSION,

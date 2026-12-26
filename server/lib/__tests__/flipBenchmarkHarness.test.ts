@@ -152,10 +152,12 @@ describe("Flip benchmark harness tracks and rule checks", () => {
       expect(ids).toEqual(
         expect.arrayContaining([
           "pantry_door_width",
+          "pantry_width",
           "window_trim_offset",
           "mid_run_upper_continuity",
           "doorway_hard_exclusion",
           "anchor_scale_dw_range",
+          "dw_range_anchor_scale",
           "multi_wall_corner_detection",
           "catalog_size_validation",
         ]),
@@ -177,6 +179,39 @@ describe("Flip benchmark harness tracks and rule checks", () => {
     const summary = getFlipBenchmarkSummary();
     expect(summary.mode).toBe("calibration_regression");
     expect(summary.tracks.refacing.overall.expected).toBe(report.tracks.refacing.overall.expected);
+
+    const cases = [...report.tracks.refacing.cases, ...report.tracks.newConstruction.cases];
+    expect(cases).toHaveLength(13);
+    for (const entry of cases) {
+      expect(entry.strictAccuracy, entry.caseId).toBe(1);
+      expect(entry.strictAccuracyPercent, entry.caseId).toBe(100);
+    }
+    expect(report.overall.strictAccuracy).toBe(1);
+    expect(report.overall.strictAccuracyPercent).toBe(100);
+    expect(report.tracks.refacing.ruleChecks.some((check) => check.id === "pantry_width")).toBe(true);
+    expect(report.tracks.refacing.ruleChecks.some((check) => check.id === "dw_range_anchor_scale")).toBe(true);
+    expect(report.tracks.newConstruction.ruleChecks.find((check) => check.id === "pantry_width")?.passed).toBe(true);
+    expect(report.tracks.newConstruction.ruleChecks.find((check) => check.id === "dw_range_anchor_scale")?.passed).toBe(
+      true,
+    );
+  });
+
+  it("returns live vision case errors promptly instead of hanging the admin request", async () => {
+    const started = Date.now();
+    const report = await runFlipBenchmark("live_vision", {
+      liveDetect: async () => {
+        await new Promise((resolve) => setTimeout(resolve, 250));
+        return { items: [], adjacentItems: [] };
+      },
+      caseTimeoutMs: 40,
+      concurrency: 3,
+      totalBudgetMs: 400,
+    });
+    expect(Date.now() - started).toBeLessThan(2500);
+    const cases = [...report.tracks.refacing.cases, ...report.tracks.newConstruction.cases];
+    expect(cases).toHaveLength(13);
+    expect(cases.every((entry) => Boolean(entry.error))).toBe(true);
+    expect(report.mode).toBe("live_vision");
   });
 
   it("fails pantry, window, doorway, and multi-wall checks on unrepaired detector output", () => {
