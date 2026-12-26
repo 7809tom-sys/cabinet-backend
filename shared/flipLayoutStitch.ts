@@ -85,7 +85,7 @@ function cornerZoneIsFree(wall: FlipStitchWall, end: FlipWallEnd, widthIn: numbe
     const itemWidth = positive(item.widthIn);
     if (left == null || itemWidth == null) return false;
     const overlap = Math.min(left + itemWidth, zoneEnd) - Math.max(left, zoneStart);
-    return overlap > 0.5;
+    return overlap > 1; // Photo edges can be off by a fraction of an inch.
   });
 }
 

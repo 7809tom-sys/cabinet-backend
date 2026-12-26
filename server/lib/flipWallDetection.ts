@@ -1473,14 +1473,14 @@ function applyFlipDetectionBlindCornerRule(
     enforceGeometricBlindCornerRule({
       wall: {
         items: primary.items,
-        lengthIn: primary.tapeLengthIn,
+        lengthIn: primary.tapeLengthIn ?? primary.estimatedWallLengthIn,
         cornerEnd: "left",
       },
     });
     applyFlipCornerBaseDeductionRules({
       wall: {
         items: primary.items,
-        lengthIn: primary.tapeLengthIn,
+        lengthIn: primary.tapeLengthIn ?? primary.estimatedWallLengthIn,
         cornerEnd: "left",
       },
     });
@@ -1490,25 +1490,27 @@ function applyFlipDetectionBlindCornerRule(
     enforceGeometricBlindCornerRule({
       wall: {
         items: primary.items,
-        lengthIn: primary.tapeLengthIn,
+        lengthIn: primary.tapeLengthIn ?? primary.estimatedWallLengthIn,
         cornerEnd: adjacent.side,
       },
       otherWall: {
         items: adjacent.items,
-        lengthIn: adjacent.tapeLengthIn,
-        cornerEnd: "left",
+        lengthIn: adjacent.tapeLengthIn ?? adjacent.estimatedWallLengthIn,
+        // Seen from the room, a left return wall meets the corner at its right end.
+        cornerEnd: adjacent.side === "left" ? "right" : "left",
       },
     });
     applyFlipCornerBaseDeductionRules({
       wall: {
         items: primary.items,
-        lengthIn: primary.tapeLengthIn,
+        lengthIn: primary.tapeLengthIn ?? primary.estimatedWallLengthIn,
         cornerEnd: adjacent.side,
       },
       otherWall: {
         items: adjacent.items,
-        lengthIn: adjacent.tapeLengthIn,
-        cornerEnd: "left",
+        lengthIn: adjacent.tapeLengthIn ?? adjacent.estimatedWallLengthIn,
+        // Seen from the room, a left return wall meets the corner at its right end.
+        cornerEnd: adjacent.side === "left" ? "right" : "left",
       },
     });
   }

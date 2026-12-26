@@ -406,7 +406,7 @@ const KIND_FILL: Record<string, string> = {
 
 export function renderAutoDesignWallToSvg(
   plan: FlipBenchmarkWallPlan,
-  options: { title?: string; adjacent?: FlipBenchmarkWallPlan & { label?: string } } = {},
+  options: { title?: string; adjacent?: FlipBenchmarkWallPlan & { label?: string }; blind?: boolean } = {},
 ): string {
   const scale = 6;
   const pad = 28;
@@ -418,9 +418,13 @@ export function renderAutoDesignWallToSvg(
   const parts: string[] = [
     `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">`,
     `<rect width="${width}" height="${height}" fill="#f7f4ee"/>`,
-    `<text x="${pad}" y="18" font-family="Arial, sans-serif" font-size="12" fill="#333">${escapeXml(options.title ?? "Auto Design elevation")}</text>`,
   ];
-  drawWallElevation(parts, plan, pad, pad + 8, scale, "Primary wall");
+  if (!options.blind) {
+    parts.push(
+      `<text x="${pad}" y="18" font-family="Arial, sans-serif" font-size="12" fill="#333">${escapeXml(options.title ?? "Auto Design elevation")}</text>`,
+    );
+  }
+  drawWallElevation(parts, plan, pad, pad + 8, scale, "Primary wall", false, options.blind);
   if (options.adjacent) {
     drawWallElevation(
       parts,
@@ -430,6 +434,7 @@ export function renderAutoDesignWallToSvg(
       scale * 0.55,
       options.adjacent.label ?? "Return wall",
       true,
+      options.blind,
     );
   }
   parts.push("</svg>");
@@ -444,6 +449,7 @@ function drawWallElevation(
   scale: number,
   label: string,
   angled = false,
+  blind = false,
 ): void {
   const wallW = plan.wallLengthIn * scale;
   const wallH = plan.wallHeightIn * scale;
@@ -451,9 +457,11 @@ function drawWallElevation(
   parts.push(
     `<polygon points="${originX + skew},${originY} ${originX + wallW + skew},${originY} ${originX + wallW},${originY + wallH} ${originX},${originY + wallH}" fill="#fffdf8" stroke="#222" stroke-width="2"/>`,
   );
+  if (!blind) {
   parts.push(
     `<text x="${originX}" y="${originY + wallH + 16}" font-family="Arial, sans-serif" font-size="11" fill="#333">${escapeXml(label)} · ${plan.wallLengthIn} in</text>`,
   );
+  }
   for (const item of plan.items) {
     const x = originX + item.leftIn * scale + (angled ? skew * (1 - (item.bottomIn + item.heightIn) / plan.wallHeightIn) : 0);
     const y = originY + (plan.wallHeightIn - item.bottomIn - item.heightIn) * scale;
@@ -463,7 +471,7 @@ function drawWallElevation(
     parts.push(
       `<rect x="${round3(x)}" y="${round3(y)}" width="${round3(w)}" height="${round3(h)}" fill="${fill}" stroke="#222" stroke-width="1.25"/>`,
     );
-    if (w >= 28) {
+    if (!blind && w >= 28) {
       parts.push(
         `<text x="${round3(x + 3)}" y="${round3(y + 12)}" font-family="Arial, sans-serif" font-size="9" fill="#111">${escapeXml(item.label)}</text>`,
       );
@@ -485,7 +493,7 @@ export function svgToDataUrl(svg: string): string {
 
 export async function renderAutoDesignWallToPng(
   plan: FlipBenchmarkWallPlan,
-  options: { title?: string; adjacent?: FlipBenchmarkWallPlan & { label?: string } } = {},
+  options: { title?: string; adjacent?: FlipBenchmarkWallPlan & { label?: string }; blind?: boolean } = {},
 ): Promise<Buffer> {
   const svg = renderAutoDesignWallToSvg(plan, options);
   return sharp(Buffer.from(svg, "utf8")).png().toBuffer();
@@ -493,7 +501,7 @@ export async function renderAutoDesignWallToPng(
 
 export async function renderAutoDesignWallToPngDataUrl(
   plan: FlipBenchmarkWallPlan,
-  options: { title?: string; adjacent?: FlipBenchmarkWallPlan & { label?: string } } = {},
+  options: { title?: string; adjacent?: FlipBenchmarkWallPlan & { label?: string }; blind?: boolean } = {},
 ): Promise<string> {
   const png = await renderAutoDesignWallToPng(plan, options);
   return `data:image/png;base64,${png.toString("base64")}`;
@@ -1446,12 +1454,13 @@ async function detectCaseLive(benchmarkCase: FlipBenchmarkCase): Promise<{
     throw new Error("live_vision requires GEMINI_API_KEY.");
   }
   const imageDataUrl = await renderAutoDesignWallToPngDataUrl(benchmarkCase.groundTruth, {
-    title: benchmarkCase.title,
+    // The AI must read the picture: no title, cabinet names or wall lengths on it.
+    blind: true,
     adjacent: benchmarkCase.adjacentGroundTruth,
   });
   const ai = await detectFlipWallWithAi({
     imageDataUrl,
-    wallLabel: benchmarkCase.title,
+    wallLabel: "Wall 1",
     wallKind: "back",
     wallLengthIn: benchmarkCase.tapeConfirmed ? benchmarkCase.groundTruth.wallLengthIn : null,
     ceilingHeightIn: benchmarkCase.groundTruth.wallHeightIn,

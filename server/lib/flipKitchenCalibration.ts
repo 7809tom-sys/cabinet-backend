@@ -1083,6 +1083,8 @@ export function mergePairedUpperDoors(items: FlipPreparedItem[], notes: string[]
     if (!sameUpperRow(left, right)) continue;
     if (adjacentUpperWidthsDiffer(left, right)) continue;
     if (looksLikeDiagonalCornerUpper(left) || looksLikeDiagonalCornerUpper(right)) continue;
+    // A seam between two bases right below means these are two real cabinets.
+    if (hasBaseSeamAt(itemRight(left), items)) continue;
     const combined = roundInches(left.widthIn + right.widthIn + Math.max(0, gap));
     const matched = nearestFlipStandardWidth(
       combined,
@@ -2681,6 +2683,15 @@ function applyFlipLCornerReturnDepth(
 ): number {
   if (tapeConfirmed || !insideCorner90) return wallLengthIn;
   if (wallLengthIn >= L_CORNER_FULL_WALL_MIN_IN) return wallLengthIn;
+  // The corner can be at either end. A corner base at the right end, or a run that
+  // starts past a corner base on the other wall, already includes the return.
+  const startIn = leftmostBaseRowItem(items)?.leftIn ?? 0;
+  const cornerAtRight = items.some(
+    (item) => item.kind === "base_cabinet" && hasSize(item) && !/sink/i.test(item.label) && item.widthIn >= 32 && Math.abs(itemRight(item) - wallLengthIn) <= 2,
+  );
+  // On a left return wall the empty corner space is at the right end.
+  const openAtRight = wallLengthIn - maxItemRightIn(items) >= L_CORNER_GAP_MIN_IN;
+  if (cornerAtRight || openAtRight || startIn > L_CORNER_GAP_MAX_IN) return wallLengthIn;
   if (occupiesInsideCornerFootprint(items)) {
     const span = Math.max(wallLengthIn, maxItemRightIn(items), maxAiItemRightIn(items));
     if (span >= wallLengthIn - 3) return wallLengthIn;
@@ -3008,6 +3019,7 @@ function recoverMissingUppersOverNarrowBases(
   items: FlipPreparedItem[],
   notes: string[],
   wallHeightIn: number,
+  onlyEnclosed = false,
 ): FlipPreparedItem[] {
   const hasUpperRun = items.some((item) => item.kind === "wall_cabinet" && hasSize(item));
   if (!hasUpperRun) return items;
@@ -3038,6 +3050,16 @@ function recoverMissingUppersOverNarrowBases(
       );
     });
     if (!besideAppliance) continue;
+    // On a trusted reading only fill a hole in the upper run, never an open end.
+    const blockedAt = (positionIn: number, side: "left" | "right") =>
+      items.some(
+        (other) =>
+          other !== base &&
+          (other.kind === "wall_cabinet" || other.kind === "refrigerator" || other.kind === "tall_cabinet") &&
+          hasSize(other) &&
+          Math.abs((side === "left" ? itemRight(other) : other.leftIn) - positionIn) <= 1.5,
+      );
+    if (onlyEnclosed && !(blockedAt(base.leftIn, "left") && blockedAt(itemRight(base), "right"))) continue;
     const heightIn = 30;
     const bottomIn = DEFAULT_UPPER_BOTTOM_IN;
     const ceiling = Number.isFinite(wallHeightIn) && wallHeightIn > 0 ? wallHeightIn : 96;
@@ -3442,6 +3464,195 @@ function flagUncertainCabinetSizes(items: FlipPreparedItem[]): void {
  * Original `ai*` measurements stay on each item; live widths and left edges
  * are the calibrated values the check screen shows.
  */
+/** How far a photo edge may sit from the solved edge: about half a percent of the wall. */
+const trustedEdgeToleranceIn = (wallLengthIn: number) => Math.min(1.75, Math.max(1, wallLengthIn * 0.008));
+const TRUSTED_MIN_ITEMS = 3;
+const TRUSTED_FLOOR_KINDS = new Set(["base_cabinet", "tall_cabinet", "base_filler", "end_panel", "range", "refrigerator", "dishwasher", "door_opening"]);
+const TRUSTED_TALL_WIDTHS_IN = [18, 24, 30, 33, 36] as const;
+const TRUSTED_HUTCH_HEIGHTS_IN = [36, 42, 48, 54] as const;
+const TRUSTED_APPLIANCE_WIDTHS_IN: Record<string, readonly number[]> = {
+  range: [30, 36, 48],
+  refrigerator: [30, 33, 36, 42, 48],
+  dishwasher: [18, 24],
+  hood: [30, 36, 42, 48],
+  microwave: [24, 30],
+};
+const TRUSTED_READING_NOTE = "Every cabinet read as a standard size and the runs fit together, so the photo sizes were kept.";
+
+function trustedWidthsFor(item: FlipPreparedItem): readonly number[] | null {
+  if (isLocked(item) && item.widthIn != null) return [item.widthIn];
+  if (item.kind === "base_cabinet" || item.kind === "wall_cabinet") return FLIP_STANDARD_CABINET_WIDTHS_IN;
+  if (item.kind === "tall_cabinet") return TRUSTED_TALL_WIDTHS_IN;
+  if (item.kind === "door_opening" && item.widthIn != null) return [item.widthIn];
+  return TRUSTED_APPLIANCE_WIDTHS_IN[item.kind] ?? null;
+}
+
+type SolvedSpan = { item: FlipPreparedItem; leftIn: number; widthIn: number };
+
+/**
+ * Solve touching cabinets as one chain. Neighbours share an edge, so each seam is
+ * read twice, and the standard widths must add up along the run. That finds the
+ * right sizes even when every single box is slightly off. Null when no set fits.
+ */
+function solveTrustedChain(chain: readonly FlipPreparedItem[], toleranceIn: number, anchorsIn: readonly number[]): SolvedSpan[] | null {
+  const edges = [chain[0]!.leftIn ?? 0];
+  for (let index = 1; index < chain.length; index += 1) edges.push((itemRight(chain[index - 1]!) + (chain[index]!.leftIn ?? 0)) / 2);
+  edges.push(itemRight(chain[chain.length - 1]!));
+  type State = { cost: number; widths: number[] };
+  let states = new Map<number, State>([[0, { cost: 0, widths: [] }]]);
+  for (let index = 0; index < chain.length; index += 1) {
+    const sizes = trustedWidthsFor(chain[index]!);
+    if (!sizes) return null;
+    const read = edges[index + 1]! - edges[index]!;
+    const options = sizes.filter((size) => Math.abs(size - read) <= toleranceIn * 1.5);
+    const next = new Map<number, State>();
+    states.forEach((state, sum) => {
+      for (const size of options) {
+        const total = roundInches(sum + size);
+        const off = edges[0]! + total - edges[index + 1]!;
+        if (Math.abs(off) > toleranceIn * 1.5) continue;
+        const cost = state.cost + off * off + (size - read) * (size - read) * 0.25;
+        const known = next.get(total);
+        if (!known || cost < known.cost) next.set(total, { cost, widths: [...state.widths, size] });
+      }
+    });
+    if (next.size === 0) return null;
+    states = next;
+  }
+  let best: State | null = null;
+  states.forEach((state) => { if (!best || state.cost < best.cost) best = state; });
+  const widths = (best as State | null)?.widths;
+  if (!widths) return null;
+  // Slide the solved run to where the photo edges agree best, then onto a nearby anchor.
+  let sum = 0;
+  const cumulative = [0, ...widths.map((width) => (sum += width))];
+  let start = edges.reduce((total, edge, index) => total + edge - cumulative[index]!, 0) / edges.length;
+  const anchor = anchorsIn.find((value) => Math.abs(value - start) <= toleranceIn);
+  const endAnchor = anchorsIn.find((value) => Math.abs(value - (start + sum)) <= toleranceIn);
+  if (anchor != null) start = anchor;
+  else if (endAnchor != null) start = endAnchor - sum;
+  if (edges.some((edge, index) => Math.abs(start + cumulative[index]! - edge) > toleranceIn * 1.25)) return null;
+  return chain.map((item, index) => ({ item, leftIn: roundInches(Math.max(0, start + cumulative[index]!)), widthIn: widths[index]! }));
+}
+
+function trustedChains(row: readonly FlipPreparedItem[], toleranceIn: number): FlipPreparedItem[][] | null {
+  const chains: FlipPreparedItem[][] = [];
+  for (const item of row) {
+    const chain = chains[chains.length - 1];
+    const gap = chain ? (item.leftIn ?? 0) - itemRight(chain[chain.length - 1]!) : Infinity;
+    if (gap < -toleranceIn * 1.25) return null;
+    if (gap <= toleranceIn * 1.25) chain!.push(item);
+    // A small open gap usually means a size or a cabinet was misread.
+    else if (gap < 6 - toleranceIn) return null;
+    else chains.push([item]);
+  }
+  return chains;
+}
+
+/**
+ * The correction rules below rescue a bad reading. On a good one they do harm:
+ * they merge two real 18 in uppers or drop one beside a refrigerator. When every
+ * piece reads as a standard size and the runs fit together, keep the reading.
+ */
+function solveTrustedReading(items: readonly FlipPreparedItem[], wallLengthIn: number): SolvedSpan[] | null {
+  if (items.length < TRUSTED_MIN_ITEMS) return null;
+  const tolerance = trustedEdgeToleranceIn(wallLengthIn);
+  const near = (value: number, sizes: readonly number[], limit: number) => sizes.some((size) => Math.abs(size - value) <= limit);
+  let cabinets = 0;
+  for (const item of items) {
+    if (!hasSize(item) || item.kind === "unknown" || item.needsInput) return null;
+    if (item.leftIn < -tolerance || itemRight(item) > wallLengthIn + tolerance) return null;
+    if (item.kind === "base_cabinet") {
+      cabinets += 1;
+      if (item.heightIn == null || Math.abs(item.heightIn - 34.5) > 3 || (item.bottomIn ?? 0) > 2) return null;
+    } else if (item.kind === "wall_cabinet") {
+      cabinets += 1;
+      const hutch = isCounterStandingUpper(item, items);
+      if (item.heightIn == null || item.bottomIn == null || (!hutch && item.bottomIn < 48)) return null;
+      if (!near(item.heightIn, hutch ? TRUSTED_HUTCH_HEIGHTS_IN : FLIP_CATALOG_WALL_CABINET_HEIGHTS_IN, 2)) return null;
+      if (isOverApplianceBridgeLabel(item)) return null;
+    } else if (item.kind === "tall_cabinet") cabinets += 1;
+    else if (!TRUSTED_APPLIANCE_WIDTHS_IN[item.kind] && item.kind !== "window" && item.kind !== "door_opening" && item.kind !== "sink") return null;
+  }
+  if (cabinets < 2) return null;
+  const byLeft = (a: FlipPreparedItem, b: FlipPreparedItem) => (a.leftIn ?? 0) - (b.leftIn ?? 0);
+  const floorChains = trustedChains(items.filter((item) => TRUSTED_FLOOR_KINDS.has(item.kind)).sort(byLeft), tolerance);
+  const uppers = items.filter((item) => item.kind === "wall_cabinet").sort(byLeft);
+  const upperChains = trustedChains(uppers, tolerance);
+  if (!floorChains || !upperChains) return null;
+
+  const solved: SolvedSpan[] = [];
+  // A run starts at the wall or beside a 33 or 36 in corner cabinet, and may end there too.
+  const wallAnchors = [0, 33, 36, roundInches(wallLengthIn), roundInches(wallLengthIn - 33), roundInches(wallLengthIn - 36)];
+  for (const chain of floorChains) {
+    const spans = solveTrustedChain(chain, tolerance, wallAnchors);
+    if (!spans) return null;
+    solved.push(...spans);
+  }
+  const seams = Array.from(new Set(solved.flatMap((span) => [span.leftIn, roundInches(span.leftIn + span.widthIn)])));
+  const anchorsBy = (item: FlipPreparedItem) => [...seams].sort((a, b) => Math.abs(a - (item.leftIn ?? 0)) - Math.abs(b - (item.leftIn ?? 0)));
+  for (const chain of upperChains) {
+    const spans = solveTrustedChain(chain, tolerance, anchorsBy(chain[0]!));
+    if (!spans) return null;
+    solved.push(...spans);
+  }
+  const spanOf = new Map(solved.map((span) => [span.item, span]));
+  for (const item of items) {
+    if (spanOf.has(item) || item.kind === "window") continue;
+    // Hoods, microwaves and sinks sit over the piece below.
+    const below = solved.find((span) => span.item.kind !== "wall_cabinet" && Math.abs(span.leftIn - (item.leftIn ?? 0)) <= 2 * tolerance);
+    const sizes = trustedWidthsFor(item);
+    if (sizes && !near(item.widthIn!, sizes, tolerance * 1.5)) return null;
+    solved.push({ item, leftIn: below?.leftIn ?? item.leftIn!, widthIn: sizes ? nearestCatalogValue(item.widthIn!, sizes) : item.widthIn! });
+  }
+  for (const upper of uppers) {
+    const span = spanOf.get(upper)!;
+    const end = span.leftIn + span.widthIn;
+    for (const item of items) {
+      if (!hasSize(item)) continue;
+      if (item.kind === "window" && verticalOverlap(upper, item) > 0.25) {
+        const clearance = Math.max(item.leftIn - end, span.leftIn - itemRight(item));
+        if (clearance < WINDOW_TRIM_CLEARANCE_IN - 0.5 - tolerance) return null;
+      }
+      const other = spanOf.get(item);
+      if (other && (item.kind === "refrigerator" || item.kind === "tall_cabinet") && Math.min(end, other.leftIn + other.widthIn) - Math.max(span.leftIn, other.leftIn) > 0.5) return null;
+    }
+  }
+  // Two one-door boxes over one base are usually one two-door cabinet read twice.
+  for (let index = 1; index < uppers.length; index += 1) {
+    if (isSplitDoubleUpper(uppers[index - 1]!, uppers[index]!, items)) return null;
+  }
+  return solved;
+}
+
+/** True when both single-door uppers sit over one base, so there is no seam between them below. */
+function isSplitDoubleUpper(left: FlipPreparedItem, right: FlipPreparedItem, items: readonly FlipPreparedItem[]): boolean {
+  if (!isSingleDoorUpper(left) || !isSingleDoorUpper(right) || !hasSize(left) || !hasSize(right)) return false;
+  if (Math.abs(right.leftIn - itemRight(left)) > 1.75) return false;
+  const bases = items.filter((item) => item.kind === "base_cabinet" && hasSize(item));
+  if (hasBaseSeamAt(itemRight(left), items)) return false;
+  return bases.length === 0 || bases.some((base) => (base.leftIn ?? 0) <= left.leftIn + 1.5 && itemRight(base) >= itemRight(right) - 1.5);
+}
+
+function hasBaseSeamAt(positionIn: number, items: readonly FlipPreparedItem[]): boolean {
+  const row = items.filter((item) => item.kind === "base_cabinet" && hasSize(item));
+  return row.some((a) => Math.abs(itemRight(a) - positionIn) <= 1.5 && row.some((b) => b !== a && Math.abs((b.leftIn ?? 0) - positionIn) <= 1.5));
+}
+
+/** Apply solved sizes. Nothing is added, merged or dropped. */
+function settleTrustedReading(items: readonly FlipPreparedItem[], solved: readonly SolvedSpan[]): void {
+  const hutches = new Set(items.filter((item) => item.kind === "wall_cabinet" && isCounterStandingUpper(item, items)));
+  for (const { item, leftIn, widthIn } of solved) {
+    if (isLocked(item)) continue;
+    setWidth(item, widthIn);
+    item.leftIn = leftIn;
+    if (item.kind !== "wall_cabinet" || item.heightIn == null) continue;
+    const top = (item.bottomIn ?? 54) + item.heightIn;
+    item.heightIn = nearestCatalogValue(item.heightIn, hutches.has(item) ? TRUSTED_HUTCH_HEIGHTS_IN : FLIP_CATALOG_WALL_CABINET_HEIGHTS_IN);
+    item.bottomIn = hutches.has(item) ? 36 : roundInches(Math.abs((item.bottomIn ?? 54) - 54) <= 2 ? 54 : top - item.heightIn);
+  }
+}
+
 export function calibrateFlipKitchenDetection(
   input: FlipKitchenCalibrationInput,
 ): FlipKitchenCalibrationResult {
@@ -3457,6 +3668,23 @@ export function calibrateFlipKitchenDetection(
   wallLengthIn = expandPhotoEstimatedWallLength(items, wallLengthIn, tapeConfirmed, notes);
 
   const isAda = input.isAda === true;
+  const trusted = solveTrustedReading(items, wallLengthIn);
+  if (trusted) {
+    settleTrustedReading(items, trusted);
+    items = recoverMissingUppersOverNarrowBases(items, notes, input.wallHeightIn, true);
+    anchorStandardBaseHeights(items, [], isAda);
+    if (!tapeConfirmed) {
+      // Without a tape, a run that reaches the end of the wall measures the wall.
+      const runEnd = maxItemRightIn(items);
+      wallLengthIn = Math.abs(runEnd - wallLengthIn) <= trustedEdgeToleranceIn(wallLengthIn) * 1.5 ? runEnd : Math.max(wallLengthIn, runEnd);
+    }
+    matchHutchPair(items, wallLengthIn, tapeConfirmed, notes);
+    healHairlineOverlaps(items);
+    fitFrontsToCabinets(items);
+    flagUncertainCabinetSizes(items);
+    notes.push(TRUSTED_READING_NOTE);
+    return { items, notes, wallLengthIn };
+  }
   convertFalseWideFillers(items, notes);
   reclassifyAndLiftUpperCabinets(items, input.wallHeightIn, notes);
   items = keepCabinetsClearOfDoorOpenings(items, wallLengthIn, notes);

@@ -41,7 +41,7 @@ function run(walls: W[], cam: string, tape: boolean) {
   const q = CAMS[cam]!;
   const read = walls.map((w) => {
     const d = buildFlipWallDetection({ wall: { corners: q, ceilingHeightIn: 96, ceilingConfidence: .9, wallConfidence: .95, notes: [], estimatedWallLengthIn: w.length }, items: photo(w, q), fiducials: [], adjacentWalls: [], cameraAngle: "straight_on", isAngleShot: false, angleShotReason: "" } as never,
-      { wallLengthIn: tape ? w.length : undefined, suppliedCeilingHeightIn: 96, isAda: false, tapeConfirmed: tape, insideCorner90: walls.length > 1 } as never);
+      { wallLengthIn: tape ? w.length : undefined, suppliedCeilingHeightIn: 96, isAda: false, tapeConfirmed: tape } as never);
     return { id: w.id, kind: w.kind, label: w.label, photoCount: 1, lengthIn: tape ? w.length : d.estimatedWallLengthIn ?? d.tapeLengthIn, items: d.items.map((x, i) => ({ ...x, id: w.id * 100 + i })) };
   });
   const room = resolveFlipDesignerRoom(read as never); if (!room.ok) throw new Error(room.message);

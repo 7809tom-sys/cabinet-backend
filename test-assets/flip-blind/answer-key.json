@@ -1,0 +1,6777 @@
+[
+ {
+  "file": "picture-01.jpg",
+  "kitchen": "Straight 12 ft",
+  "shot": "front",
+  "room": {
+   "width": 144,
+   "depth": 120,
+   "ceilingHeight": 96
+  },
+  "outlets": 3,
+  "walls": [
+   {
+    "kind": "back",
+    "lengthIn": 144
+   }
+  ],
+  "answers": [
+   {
+    "code": "B24",
+    "wall": "top",
+    "offset": 0,
+    "width": 24,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "RANGE-30",
+    "wall": "top",
+    "offset": 24,
+    "width": 30,
+    "height": 36,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "B18",
+    "wall": "top",
+    "offset": 54,
+    "width": 18,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "B36",
+    "wall": "top",
+    "offset": 72,
+    "width": 36,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "DW-24",
+    "wall": "top",
+    "offset": 108,
+    "width": 24,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "B12",
+    "wall": "top",
+    "offset": 132,
+    "width": 12,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "W24",
+    "wall": "top",
+    "offset": 0,
+    "width": 24,
+    "height": 30,
+    "bottom": 54,
+    "visible": true
+   },
+   {
+    "code": "HOOD-30",
+    "wall": "top",
+    "offset": 24,
+    "width": 30,
+    "height": 18,
+    "bottom": 66,
+    "visible": true
+   },
+   {
+    "code": "W18",
+    "wall": "top",
+    "offset": 54,
+    "width": 18,
+    "height": 30,
+    "bottom": 54,
+    "visible": true
+   },
+   {
+    "code": "W24",
+    "wall": "top",
+    "offset": 108,
+    "width": 24,
+    "height": 30,
+    "bottom": 54,
+    "visible": true
+   }
+  ]
+ },
+ {
+  "file": "picture-02.jpg",
+  "kitchen": "Straight 12 ft",
+  "shot": "from-left",
+  "room": {
+   "width": 144,
+   "depth": 120,
+   "ceilingHeight": 96
+  },
+  "outlets": 3,
+  "walls": [
+   {
+    "kind": "back",
+    "lengthIn": 144
+   }
+  ],
+  "answers": [
+   {
+    "code": "B24",
+    "wall": "top",
+    "offset": 0,
+    "width": 24,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "RANGE-30",
+    "wall": "top",
+    "offset": 24,
+    "width": 30,
+    "height": 36,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "B18",
+    "wall": "top",
+    "offset": 54,
+    "width": 18,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "B36",
+    "wall": "top",
+    "offset": 72,
+    "width": 36,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "DW-24",
+    "wall": "top",
+    "offset": 108,
+    "width": 24,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "B12",
+    "wall": "top",
+    "offset": 132,
+    "width": 12,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "W24",
+    "wall": "top",
+    "offset": 0,
+    "width": 24,
+    "height": 30,
+    "bottom": 54,
+    "visible": true
+   },
+   {
+    "code": "HOOD-30",
+    "wall": "top",
+    "offset": 24,
+    "width": 30,
+    "height": 18,
+    "bottom": 66,
+    "visible": true
+   },
+   {
+    "code": "W18",
+    "wall": "top",
+    "offset": 54,
+    "width": 18,
+    "height": 30,
+    "bottom": 54,
+    "visible": true
+   },
+   {
+    "code": "W24",
+    "wall": "top",
+    "offset": 108,
+    "width": 24,
+    "height": 30,
+    "bottom": 54,
+    "visible": true
+   }
+  ]
+ },
+ {
+  "file": "picture-03.jpg",
+  "kitchen": "Straight 12 ft",
+  "shot": "from-right",
+  "room": {
+   "width": 144,
+   "depth": 120,
+   "ceilingHeight": 96
+  },
+  "outlets": 3,
+  "walls": [
+   {
+    "kind": "back",
+    "lengthIn": 144
+   }
+  ],
+  "answers": [
+   {
+    "code": "B24",
+    "wall": "top",
+    "offset": 0,
+    "width": 24,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "RANGE-30",
+    "wall": "top",
+    "offset": 24,
+    "width": 30,
+    "height": 36,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "B18",
+    "wall": "top",
+    "offset": 54,
+    "width": 18,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "B36",
+    "wall": "top",
+    "offset": 72,
+    "width": 36,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "DW-24",
+    "wall": "top",
+    "offset": 108,
+    "width": 24,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "B12",
+    "wall": "top",
+    "offset": 132,
+    "width": 12,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "W24",
+    "wall": "top",
+    "offset": 0,
+    "width": 24,
+    "height": 30,
+    "bottom": 54,
+    "visible": true
+   },
+   {
+    "code": "HOOD-30",
+    "wall": "top",
+    "offset": 24,
+    "width": 30,
+    "height": 18,
+    "bottom": 66,
+    "visible": true
+   },
+   {
+    "code": "W18",
+    "wall": "top",
+    "offset": 54,
+    "width": 18,
+    "height": 30,
+    "bottom": 54,
+    "visible": true
+   },
+   {
+    "code": "W24",
+    "wall": "top",
+    "offset": 108,
+    "width": 24,
+    "height": 30,
+    "bottom": 54,
+    "visible": true
+   }
+  ]
+ },
+ {
+  "file": "picture-04.jpg",
+  "kitchen": "Straight 12 ft",
+  "shot": "high",
+  "room": {
+   "width": 144,
+   "depth": 120,
+   "ceilingHeight": 96
+  },
+  "outlets": 3,
+  "walls": [
+   {
+    "kind": "back",
+    "lengthIn": 144
+   }
+  ],
+  "answers": [
+   {
+    "code": "B24",
+    "wall": "top",
+    "offset": 0,
+    "width": 24,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "RANGE-30",
+    "wall": "top",
+    "offset": 24,
+    "width": 30,
+    "height": 36,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "B18",
+    "wall": "top",
+    "offset": 54,
+    "width": 18,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "B36",
+    "wall": "top",
+    "offset": 72,
+    "width": 36,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "DW-24",
+    "wall": "top",
+    "offset": 108,
+    "width": 24,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "B12",
+    "wall": "top",
+    "offset": 132,
+    "width": 12,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "W24",
+    "wall": "top",
+    "offset": 0,
+    "width": 24,
+    "height": 30,
+    "bottom": 54,
+    "visible": true
+   },
+   {
+    "code": "HOOD-30",
+    "wall": "top",
+    "offset": 24,
+    "width": 30,
+    "height": 18,
+    "bottom": 66,
+    "visible": true
+   },
+   {
+    "code": "W18",
+    "wall": "top",
+    "offset": 54,
+    "width": 18,
+    "height": 30,
+    "bottom": 54,
+    "visible": true
+   },
+   {
+    "code": "W24",
+    "wall": "top",
+    "offset": 108,
+    "width": 24,
+    "height": 30,
+    "bottom": 54,
+    "visible": true
+   }
+  ]
+ },
+ {
+  "file": "picture-05.jpg",
+  "kitchen": "Straight 12 ft",
+  "shot": "phone",
+  "room": {
+   "width": 144,
+   "depth": 120,
+   "ceilingHeight": 96
+  },
+  "outlets": 3,
+  "walls": [
+   {
+    "kind": "back",
+    "lengthIn": 144
+   }
+  ],
+  "answers": [
+   {
+    "code": "B24",
+    "wall": "top",
+    "offset": 0,
+    "width": 24,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "RANGE-30",
+    "wall": "top",
+    "offset": 24,
+    "width": 30,
+    "height": 36,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "B18",
+    "wall": "top",
+    "offset": 54,
+    "width": 18,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "B36",
+    "wall": "top",
+    "offset": 72,
+    "width": 36,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "DW-24",
+    "wall": "top",
+    "offset": 108,
+    "width": 24,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "B12",
+    "wall": "top",
+    "offset": 132,
+    "width": 12,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "W24",
+    "wall": "top",
+    "offset": 0,
+    "width": 24,
+    "height": 30,
+    "bottom": 54,
+    "visible": true
+   },
+   {
+    "code": "HOOD-30",
+    "wall": "top",
+    "offset": 24,
+    "width": 30,
+    "height": 18,
+    "bottom": 66,
+    "visible": true
+   },
+   {
+    "code": "W18",
+    "wall": "top",
+    "offset": 54,
+    "width": 18,
+    "height": 30,
+    "bottom": 54,
+    "visible": true
+   },
+   {
+    "code": "W24",
+    "wall": "top",
+    "offset": 108,
+    "width": 24,
+    "height": 30,
+    "bottom": 54,
+    "visible": true
+   }
+  ]
+ },
+ {
+  "file": "picture-06.jpg",
+  "kitchen": "Straight with fridge",
+  "shot": "front",
+  "room": {
+   "width": 156,
+   "depth": 120,
+   "ceilingHeight": 96
+  },
+  "outlets": 2,
+  "walls": [
+   {
+    "kind": "back",
+    "lengthIn": 156
+   }
+  ],
+  "answers": [
+   {
+    "code": "B36",
+    "wall": "top",
+    "offset": 3,
+    "width": 36,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "RANGE-30",
+    "wall": "top",
+    "offset": 39,
+    "width": 30,
+    "height": 36,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "B15",
+    "wall": "top",
+    "offset": 69,
+    "width": 15,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "B33",
+    "wall": "top",
+    "offset": 84,
+    "width": 33,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "FRIDGE-36",
+    "wall": "top",
+    "offset": 120,
+    "width": 36,
+    "height": 70,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "W36",
+    "wall": "top",
+    "offset": 3,
+    "width": 36,
+    "height": 30,
+    "bottom": 54,
+    "visible": true
+   },
+   {
+    "code": "HOOD-30",
+    "wall": "top",
+    "offset": 39,
+    "width": 30,
+    "height": 18,
+    "bottom": 66,
+    "visible": true
+   },
+   {
+    "code": "W15",
+    "wall": "top",
+    "offset": 69,
+    "width": 15,
+    "height": 30,
+    "bottom": 54,
+    "visible": true
+   }
+  ]
+ },
+ {
+  "file": "picture-07.jpg",
+  "kitchen": "Straight with fridge",
+  "shot": "from-left",
+  "room": {
+   "width": 156,
+   "depth": 120,
+   "ceilingHeight": 96
+  },
+  "outlets": 2,
+  "walls": [
+   {
+    "kind": "back",
+    "lengthIn": 156
+   }
+  ],
+  "answers": [
+   {
+    "code": "B36",
+    "wall": "top",
+    "offset": 3,
+    "width": 36,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "RANGE-30",
+    "wall": "top",
+    "offset": 39,
+    "width": 30,
+    "height": 36,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "B15",
+    "wall": "top",
+    "offset": 69,
+    "width": 15,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "B33",
+    "wall": "top",
+    "offset": 84,
+    "width": 33,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "FRIDGE-36",
+    "wall": "top",
+    "offset": 120,
+    "width": 36,
+    "height": 70,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "W36",
+    "wall": "top",
+    "offset": 3,
+    "width": 36,
+    "height": 30,
+    "bottom": 54,
+    "visible": true
+   },
+   {
+    "code": "HOOD-30",
+    "wall": "top",
+    "offset": 39,
+    "width": 30,
+    "height": 18,
+    "bottom": 66,
+    "visible": true
+   },
+   {
+    "code": "W15",
+    "wall": "top",
+    "offset": 69,
+    "width": 15,
+    "height": 30,
+    "bottom": 54,
+    "visible": true
+   }
+  ]
+ },
+ {
+  "file": "picture-08.jpg",
+  "kitchen": "Straight with fridge",
+  "shot": "from-right",
+  "room": {
+   "width": 156,
+   "depth": 120,
+   "ceilingHeight": 96
+  },
+  "outlets": 2,
+  "walls": [
+   {
+    "kind": "back",
+    "lengthIn": 156
+   }
+  ],
+  "answers": [
+   {
+    "code": "B36",
+    "wall": "top",
+    "offset": 3,
+    "width": 36,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "RANGE-30",
+    "wall": "top",
+    "offset": 39,
+    "width": 30,
+    "height": 36,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "B15",
+    "wall": "top",
+    "offset": 69,
+    "width": 15,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "B33",
+    "wall": "top",
+    "offset": 84,
+    "width": 33,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "FRIDGE-36",
+    "wall": "top",
+    "offset": 120,
+    "width": 36,
+    "height": 70,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "W36",
+    "wall": "top",
+    "offset": 3,
+    "width": 36,
+    "height": 30,
+    "bottom": 54,
+    "visible": true
+   },
+   {
+    "code": "HOOD-30",
+    "wall": "top",
+    "offset": 39,
+    "width": 30,
+    "height": 18,
+    "bottom": 66,
+    "visible": true
+   },
+   {
+    "code": "W15",
+    "wall": "top",
+    "offset": 69,
+    "width": 15,
+    "height": 30,
+    "bottom": 54,
+    "visible": true
+   }
+  ]
+ },
+ {
+  "file": "picture-09.jpg",
+  "kitchen": "Straight with fridge",
+  "shot": "high",
+  "room": {
+   "width": 156,
+   "depth": 120,
+   "ceilingHeight": 96
+  },
+  "outlets": 2,
+  "walls": [
+   {
+    "kind": "back",
+    "lengthIn": 156
+   }
+  ],
+  "answers": [
+   {
+    "code": "B36",
+    "wall": "top",
+    "offset": 3,
+    "width": 36,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "RANGE-30",
+    "wall": "top",
+    "offset": 39,
+    "width": 30,
+    "height": 36,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "B15",
+    "wall": "top",
+    "offset": 69,
+    "width": 15,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "B33",
+    "wall": "top",
+    "offset": 84,
+    "width": 33,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "FRIDGE-36",
+    "wall": "top",
+    "offset": 120,
+    "width": 36,
+    "height": 70,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "W36",
+    "wall": "top",
+    "offset": 3,
+    "width": 36,
+    "height": 30,
+    "bottom": 54,
+    "visible": true
+   },
+   {
+    "code": "HOOD-30",
+    "wall": "top",
+    "offset": 39,
+    "width": 30,
+    "height": 18,
+    "bottom": 66,
+    "visible": true
+   },
+   {
+    "code": "W15",
+    "wall": "top",
+    "offset": 69,
+    "width": 15,
+    "height": 30,
+    "bottom": 54,
+    "visible": true
+   }
+  ]
+ },
+ {
+  "file": "picture-10.jpg",
+  "kitchen": "Straight with fridge",
+  "shot": "phone",
+  "room": {
+   "width": 156,
+   "depth": 120,
+   "ceilingHeight": 96
+  },
+  "outlets": 2,
+  "walls": [
+   {
+    "kind": "back",
+    "lengthIn": 156
+   }
+  ],
+  "answers": [
+   {
+    "code": "B36",
+    "wall": "top",
+    "offset": 3,
+    "width": 36,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "RANGE-30",
+    "wall": "top",
+    "offset": 39,
+    "width": 30,
+    "height": 36,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "B15",
+    "wall": "top",
+    "offset": 69,
+    "width": 15,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "B33",
+    "wall": "top",
+    "offset": 84,
+    "width": 33,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "FRIDGE-36",
+    "wall": "top",
+    "offset": 120,
+    "width": 36,
+    "height": 70,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "W36",
+    "wall": "top",
+    "offset": 3,
+    "width": 36,
+    "height": 30,
+    "bottom": 54,
+    "visible": true
+   },
+   {
+    "code": "HOOD-30",
+    "wall": "top",
+    "offset": 39,
+    "width": 30,
+    "height": 18,
+    "bottom": 66,
+    "visible": true
+   },
+   {
+    "code": "W15",
+    "wall": "top",
+    "offset": 69,
+    "width": 15,
+    "height": 30,
+    "bottom": 54,
+    "visible": true
+   }
+  ]
+ },
+ {
+  "file": "picture-11.jpg",
+  "kitchen": "Hutch wall",
+  "shot": "front",
+  "room": {
+   "width": 132,
+   "depth": 120,
+   "ceilingHeight": 96
+  },
+  "outlets": 3,
+  "walls": [
+   {
+    "kind": "back",
+    "lengthIn": 132
+   }
+  ],
+  "answers": [
+   {
+    "code": "B30",
+    "wall": "top",
+    "offset": 0,
+    "width": 30,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "B36",
+    "wall": "top",
+    "offset": 30,
+    "width": 36,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "B36",
+    "wall": "top",
+    "offset": 66,
+    "width": 36,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "B30",
+    "wall": "top",
+    "offset": 102,
+    "width": 30,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "W30",
+    "wall": "top",
+    "offset": 0,
+    "width": 30,
+    "height": 48,
+    "bottom": 36,
+    "visible": true
+   },
+   {
+    "code": "W30",
+    "wall": "top",
+    "offset": 102,
+    "width": 30,
+    "height": 48,
+    "bottom": 36,
+    "visible": true
+   }
+  ]
+ },
+ {
+  "file": "picture-12.jpg",
+  "kitchen": "Hutch wall",
+  "shot": "from-left",
+  "room": {
+   "width": 132,
+   "depth": 120,
+   "ceilingHeight": 96
+  },
+  "outlets": 3,
+  "walls": [
+   {
+    "kind": "back",
+    "lengthIn": 132
+   }
+  ],
+  "answers": [
+   {
+    "code": "B30",
+    "wall": "top",
+    "offset": 0,
+    "width": 30,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "B36",
+    "wall": "top",
+    "offset": 30,
+    "width": 36,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "B36",
+    "wall": "top",
+    "offset": 66,
+    "width": 36,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "B30",
+    "wall": "top",
+    "offset": 102,
+    "width": 30,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "W30",
+    "wall": "top",
+    "offset": 0,
+    "width": 30,
+    "height": 48,
+    "bottom": 36,
+    "visible": false
+   },
+   {
+    "code": "W30",
+    "wall": "top",
+    "offset": 102,
+    "width": 30,
+    "height": 48,
+    "bottom": 36,
+    "visible": true
+   }
+  ]
+ },
+ {
+  "file": "picture-13.jpg",
+  "kitchen": "Hutch wall",
+  "shot": "from-right",
+  "room": {
+   "width": 132,
+   "depth": 120,
+   "ceilingHeight": 96
+  },
+  "outlets": 3,
+  "walls": [
+   {
+    "kind": "back",
+    "lengthIn": 132
+   }
+  ],
+  "answers": [
+   {
+    "code": "B30",
+    "wall": "top",
+    "offset": 0,
+    "width": 30,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "B36",
+    "wall": "top",
+    "offset": 30,
+    "width": 36,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "B36",
+    "wall": "top",
+    "offset": 66,
+    "width": 36,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "B30",
+    "wall": "top",
+    "offset": 102,
+    "width": 30,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "W30",
+    "wall": "top",
+    "offset": 0,
+    "width": 30,
+    "height": 48,
+    "bottom": 36,
+    "visible": true
+   },
+   {
+    "code": "W30",
+    "wall": "top",
+    "offset": 102,
+    "width": 30,
+    "height": 48,
+    "bottom": 36,
+    "visible": false
+   }
+  ]
+ },
+ {
+  "file": "picture-14.jpg",
+  "kitchen": "Hutch wall",
+  "shot": "high",
+  "room": {
+   "width": 132,
+   "depth": 120,
+   "ceilingHeight": 96
+  },
+  "outlets": 3,
+  "walls": [
+   {
+    "kind": "back",
+    "lengthIn": 132
+   }
+  ],
+  "answers": [
+   {
+    "code": "B30",
+    "wall": "top",
+    "offset": 0,
+    "width": 30,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "B36",
+    "wall": "top",
+    "offset": 30,
+    "width": 36,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "B36",
+    "wall": "top",
+    "offset": 66,
+    "width": 36,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "B30",
+    "wall": "top",
+    "offset": 102,
+    "width": 30,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "W30",
+    "wall": "top",
+    "offset": 0,
+    "width": 30,
+    "height": 48,
+    "bottom": 36,
+    "visible": true
+   },
+   {
+    "code": "W30",
+    "wall": "top",
+    "offset": 102,
+    "width": 30,
+    "height": 48,
+    "bottom": 36,
+    "visible": true
+   }
+  ]
+ },
+ {
+  "file": "picture-15.jpg",
+  "kitchen": "Hutch wall",
+  "shot": "phone",
+  "room": {
+   "width": 132,
+   "depth": 120,
+   "ceilingHeight": 96
+  },
+  "outlets": 3,
+  "walls": [
+   {
+    "kind": "back",
+    "lengthIn": 132
+   }
+  ],
+  "answers": [
+   {
+    "code": "B30",
+    "wall": "top",
+    "offset": 0,
+    "width": 30,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "B36",
+    "wall": "top",
+    "offset": 30,
+    "width": 36,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "B36",
+    "wall": "top",
+    "offset": 66,
+    "width": 36,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "B30",
+    "wall": "top",
+    "offset": 102,
+    "width": 30,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "W30",
+    "wall": "top",
+    "offset": 0,
+    "width": 30,
+    "height": 48,
+    "bottom": 36,
+    "visible": true
+   },
+   {
+    "code": "W30",
+    "wall": "top",
+    "offset": 102,
+    "width": 30,
+    "height": 48,
+    "bottom": 36,
+    "visible": true
+   }
+  ]
+ },
+ {
+  "file": "picture-16.jpg",
+  "kitchen": "L right",
+  "shot": "front",
+  "room": {
+   "width": 144,
+   "depth": 120,
+   "ceilingHeight": 96
+  },
+  "outlets": 5,
+  "walls": [
+   {
+    "kind": "back",
+    "lengthIn": 144
+   },
+   {
+    "kind": "right",
+    "lengthIn": 120
+   }
+  ],
+  "answers": [
+   {
+    "code": "B30",
+    "wall": "top",
+    "offset": 0,
+    "width": 30,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "RANGE-30",
+    "wall": "top",
+    "offset": 30,
+    "width": 30,
+    "height": 36,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "B24",
+    "wall": "top",
+    "offset": 60,
+    "width": 24,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "B24",
+    "wall": "top",
+    "offset": 84,
+    "width": 24,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "ERB36",
+    "wall": "right",
+    "offset": 0,
+    "width": 36,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "W30",
+    "wall": "top",
+    "offset": 0,
+    "width": 30,
+    "height": 30,
+    "bottom": 54,
+    "visible": true
+   },
+   {
+    "code": "HOOD-30",
+    "wall": "top",
+    "offset": 30,
+    "width": 30,
+    "height": 18,
+    "bottom": 66,
+    "visible": true
+   },
+   {
+    "code": "W24",
+    "wall": "top",
+    "offset": 60,
+    "width": 24,
+    "height": 30,
+    "bottom": 54,
+    "visible": true
+   },
+   {
+    "code": "W24",
+    "wall": "top",
+    "offset": 84,
+    "width": 24,
+    "height": 30,
+    "bottom": 54,
+    "visible": true
+   },
+   {
+    "code": "B36",
+    "wall": "right",
+    "offset": 36,
+    "width": 36,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "DW-24",
+    "wall": "right",
+    "offset": 72,
+    "width": 24,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "B24",
+    "wall": "right",
+    "offset": 96,
+    "width": 24,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "W24",
+    "wall": "right",
+    "offset": 96,
+    "width": 24,
+    "height": 30,
+    "bottom": 54,
+    "visible": false
+   }
+  ]
+ },
+ {
+  "file": "picture-17.jpg",
+  "kitchen": "L right",
+  "shot": "from-left",
+  "room": {
+   "width": 144,
+   "depth": 120,
+   "ceilingHeight": 96
+  },
+  "outlets": 5,
+  "walls": [
+   {
+    "kind": "back",
+    "lengthIn": 144
+   },
+   {
+    "kind": "right",
+    "lengthIn": 120
+   }
+  ],
+  "answers": [
+   {
+    "code": "B30",
+    "wall": "top",
+    "offset": 0,
+    "width": 30,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "RANGE-30",
+    "wall": "top",
+    "offset": 30,
+    "width": 30,
+    "height": 36,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "B24",
+    "wall": "top",
+    "offset": 60,
+    "width": 24,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "B24",
+    "wall": "top",
+    "offset": 84,
+    "width": 24,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "ERB36",
+    "wall": "right",
+    "offset": 0,
+    "width": 36,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "W30",
+    "wall": "top",
+    "offset": 0,
+    "width": 30,
+    "height": 30,
+    "bottom": 54,
+    "visible": true
+   },
+   {
+    "code": "HOOD-30",
+    "wall": "top",
+    "offset": 30,
+    "width": 30,
+    "height": 18,
+    "bottom": 66,
+    "visible": true
+   },
+   {
+    "code": "W24",
+    "wall": "top",
+    "offset": 60,
+    "width": 24,
+    "height": 30,
+    "bottom": 54,
+    "visible": true
+   },
+   {
+    "code": "W24",
+    "wall": "top",
+    "offset": 84,
+    "width": 24,
+    "height": 30,
+    "bottom": 54,
+    "visible": true
+   },
+   {
+    "code": "B36",
+    "wall": "right",
+    "offset": 36,
+    "width": 36,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "DW-24",
+    "wall": "right",
+    "offset": 72,
+    "width": 24,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "B24",
+    "wall": "right",
+    "offset": 96,
+    "width": 24,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "W24",
+    "wall": "right",
+    "offset": 96,
+    "width": 24,
+    "height": 30,
+    "bottom": 54,
+    "visible": false
+   }
+  ]
+ },
+ {
+  "file": "picture-18.jpg",
+  "kitchen": "L right",
+  "shot": "from-right",
+  "room": {
+   "width": 144,
+   "depth": 120,
+   "ceilingHeight": 96
+  },
+  "outlets": 5,
+  "walls": [
+   {
+    "kind": "back",
+    "lengthIn": 144
+   },
+   {
+    "kind": "right",
+    "lengthIn": 120
+   }
+  ],
+  "answers": [
+   {
+    "code": "B30",
+    "wall": "top",
+    "offset": 0,
+    "width": 30,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "RANGE-30",
+    "wall": "top",
+    "offset": 30,
+    "width": 30,
+    "height": 36,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "B24",
+    "wall": "top",
+    "offset": 60,
+    "width": 24,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "B24",
+    "wall": "top",
+    "offset": 84,
+    "width": 24,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "ERB36",
+    "wall": "right",
+    "offset": 0,
+    "width": 36,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "W30",
+    "wall": "top",
+    "offset": 0,
+    "width": 30,
+    "height": 30,
+    "bottom": 54,
+    "visible": true
+   },
+   {
+    "code": "HOOD-30",
+    "wall": "top",
+    "offset": 30,
+    "width": 30,
+    "height": 18,
+    "bottom": 66,
+    "visible": true
+   },
+   {
+    "code": "W24",
+    "wall": "top",
+    "offset": 60,
+    "width": 24,
+    "height": 30,
+    "bottom": 54,
+    "visible": true
+   },
+   {
+    "code": "W24",
+    "wall": "top",
+    "offset": 84,
+    "width": 24,
+    "height": 30,
+    "bottom": 54,
+    "visible": true
+   },
+   {
+    "code": "B36",
+    "wall": "right",
+    "offset": 36,
+    "width": 36,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "DW-24",
+    "wall": "right",
+    "offset": 72,
+    "width": 24,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "B24",
+    "wall": "right",
+    "offset": 96,
+    "width": 24,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "W24",
+    "wall": "right",
+    "offset": 96,
+    "width": 24,
+    "height": 30,
+    "bottom": 54,
+    "visible": false
+   }
+  ]
+ },
+ {
+  "file": "picture-19.jpg",
+  "kitchen": "L right",
+  "shot": "high",
+  "room": {
+   "width": 144,
+   "depth": 120,
+   "ceilingHeight": 96
+  },
+  "outlets": 5,
+  "walls": [
+   {
+    "kind": "back",
+    "lengthIn": 144
+   },
+   {
+    "kind": "right",
+    "lengthIn": 120
+   }
+  ],
+  "answers": [
+   {
+    "code": "B30",
+    "wall": "top",
+    "offset": 0,
+    "width": 30,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "RANGE-30",
+    "wall": "top",
+    "offset": 30,
+    "width": 30,
+    "height": 36,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "B24",
+    "wall": "top",
+    "offset": 60,
+    "width": 24,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "B24",
+    "wall": "top",
+    "offset": 84,
+    "width": 24,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "ERB36",
+    "wall": "right",
+    "offset": 0,
+    "width": 36,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "W30",
+    "wall": "top",
+    "offset": 0,
+    "width": 30,
+    "height": 30,
+    "bottom": 54,
+    "visible": true
+   },
+   {
+    "code": "HOOD-30",
+    "wall": "top",
+    "offset": 30,
+    "width": 30,
+    "height": 18,
+    "bottom": 66,
+    "visible": true
+   },
+   {
+    "code": "W24",
+    "wall": "top",
+    "offset": 60,
+    "width": 24,
+    "height": 30,
+    "bottom": 54,
+    "visible": true
+   },
+   {
+    "code": "W24",
+    "wall": "top",
+    "offset": 84,
+    "width": 24,
+    "height": 30,
+    "bottom": 54,
+    "visible": true
+   },
+   {
+    "code": "B36",
+    "wall": "right",
+    "offset": 36,
+    "width": 36,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "DW-24",
+    "wall": "right",
+    "offset": 72,
+    "width": 24,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "B24",
+    "wall": "right",
+    "offset": 96,
+    "width": 24,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "W24",
+    "wall": "right",
+    "offset": 96,
+    "width": 24,
+    "height": 30,
+    "bottom": 54,
+    "visible": false
+   }
+  ]
+ },
+ {
+  "file": "picture-20.jpg",
+  "kitchen": "L right",
+  "shot": "phone",
+  "room": {
+   "width": 144,
+   "depth": 120,
+   "ceilingHeight": 96
+  },
+  "outlets": 5,
+  "walls": [
+   {
+    "kind": "back",
+    "lengthIn": 144
+   },
+   {
+    "kind": "right",
+    "lengthIn": 120
+   }
+  ],
+  "answers": [
+   {
+    "code": "B30",
+    "wall": "top",
+    "offset": 0,
+    "width": 30,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "RANGE-30",
+    "wall": "top",
+    "offset": 30,
+    "width": 30,
+    "height": 36,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "B24",
+    "wall": "top",
+    "offset": 60,
+    "width": 24,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "B24",
+    "wall": "top",
+    "offset": 84,
+    "width": 24,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "ERB36",
+    "wall": "right",
+    "offset": 0,
+    "width": 36,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "W30",
+    "wall": "top",
+    "offset": 0,
+    "width": 30,
+    "height": 30,
+    "bottom": 54,
+    "visible": true
+   },
+   {
+    "code": "HOOD-30",
+    "wall": "top",
+    "offset": 30,
+    "width": 30,
+    "height": 18,
+    "bottom": 66,
+    "visible": true
+   },
+   {
+    "code": "W24",
+    "wall": "top",
+    "offset": 60,
+    "width": 24,
+    "height": 30,
+    "bottom": 54,
+    "visible": true
+   },
+   {
+    "code": "W24",
+    "wall": "top",
+    "offset": 84,
+    "width": 24,
+    "height": 30,
+    "bottom": 54,
+    "visible": true
+   },
+   {
+    "code": "B36",
+    "wall": "right",
+    "offset": 36,
+    "width": 36,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "DW-24",
+    "wall": "right",
+    "offset": 72,
+    "width": 24,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "B24",
+    "wall": "right",
+    "offset": 96,
+    "width": 24,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "W24",
+    "wall": "right",
+    "offset": 96,
+    "width": 24,
+    "height": 30,
+    "bottom": 54,
+    "visible": false
+   }
+  ]
+ },
+ {
+  "file": "picture-21.jpg",
+  "kitchen": "L left",
+  "shot": "front",
+  "room": {
+   "width": 138,
+   "depth": 126,
+   "ceilingHeight": 96
+  },
+  "outlets": 6,
+  "walls": [
+   {
+    "kind": "back",
+    "lengthIn": 138
+   },
+   {
+    "kind": "left",
+    "lengthIn": 126
+   }
+  ],
+  "answers": [
+   {
+    "code": "ERB36",
+    "wall": "top",
+    "offset": 0,
+    "width": 36,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "B21",
+    "wall": "top",
+    "offset": 36,
+    "width": 21,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "RANGE-30",
+    "wall": "top",
+    "offset": 57,
+    "width": 30,
+    "height": 36,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "B15",
+    "wall": "top",
+    "offset": 87,
+    "width": 15,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "B36",
+    "wall": "top",
+    "offset": 102,
+    "width": 36,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "W21",
+    "wall": "top",
+    "offset": 36,
+    "width": 21,
+    "height": 30,
+    "bottom": 54,
+    "visible": true
+   },
+   {
+    "code": "HOOD-30",
+    "wall": "top",
+    "offset": 57,
+    "width": 30,
+    "height": 18,
+    "bottom": 66,
+    "visible": true
+   },
+   {
+    "code": "W15",
+    "wall": "top",
+    "offset": 87,
+    "width": 15,
+    "height": 30,
+    "bottom": 54,
+    "visible": true
+   },
+   {
+    "code": "W36",
+    "wall": "top",
+    "offset": 102,
+    "width": 36,
+    "height": 30,
+    "bottom": 54,
+    "visible": true
+   },
+   {
+    "code": "B30",
+    "wall": "left",
+    "offset": 96,
+    "width": 30,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "DW-24",
+    "wall": "left",
+    "offset": 72,
+    "width": 24,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "B36",
+    "wall": "left",
+    "offset": 36,
+    "width": 36,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "W30",
+    "wall": "left",
+    "offset": 96,
+    "width": 30,
+    "height": 30,
+    "bottom": 54,
+    "visible": false
+   }
+  ]
+ },
+ {
+  "file": "picture-22.jpg",
+  "kitchen": "L left",
+  "shot": "from-left",
+  "room": {
+   "width": 138,
+   "depth": 126,
+   "ceilingHeight": 96
+  },
+  "outlets": 6,
+  "walls": [
+   {
+    "kind": "back",
+    "lengthIn": 138
+   },
+   {
+    "kind": "left",
+    "lengthIn": 126
+   }
+  ],
+  "answers": [
+   {
+    "code": "ERB36",
+    "wall": "top",
+    "offset": 0,
+    "width": 36,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "B21",
+    "wall": "top",
+    "offset": 36,
+    "width": 21,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "RANGE-30",
+    "wall": "top",
+    "offset": 57,
+    "width": 30,
+    "height": 36,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "B15",
+    "wall": "top",
+    "offset": 87,
+    "width": 15,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "B36",
+    "wall": "top",
+    "offset": 102,
+    "width": 36,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "W21",
+    "wall": "top",
+    "offset": 36,
+    "width": 21,
+    "height": 30,
+    "bottom": 54,
+    "visible": true
+   },
+   {
+    "code": "HOOD-30",
+    "wall": "top",
+    "offset": 57,
+    "width": 30,
+    "height": 18,
+    "bottom": 66,
+    "visible": true
+   },
+   {
+    "code": "W15",
+    "wall": "top",
+    "offset": 87,
+    "width": 15,
+    "height": 30,
+    "bottom": 54,
+    "visible": true
+   },
+   {
+    "code": "W36",
+    "wall": "top",
+    "offset": 102,
+    "width": 36,
+    "height": 30,
+    "bottom": 54,
+    "visible": true
+   },
+   {
+    "code": "B30",
+    "wall": "left",
+    "offset": 96,
+    "width": 30,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "DW-24",
+    "wall": "left",
+    "offset": 72,
+    "width": 24,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "B36",
+    "wall": "left",
+    "offset": 36,
+    "width": 36,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "W30",
+    "wall": "left",
+    "offset": 96,
+    "width": 30,
+    "height": 30,
+    "bottom": 54,
+    "visible": false
+   }
+  ]
+ },
+ {
+  "file": "picture-23.jpg",
+  "kitchen": "L left",
+  "shot": "from-right",
+  "room": {
+   "width": 138,
+   "depth": 126,
+   "ceilingHeight": 96
+  },
+  "outlets": 6,
+  "walls": [
+   {
+    "kind": "back",
+    "lengthIn": 138
+   },
+   {
+    "kind": "left",
+    "lengthIn": 126
+   }
+  ],
+  "answers": [
+   {
+    "code": "ERB36",
+    "wall": "top",
+    "offset": 0,
+    "width": 36,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "B21",
+    "wall": "top",
+    "offset": 36,
+    "width": 21,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "RANGE-30",
+    "wall": "top",
+    "offset": 57,
+    "width": 30,
+    "height": 36,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "B15",
+    "wall": "top",
+    "offset": 87,
+    "width": 15,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "B36",
+    "wall": "top",
+    "offset": 102,
+    "width": 36,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "W21",
+    "wall": "top",
+    "offset": 36,
+    "width": 21,
+    "height": 30,
+    "bottom": 54,
+    "visible": true
+   },
+   {
+    "code": "HOOD-30",
+    "wall": "top",
+    "offset": 57,
+    "width": 30,
+    "height": 18,
+    "bottom": 66,
+    "visible": true
+   },
+   {
+    "code": "W15",
+    "wall": "top",
+    "offset": 87,
+    "width": 15,
+    "height": 30,
+    "bottom": 54,
+    "visible": true
+   },
+   {
+    "code": "W36",
+    "wall": "top",
+    "offset": 102,
+    "width": 36,
+    "height": 30,
+    "bottom": 54,
+    "visible": true
+   },
+   {
+    "code": "B30",
+    "wall": "left",
+    "offset": 96,
+    "width": 30,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "DW-24",
+    "wall": "left",
+    "offset": 72,
+    "width": 24,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "B36",
+    "wall": "left",
+    "offset": 36,
+    "width": 36,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "W30",
+    "wall": "left",
+    "offset": 96,
+    "width": 30,
+    "height": 30,
+    "bottom": 54,
+    "visible": false
+   }
+  ]
+ },
+ {
+  "file": "picture-24.jpg",
+  "kitchen": "L left",
+  "shot": "high",
+  "room": {
+   "width": 138,
+   "depth": 126,
+   "ceilingHeight": 96
+  },
+  "outlets": 6,
+  "walls": [
+   {
+    "kind": "back",
+    "lengthIn": 138
+   },
+   {
+    "kind": "left",
+    "lengthIn": 126
+   }
+  ],
+  "answers": [
+   {
+    "code": "ERB36",
+    "wall": "top",
+    "offset": 0,
+    "width": 36,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "B21",
+    "wall": "top",
+    "offset": 36,
+    "width": 21,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "RANGE-30",
+    "wall": "top",
+    "offset": 57,
+    "width": 30,
+    "height": 36,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "B15",
+    "wall": "top",
+    "offset": 87,
+    "width": 15,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "B36",
+    "wall": "top",
+    "offset": 102,
+    "width": 36,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "W21",
+    "wall": "top",
+    "offset": 36,
+    "width": 21,
+    "height": 30,
+    "bottom": 54,
+    "visible": true
+   },
+   {
+    "code": "HOOD-30",
+    "wall": "top",
+    "offset": 57,
+    "width": 30,
+    "height": 18,
+    "bottom": 66,
+    "visible": true
+   },
+   {
+    "code": "W15",
+    "wall": "top",
+    "offset": 87,
+    "width": 15,
+    "height": 30,
+    "bottom": 54,
+    "visible": true
+   },
+   {
+    "code": "W36",
+    "wall": "top",
+    "offset": 102,
+    "width": 36,
+    "height": 30,
+    "bottom": 54,
+    "visible": true
+   },
+   {
+    "code": "B30",
+    "wall": "left",
+    "offset": 96,
+    "width": 30,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "DW-24",
+    "wall": "left",
+    "offset": 72,
+    "width": 24,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "B36",
+    "wall": "left",
+    "offset": 36,
+    "width": 36,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "W30",
+    "wall": "left",
+    "offset": 96,
+    "width": 30,
+    "height": 30,
+    "bottom": 54,
+    "visible": false
+   }
+  ]
+ },
+ {
+  "file": "picture-25.jpg",
+  "kitchen": "L left",
+  "shot": "phone",
+  "room": {
+   "width": 138,
+   "depth": 126,
+   "ceilingHeight": 96
+  },
+  "outlets": 6,
+  "walls": [
+   {
+    "kind": "back",
+    "lengthIn": 138
+   },
+   {
+    "kind": "left",
+    "lengthIn": 126
+   }
+  ],
+  "answers": [
+   {
+    "code": "ERB36",
+    "wall": "top",
+    "offset": 0,
+    "width": 36,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "B21",
+    "wall": "top",
+    "offset": 36,
+    "width": 21,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "RANGE-30",
+    "wall": "top",
+    "offset": 57,
+    "width": 30,
+    "height": 36,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "B15",
+    "wall": "top",
+    "offset": 87,
+    "width": 15,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "B36",
+    "wall": "top",
+    "offset": 102,
+    "width": 36,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "W21",
+    "wall": "top",
+    "offset": 36,
+    "width": 21,
+    "height": 30,
+    "bottom": 54,
+    "visible": true
+   },
+   {
+    "code": "HOOD-30",
+    "wall": "top",
+    "offset": 57,
+    "width": 30,
+    "height": 18,
+    "bottom": 66,
+    "visible": true
+   },
+   {
+    "code": "W15",
+    "wall": "top",
+    "offset": 87,
+    "width": 15,
+    "height": 30,
+    "bottom": 54,
+    "visible": true
+   },
+   {
+    "code": "W36",
+    "wall": "top",
+    "offset": 102,
+    "width": 36,
+    "height": 30,
+    "bottom": 54,
+    "visible": true
+   },
+   {
+    "code": "B30",
+    "wall": "left",
+    "offset": 96,
+    "width": 30,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "DW-24",
+    "wall": "left",
+    "offset": 72,
+    "width": 24,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "B36",
+    "wall": "left",
+    "offset": 36,
+    "width": 36,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "W30",
+    "wall": "left",
+    "offset": 96,
+    "width": 30,
+    "height": 30,
+    "bottom": 54,
+    "visible": false
+   }
+  ]
+ },
+ {
+  "file": "picture-26.jpg",
+  "kitchen": "L right with ERB33",
+  "shot": "front",
+  "room": {
+   "width": 135,
+   "depth": 114,
+   "ceilingHeight": 96
+  },
+  "outlets": 5,
+  "walls": [
+   {
+    "kind": "back",
+    "lengthIn": 135
+   },
+   {
+    "kind": "right",
+    "lengthIn": 114
+   }
+  ],
+  "answers": [
+   {
+    "code": "T24",
+    "wall": "top",
+    "offset": 0,
+    "width": 24,
+    "height": 84,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "B18",
+    "wall": "top",
+    "offset": 24,
+    "width": 18,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "RANGE-30",
+    "wall": "top",
+    "offset": 42,
+    "width": 30,
+    "height": 36,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "B30",
+    "wall": "top",
+    "offset": 72,
+    "width": 30,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "ERB33",
+    "wall": "right",
+    "offset": 0,
+    "width": 33,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "W18",
+    "wall": "top",
+    "offset": 24,
+    "width": 18,
+    "height": 30,
+    "bottom": 54,
+    "visible": true
+   },
+   {
+    "code": "HOOD-30",
+    "wall": "top",
+    "offset": 42,
+    "width": 30,
+    "height": 18,
+    "bottom": 66,
+    "visible": true
+   },
+   {
+    "code": "W30",
+    "wall": "top",
+    "offset": 72,
+    "width": 30,
+    "height": 30,
+    "bottom": 54,
+    "visible": true
+   },
+   {
+    "code": "DW-24",
+    "wall": "right",
+    "offset": 33,
+    "width": 24,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "B36",
+    "wall": "right",
+    "offset": 57,
+    "width": 36,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "B21",
+    "wall": "right",
+    "offset": 93,
+    "width": 21,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "W21",
+    "wall": "right",
+    "offset": 93,
+    "width": 21,
+    "height": 30,
+    "bottom": 54,
+    "visible": false
+   }
+  ]
+ },
+ {
+  "file": "picture-27.jpg",
+  "kitchen": "L right with ERB33",
+  "shot": "from-left",
+  "room": {
+   "width": 135,
+   "depth": 114,
+   "ceilingHeight": 96
+  },
+  "outlets": 5,
+  "walls": [
+   {
+    "kind": "back",
+    "lengthIn": 135
+   },
+   {
+    "kind": "right",
+    "lengthIn": 114
+   }
+  ],
+  "answers": [
+   {
+    "code": "T24",
+    "wall": "top",
+    "offset": 0,
+    "width": 24,
+    "height": 84,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "B18",
+    "wall": "top",
+    "offset": 24,
+    "width": 18,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "RANGE-30",
+    "wall": "top",
+    "offset": 42,
+    "width": 30,
+    "height": 36,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "B30",
+    "wall": "top",
+    "offset": 72,
+    "width": 30,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "ERB33",
+    "wall": "right",
+    "offset": 0,
+    "width": 33,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "W18",
+    "wall": "top",
+    "offset": 24,
+    "width": 18,
+    "height": 30,
+    "bottom": 54,
+    "visible": true
+   },
+   {
+    "code": "HOOD-30",
+    "wall": "top",
+    "offset": 42,
+    "width": 30,
+    "height": 18,
+    "bottom": 66,
+    "visible": true
+   },
+   {
+    "code": "W30",
+    "wall": "top",
+    "offset": 72,
+    "width": 30,
+    "height": 30,
+    "bottom": 54,
+    "visible": true
+   },
+   {
+    "code": "DW-24",
+    "wall": "right",
+    "offset": 33,
+    "width": 24,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "B36",
+    "wall": "right",
+    "offset": 57,
+    "width": 36,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "B21",
+    "wall": "right",
+    "offset": 93,
+    "width": 21,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "W21",
+    "wall": "right",
+    "offset": 93,
+    "width": 21,
+    "height": 30,
+    "bottom": 54,
+    "visible": false
+   }
+  ]
+ },
+ {
+  "file": "picture-28.jpg",
+  "kitchen": "L right with ERB33",
+  "shot": "from-right",
+  "room": {
+   "width": 135,
+   "depth": 114,
+   "ceilingHeight": 96
+  },
+  "outlets": 5,
+  "walls": [
+   {
+    "kind": "back",
+    "lengthIn": 135
+   },
+   {
+    "kind": "right",
+    "lengthIn": 114
+   }
+  ],
+  "answers": [
+   {
+    "code": "T24",
+    "wall": "top",
+    "offset": 0,
+    "width": 24,
+    "height": 84,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "B18",
+    "wall": "top",
+    "offset": 24,
+    "width": 18,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "RANGE-30",
+    "wall": "top",
+    "offset": 42,
+    "width": 30,
+    "height": 36,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "B30",
+    "wall": "top",
+    "offset": 72,
+    "width": 30,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "ERB33",
+    "wall": "right",
+    "offset": 0,
+    "width": 33,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "W18",
+    "wall": "top",
+    "offset": 24,
+    "width": 18,
+    "height": 30,
+    "bottom": 54,
+    "visible": true
+   },
+   {
+    "code": "HOOD-30",
+    "wall": "top",
+    "offset": 42,
+    "width": 30,
+    "height": 18,
+    "bottom": 66,
+    "visible": true
+   },
+   {
+    "code": "W30",
+    "wall": "top",
+    "offset": 72,
+    "width": 30,
+    "height": 30,
+    "bottom": 54,
+    "visible": true
+   },
+   {
+    "code": "DW-24",
+    "wall": "right",
+    "offset": 33,
+    "width": 24,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "B36",
+    "wall": "right",
+    "offset": 57,
+    "width": 36,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "B21",
+    "wall": "right",
+    "offset": 93,
+    "width": 21,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "W21",
+    "wall": "right",
+    "offset": 93,
+    "width": 21,
+    "height": 30,
+    "bottom": 54,
+    "visible": false
+   }
+  ]
+ },
+ {
+  "file": "picture-29.jpg",
+  "kitchen": "L right with ERB33",
+  "shot": "high",
+  "room": {
+   "width": 135,
+   "depth": 114,
+   "ceilingHeight": 96
+  },
+  "outlets": 5,
+  "walls": [
+   {
+    "kind": "back",
+    "lengthIn": 135
+   },
+   {
+    "kind": "right",
+    "lengthIn": 114
+   }
+  ],
+  "answers": [
+   {
+    "code": "T24",
+    "wall": "top",
+    "offset": 0,
+    "width": 24,
+    "height": 84,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "B18",
+    "wall": "top",
+    "offset": 24,
+    "width": 18,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "RANGE-30",
+    "wall": "top",
+    "offset": 42,
+    "width": 30,
+    "height": 36,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "B30",
+    "wall": "top",
+    "offset": 72,
+    "width": 30,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "ERB33",
+    "wall": "right",
+    "offset": 0,
+    "width": 33,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "W18",
+    "wall": "top",
+    "offset": 24,
+    "width": 18,
+    "height": 30,
+    "bottom": 54,
+    "visible": true
+   },
+   {
+    "code": "HOOD-30",
+    "wall": "top",
+    "offset": 42,
+    "width": 30,
+    "height": 18,
+    "bottom": 66,
+    "visible": true
+   },
+   {
+    "code": "W30",
+    "wall": "top",
+    "offset": 72,
+    "width": 30,
+    "height": 30,
+    "bottom": 54,
+    "visible": true
+   },
+   {
+    "code": "DW-24",
+    "wall": "right",
+    "offset": 33,
+    "width": 24,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "B36",
+    "wall": "right",
+    "offset": 57,
+    "width": 36,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "B21",
+    "wall": "right",
+    "offset": 93,
+    "width": 21,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "W21",
+    "wall": "right",
+    "offset": 93,
+    "width": 21,
+    "height": 30,
+    "bottom": 54,
+    "visible": false
+   }
+  ]
+ },
+ {
+  "file": "picture-30.jpg",
+  "kitchen": "L right with ERB33",
+  "shot": "phone",
+  "room": {
+   "width": 135,
+   "depth": 114,
+   "ceilingHeight": 96
+  },
+  "outlets": 5,
+  "walls": [
+   {
+    "kind": "back",
+    "lengthIn": 135
+   },
+   {
+    "kind": "right",
+    "lengthIn": 114
+   }
+  ],
+  "answers": [
+   {
+    "code": "T24",
+    "wall": "top",
+    "offset": 0,
+    "width": 24,
+    "height": 84,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "B18",
+    "wall": "top",
+    "offset": 24,
+    "width": 18,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "RANGE-30",
+    "wall": "top",
+    "offset": 42,
+    "width": 30,
+    "height": 36,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "B30",
+    "wall": "top",
+    "offset": 72,
+    "width": 30,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "ERB33",
+    "wall": "right",
+    "offset": 0,
+    "width": 33,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "W18",
+    "wall": "top",
+    "offset": 24,
+    "width": 18,
+    "height": 30,
+    "bottom": 54,
+    "visible": true
+   },
+   {
+    "code": "HOOD-30",
+    "wall": "top",
+    "offset": 42,
+    "width": 30,
+    "height": 18,
+    "bottom": 66,
+    "visible": true
+   },
+   {
+    "code": "W30",
+    "wall": "top",
+    "offset": 72,
+    "width": 30,
+    "height": 30,
+    "bottom": 54,
+    "visible": true
+   },
+   {
+    "code": "DW-24",
+    "wall": "right",
+    "offset": 33,
+    "width": 24,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "B36",
+    "wall": "right",
+    "offset": 57,
+    "width": 36,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "B21",
+    "wall": "right",
+    "offset": 93,
+    "width": 21,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "W21",
+    "wall": "right",
+    "offset": 93,
+    "width": 21,
+    "height": 30,
+    "bottom": 54,
+    "visible": false
+   }
+  ]
+ },
+ {
+  "file": "picture-31.jpg",
+  "kitchen": "L left with fridge",
+  "shot": "front",
+  "room": {
+   "width": 150,
+   "depth": 111,
+   "ceilingHeight": 96
+  },
+  "outlets": 4,
+  "walls": [
+   {
+    "kind": "back",
+    "lengthIn": 150
+   },
+   {
+    "kind": "left",
+    "lengthIn": 111
+   }
+  ],
+  "answers": [
+   {
+    "code": "ERB36",
+    "wall": "top",
+    "offset": 0,
+    "width": 36,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "B36",
+    "wall": "top",
+    "offset": 36,
+    "width": 36,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "DW-24",
+    "wall": "top",
+    "offset": 72,
+    "width": 24,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "B15",
+    "wall": "top",
+    "offset": 96,
+    "width": 15,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "FRIDGE-36",
+    "wall": "top",
+    "offset": 111,
+    "width": 36,
+    "height": 70,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "W15",
+    "wall": "top",
+    "offset": 96,
+    "width": 15,
+    "height": 30,
+    "bottom": 54,
+    "visible": true
+   },
+   {
+    "code": "B24",
+    "wall": "left",
+    "offset": 87,
+    "width": 24,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "RANGE-30",
+    "wall": "left",
+    "offset": 57,
+    "width": 30,
+    "height": 36,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "B21",
+    "wall": "left",
+    "offset": 36,
+    "width": 21,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "W24",
+    "wall": "left",
+    "offset": 87,
+    "width": 24,
+    "height": 30,
+    "bottom": 54,
+    "visible": false
+   },
+   {
+    "code": "HOOD-30",
+    "wall": "left",
+    "offset": 57,
+    "width": 30,
+    "height": 18,
+    "bottom": 66,
+    "visible": false
+   },
+   {
+    "code": "W21",
+    "wall": "left",
+    "offset": 36,
+    "width": 21,
+    "height": 30,
+    "bottom": 54,
+    "visible": true
+   }
+  ]
+ },
+ {
+  "file": "picture-32.jpg",
+  "kitchen": "L left with fridge",
+  "shot": "from-left",
+  "room": {
+   "width": 150,
+   "depth": 111,
+   "ceilingHeight": 96
+  },
+  "outlets": 4,
+  "walls": [
+   {
+    "kind": "back",
+    "lengthIn": 150
+   },
+   {
+    "kind": "left",
+    "lengthIn": 111
+   }
+  ],
+  "answers": [
+   {
+    "code": "ERB36",
+    "wall": "top",
+    "offset": 0,
+    "width": 36,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "B36",
+    "wall": "top",
+    "offset": 36,
+    "width": 36,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "DW-24",
+    "wall": "top",
+    "offset": 72,
+    "width": 24,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "B15",
+    "wall": "top",
+    "offset": 96,
+    "width": 15,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "FRIDGE-36",
+    "wall": "top",
+    "offset": 111,
+    "width": 36,
+    "height": 70,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "W15",
+    "wall": "top",
+    "offset": 96,
+    "width": 15,
+    "height": 30,
+    "bottom": 54,
+    "visible": true
+   },
+   {
+    "code": "B24",
+    "wall": "left",
+    "offset": 87,
+    "width": 24,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "RANGE-30",
+    "wall": "left",
+    "offset": 57,
+    "width": 30,
+    "height": 36,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "B21",
+    "wall": "left",
+    "offset": 36,
+    "width": 21,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "W24",
+    "wall": "left",
+    "offset": 87,
+    "width": 24,
+    "height": 30,
+    "bottom": 54,
+    "visible": false
+   },
+   {
+    "code": "HOOD-30",
+    "wall": "left",
+    "offset": 57,
+    "width": 30,
+    "height": 18,
+    "bottom": 66,
+    "visible": false
+   },
+   {
+    "code": "W21",
+    "wall": "left",
+    "offset": 36,
+    "width": 21,
+    "height": 30,
+    "bottom": 54,
+    "visible": false
+   }
+  ]
+ },
+ {
+  "file": "picture-33.jpg",
+  "kitchen": "L left with fridge",
+  "shot": "from-right",
+  "room": {
+   "width": 150,
+   "depth": 111,
+   "ceilingHeight": 96
+  },
+  "outlets": 4,
+  "walls": [
+   {
+    "kind": "back",
+    "lengthIn": 150
+   },
+   {
+    "kind": "left",
+    "lengthIn": 111
+   }
+  ],
+  "answers": [
+   {
+    "code": "ERB36",
+    "wall": "top",
+    "offset": 0,
+    "width": 36,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "B36",
+    "wall": "top",
+    "offset": 36,
+    "width": 36,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "DW-24",
+    "wall": "top",
+    "offset": 72,
+    "width": 24,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "B15",
+    "wall": "top",
+    "offset": 96,
+    "width": 15,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "FRIDGE-36",
+    "wall": "top",
+    "offset": 111,
+    "width": 36,
+    "height": 70,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "W15",
+    "wall": "top",
+    "offset": 96,
+    "width": 15,
+    "height": 30,
+    "bottom": 54,
+    "visible": true
+   },
+   {
+    "code": "B24",
+    "wall": "left",
+    "offset": 87,
+    "width": 24,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "RANGE-30",
+    "wall": "left",
+    "offset": 57,
+    "width": 30,
+    "height": 36,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "B21",
+    "wall": "left",
+    "offset": 36,
+    "width": 21,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "W24",
+    "wall": "left",
+    "offset": 87,
+    "width": 24,
+    "height": 30,
+    "bottom": 54,
+    "visible": false
+   },
+   {
+    "code": "HOOD-30",
+    "wall": "left",
+    "offset": 57,
+    "width": 30,
+    "height": 18,
+    "bottom": 66,
+    "visible": true
+   },
+   {
+    "code": "W21",
+    "wall": "left",
+    "offset": 36,
+    "width": 21,
+    "height": 30,
+    "bottom": 54,
+    "visible": true
+   }
+  ]
+ },
+ {
+  "file": "picture-34.jpg",
+  "kitchen": "L left with fridge",
+  "shot": "high",
+  "room": {
+   "width": 150,
+   "depth": 111,
+   "ceilingHeight": 96
+  },
+  "outlets": 4,
+  "walls": [
+   {
+    "kind": "back",
+    "lengthIn": 150
+   },
+   {
+    "kind": "left",
+    "lengthIn": 111
+   }
+  ],
+  "answers": [
+   {
+    "code": "ERB36",
+    "wall": "top",
+    "offset": 0,
+    "width": 36,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "B36",
+    "wall": "top",
+    "offset": 36,
+    "width": 36,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "DW-24",
+    "wall": "top",
+    "offset": 72,
+    "width": 24,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "B15",
+    "wall": "top",
+    "offset": 96,
+    "width": 15,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "FRIDGE-36",
+    "wall": "top",
+    "offset": 111,
+    "width": 36,
+    "height": 70,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "W15",
+    "wall": "top",
+    "offset": 96,
+    "width": 15,
+    "height": 30,
+    "bottom": 54,
+    "visible": true
+   },
+   {
+    "code": "B24",
+    "wall": "left",
+    "offset": 87,
+    "width": 24,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "RANGE-30",
+    "wall": "left",
+    "offset": 57,
+    "width": 30,
+    "height": 36,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "B21",
+    "wall": "left",
+    "offset": 36,
+    "width": 21,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "W24",
+    "wall": "left",
+    "offset": 87,
+    "width": 24,
+    "height": 30,
+    "bottom": 54,
+    "visible": false
+   },
+   {
+    "code": "HOOD-30",
+    "wall": "left",
+    "offset": 57,
+    "width": 30,
+    "height": 18,
+    "bottom": 66,
+    "visible": false
+   },
+   {
+    "code": "W21",
+    "wall": "left",
+    "offset": 36,
+    "width": 21,
+    "height": 30,
+    "bottom": 54,
+    "visible": false
+   }
+  ]
+ },
+ {
+  "file": "picture-35.jpg",
+  "kitchen": "L left with fridge",
+  "shot": "phone",
+  "room": {
+   "width": 150,
+   "depth": 111,
+   "ceilingHeight": 96
+  },
+  "outlets": 4,
+  "walls": [
+   {
+    "kind": "back",
+    "lengthIn": 150
+   },
+   {
+    "kind": "left",
+    "lengthIn": 111
+   }
+  ],
+  "answers": [
+   {
+    "code": "ERB36",
+    "wall": "top",
+    "offset": 0,
+    "width": 36,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "B36",
+    "wall": "top",
+    "offset": 36,
+    "width": 36,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "DW-24",
+    "wall": "top",
+    "offset": 72,
+    "width": 24,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "B15",
+    "wall": "top",
+    "offset": 96,
+    "width": 15,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "FRIDGE-36",
+    "wall": "top",
+    "offset": 111,
+    "width": 36,
+    "height": 70,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "W15",
+    "wall": "top",
+    "offset": 96,
+    "width": 15,
+    "height": 30,
+    "bottom": 54,
+    "visible": true
+   },
+   {
+    "code": "B24",
+    "wall": "left",
+    "offset": 87,
+    "width": 24,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "RANGE-30",
+    "wall": "left",
+    "offset": 57,
+    "width": 30,
+    "height": 36,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "B21",
+    "wall": "left",
+    "offset": 36,
+    "width": 21,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "W24",
+    "wall": "left",
+    "offset": 87,
+    "width": 24,
+    "height": 30,
+    "bottom": 54,
+    "visible": false
+   },
+   {
+    "code": "HOOD-30",
+    "wall": "left",
+    "offset": 57,
+    "width": 30,
+    "height": 18,
+    "bottom": 66,
+    "visible": false
+   },
+   {
+    "code": "W21",
+    "wall": "left",
+    "offset": 36,
+    "width": 21,
+    "height": 30,
+    "bottom": 54,
+    "visible": true
+   }
+  ]
+ },
+ {
+  "file": "picture-36.jpg",
+  "kitchen": "U equal",
+  "shot": "front",
+  "room": {
+   "width": 156,
+   "depth": 120,
+   "ceilingHeight": 96
+  },
+  "outlets": 8,
+  "walls": [
+   {
+    "kind": "back",
+    "lengthIn": 156
+   },
+   {
+    "kind": "left",
+    "lengthIn": 120
+   },
+   {
+    "kind": "right",
+    "lengthIn": 120
+   }
+  ],
+  "answers": [
+   {
+    "code": "ERB36",
+    "wall": "top",
+    "offset": 0,
+    "width": 36,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "B24",
+    "wall": "top",
+    "offset": 36,
+    "width": 24,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "B36",
+    "wall": "top",
+    "offset": 60,
+    "width": 36,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "DW-24",
+    "wall": "top",
+    "offset": 96,
+    "width": 24,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "ERB36",
+    "wall": "right",
+    "offset": 0,
+    "width": 36,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "W24",
+    "wall": "top",
+    "offset": 36,
+    "width": 24,
+    "height": 30,
+    "bottom": 54,
+    "visible": true
+   },
+   {
+    "code": "W24",
+    "wall": "top",
+    "offset": 96,
+    "width": 24,
+    "height": 30,
+    "bottom": 54,
+    "visible": true
+   },
+   {
+    "code": "B30",
+    "wall": "left",
+    "offset": 90,
+    "width": 30,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "RANGE-30",
+    "wall": "left",
+    "offset": 60,
+    "width": 30,
+    "height": 36,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "B24",
+    "wall": "left",
+    "offset": 36,
+    "width": 24,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "W30",
+    "wall": "left",
+    "offset": 90,
+    "width": 30,
+    "height": 30,
+    "bottom": 54,
+    "visible": false
+   },
+   {
+    "code": "HOOD-30",
+    "wall": "left",
+    "offset": 60,
+    "width": 30,
+    "height": 18,
+    "bottom": 66,
+    "visible": false
+   },
+   {
+    "code": "W24",
+    "wall": "left",
+    "offset": 36,
+    "width": 24,
+    "height": 30,
+    "bottom": 54,
+    "visible": true
+   },
+   {
+    "code": "B30",
+    "wall": "right",
+    "offset": 36,
+    "width": 30,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "B18",
+    "wall": "right",
+    "offset": 66,
+    "width": 18,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "B36",
+    "wall": "right",
+    "offset": 84,
+    "width": 36,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "W30",
+    "wall": "right",
+    "offset": 36,
+    "width": 30,
+    "height": 30,
+    "bottom": 54,
+    "visible": true
+   },
+   {
+    "code": "W18",
+    "wall": "right",
+    "offset": 66,
+    "width": 18,
+    "height": 30,
+    "bottom": 54,
+    "visible": false
+   },
+   {
+    "code": "W36",
+    "wall": "right",
+    "offset": 84,
+    "width": 36,
+    "height": 30,
+    "bottom": 54,
+    "visible": false
+   }
+  ]
+ },
+ {
+  "file": "picture-37.jpg",
+  "kitchen": "U equal",
+  "shot": "from-left",
+  "room": {
+   "width": 156,
+   "depth": 120,
+   "ceilingHeight": 96
+  },
+  "outlets": 8,
+  "walls": [
+   {
+    "kind": "back",
+    "lengthIn": 156
+   },
+   {
+    "kind": "left",
+    "lengthIn": 120
+   },
+   {
+    "kind": "right",
+    "lengthIn": 120
+   }
+  ],
+  "answers": [
+   {
+    "code": "ERB36",
+    "wall": "top",
+    "offset": 0,
+    "width": 36,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "B24",
+    "wall": "top",
+    "offset": 36,
+    "width": 24,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "B36",
+    "wall": "top",
+    "offset": 60,
+    "width": 36,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "DW-24",
+    "wall": "top",
+    "offset": 96,
+    "width": 24,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "ERB36",
+    "wall": "right",
+    "offset": 0,
+    "width": 36,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "W24",
+    "wall": "top",
+    "offset": 36,
+    "width": 24,
+    "height": 30,
+    "bottom": 54,
+    "visible": true
+   },
+   {
+    "code": "W24",
+    "wall": "top",
+    "offset": 96,
+    "width": 24,
+    "height": 30,
+    "bottom": 54,
+    "visible": true
+   },
+   {
+    "code": "B30",
+    "wall": "left",
+    "offset": 90,
+    "width": 30,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "RANGE-30",
+    "wall": "left",
+    "offset": 60,
+    "width": 30,
+    "height": 36,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "B24",
+    "wall": "left",
+    "offset": 36,
+    "width": 24,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "W30",
+    "wall": "left",
+    "offset": 90,
+    "width": 30,
+    "height": 30,
+    "bottom": 54,
+    "visible": false
+   },
+   {
+    "code": "HOOD-30",
+    "wall": "left",
+    "offset": 60,
+    "width": 30,
+    "height": 18,
+    "bottom": 66,
+    "visible": false
+   },
+   {
+    "code": "W24",
+    "wall": "left",
+    "offset": 36,
+    "width": 24,
+    "height": 30,
+    "bottom": 54,
+    "visible": false
+   },
+   {
+    "code": "B30",
+    "wall": "right",
+    "offset": 36,
+    "width": 30,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "B18",
+    "wall": "right",
+    "offset": 66,
+    "width": 18,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "B36",
+    "wall": "right",
+    "offset": 84,
+    "width": 36,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "W30",
+    "wall": "right",
+    "offset": 36,
+    "width": 30,
+    "height": 30,
+    "bottom": 54,
+    "visible": true
+   },
+   {
+    "code": "W18",
+    "wall": "right",
+    "offset": 66,
+    "width": 18,
+    "height": 30,
+    "bottom": 54,
+    "visible": true
+   },
+   {
+    "code": "W36",
+    "wall": "right",
+    "offset": 84,
+    "width": 36,
+    "height": 30,
+    "bottom": 54,
+    "visible": false
+   }
+  ]
+ },
+ {
+  "file": "picture-38.jpg",
+  "kitchen": "U equal",
+  "shot": "from-right",
+  "room": {
+   "width": 156,
+   "depth": 120,
+   "ceilingHeight": 96
+  },
+  "outlets": 8,
+  "walls": [
+   {
+    "kind": "back",
+    "lengthIn": 156
+   },
+   {
+    "kind": "left",
+    "lengthIn": 120
+   },
+   {
+    "kind": "right",
+    "lengthIn": 120
+   }
+  ],
+  "answers": [
+   {
+    "code": "ERB36",
+    "wall": "top",
+    "offset": 0,
+    "width": 36,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "B24",
+    "wall": "top",
+    "offset": 36,
+    "width": 24,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "B36",
+    "wall": "top",
+    "offset": 60,
+    "width": 36,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "DW-24",
+    "wall": "top",
+    "offset": 96,
+    "width": 24,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "ERB36",
+    "wall": "right",
+    "offset": 0,
+    "width": 36,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "W24",
+    "wall": "top",
+    "offset": 36,
+    "width": 24,
+    "height": 30,
+    "bottom": 54,
+    "visible": true
+   },
+   {
+    "code": "W24",
+    "wall": "top",
+    "offset": 96,
+    "width": 24,
+    "height": 30,
+    "bottom": 54,
+    "visible": true
+   },
+   {
+    "code": "B30",
+    "wall": "left",
+    "offset": 90,
+    "width": 30,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "RANGE-30",
+    "wall": "left",
+    "offset": 60,
+    "width": 30,
+    "height": 36,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "B24",
+    "wall": "left",
+    "offset": 36,
+    "width": 24,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "W30",
+    "wall": "left",
+    "offset": 90,
+    "width": 30,
+    "height": 30,
+    "bottom": 54,
+    "visible": false
+   },
+   {
+    "code": "HOOD-30",
+    "wall": "left",
+    "offset": 60,
+    "width": 30,
+    "height": 18,
+    "bottom": 66,
+    "visible": true
+   },
+   {
+    "code": "W24",
+    "wall": "left",
+    "offset": 36,
+    "width": 24,
+    "height": 30,
+    "bottom": 54,
+    "visible": true
+   },
+   {
+    "code": "B30",
+    "wall": "right",
+    "offset": 36,
+    "width": 30,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "B18",
+    "wall": "right",
+    "offset": 66,
+    "width": 18,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "B36",
+    "wall": "right",
+    "offset": 84,
+    "width": 36,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "W30",
+    "wall": "right",
+    "offset": 36,
+    "width": 30,
+    "height": 30,
+    "bottom": 54,
+    "visible": false
+   },
+   {
+    "code": "W18",
+    "wall": "right",
+    "offset": 66,
+    "width": 18,
+    "height": 30,
+    "bottom": 54,
+    "visible": false
+   },
+   {
+    "code": "W36",
+    "wall": "right",
+    "offset": 84,
+    "width": 36,
+    "height": 30,
+    "bottom": 54,
+    "visible": false
+   }
+  ]
+ },
+ {
+  "file": "picture-39.jpg",
+  "kitchen": "U equal",
+  "shot": "high",
+  "room": {
+   "width": 156,
+   "depth": 120,
+   "ceilingHeight": 96
+  },
+  "outlets": 8,
+  "walls": [
+   {
+    "kind": "back",
+    "lengthIn": 156
+   },
+   {
+    "kind": "left",
+    "lengthIn": 120
+   },
+   {
+    "kind": "right",
+    "lengthIn": 120
+   }
+  ],
+  "answers": [
+   {
+    "code": "ERB36",
+    "wall": "top",
+    "offset": 0,
+    "width": 36,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "B24",
+    "wall": "top",
+    "offset": 36,
+    "width": 24,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "B36",
+    "wall": "top",
+    "offset": 60,
+    "width": 36,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "DW-24",
+    "wall": "top",
+    "offset": 96,
+    "width": 24,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "ERB36",
+    "wall": "right",
+    "offset": 0,
+    "width": 36,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "W24",
+    "wall": "top",
+    "offset": 36,
+    "width": 24,
+    "height": 30,
+    "bottom": 54,
+    "visible": true
+   },
+   {
+    "code": "W24",
+    "wall": "top",
+    "offset": 96,
+    "width": 24,
+    "height": 30,
+    "bottom": 54,
+    "visible": true
+   },
+   {
+    "code": "B30",
+    "wall": "left",
+    "offset": 90,
+    "width": 30,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "RANGE-30",
+    "wall": "left",
+    "offset": 60,
+    "width": 30,
+    "height": 36,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "B24",
+    "wall": "left",
+    "offset": 36,
+    "width": 24,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "W30",
+    "wall": "left",
+    "offset": 90,
+    "width": 30,
+    "height": 30,
+    "bottom": 54,
+    "visible": false
+   },
+   {
+    "code": "HOOD-30",
+    "wall": "left",
+    "offset": 60,
+    "width": 30,
+    "height": 18,
+    "bottom": 66,
+    "visible": false
+   },
+   {
+    "code": "W24",
+    "wall": "left",
+    "offset": 36,
+    "width": 24,
+    "height": 30,
+    "bottom": 54,
+    "visible": false
+   },
+   {
+    "code": "B30",
+    "wall": "right",
+    "offset": 36,
+    "width": 30,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "B18",
+    "wall": "right",
+    "offset": 66,
+    "width": 18,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "B36",
+    "wall": "right",
+    "offset": 84,
+    "width": 36,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "W30",
+    "wall": "right",
+    "offset": 36,
+    "width": 30,
+    "height": 30,
+    "bottom": 54,
+    "visible": true
+   },
+   {
+    "code": "W18",
+    "wall": "right",
+    "offset": 66,
+    "width": 18,
+    "height": 30,
+    "bottom": 54,
+    "visible": false
+   },
+   {
+    "code": "W36",
+    "wall": "right",
+    "offset": 84,
+    "width": 36,
+    "height": 30,
+    "bottom": 54,
+    "visible": false
+   }
+  ]
+ },
+ {
+  "file": "picture-40.jpg",
+  "kitchen": "U equal",
+  "shot": "phone",
+  "room": {
+   "width": 156,
+   "depth": 120,
+   "ceilingHeight": 96
+  },
+  "outlets": 8,
+  "walls": [
+   {
+    "kind": "back",
+    "lengthIn": 156
+   },
+   {
+    "kind": "left",
+    "lengthIn": 120
+   },
+   {
+    "kind": "right",
+    "lengthIn": 120
+   }
+  ],
+  "answers": [
+   {
+    "code": "ERB36",
+    "wall": "top",
+    "offset": 0,
+    "width": 36,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "B24",
+    "wall": "top",
+    "offset": 36,
+    "width": 24,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "B36",
+    "wall": "top",
+    "offset": 60,
+    "width": 36,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "DW-24",
+    "wall": "top",
+    "offset": 96,
+    "width": 24,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "ERB36",
+    "wall": "right",
+    "offset": 0,
+    "width": 36,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "W24",
+    "wall": "top",
+    "offset": 36,
+    "width": 24,
+    "height": 30,
+    "bottom": 54,
+    "visible": true
+   },
+   {
+    "code": "W24",
+    "wall": "top",
+    "offset": 96,
+    "width": 24,
+    "height": 30,
+    "bottom": 54,
+    "visible": true
+   },
+   {
+    "code": "B30",
+    "wall": "left",
+    "offset": 90,
+    "width": 30,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "RANGE-30",
+    "wall": "left",
+    "offset": 60,
+    "width": 30,
+    "height": 36,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "B24",
+    "wall": "left",
+    "offset": 36,
+    "width": 24,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "W30",
+    "wall": "left",
+    "offset": 90,
+    "width": 30,
+    "height": 30,
+    "bottom": 54,
+    "visible": false
+   },
+   {
+    "code": "HOOD-30",
+    "wall": "left",
+    "offset": 60,
+    "width": 30,
+    "height": 18,
+    "bottom": 66,
+    "visible": false
+   },
+   {
+    "code": "W24",
+    "wall": "left",
+    "offset": 36,
+    "width": 24,
+    "height": 30,
+    "bottom": 54,
+    "visible": true
+   },
+   {
+    "code": "B30",
+    "wall": "right",
+    "offset": 36,
+    "width": 30,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "B18",
+    "wall": "right",
+    "offset": 66,
+    "width": 18,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "B36",
+    "wall": "right",
+    "offset": 84,
+    "width": 36,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "W30",
+    "wall": "right",
+    "offset": 36,
+    "width": 30,
+    "height": 30,
+    "bottom": 54,
+    "visible": true
+   },
+   {
+    "code": "W18",
+    "wall": "right",
+    "offset": 66,
+    "width": 18,
+    "height": 30,
+    "bottom": 54,
+    "visible": false
+   },
+   {
+    "code": "W36",
+    "wall": "right",
+    "offset": 84,
+    "width": 36,
+    "height": 30,
+    "bottom": 54,
+    "visible": false
+   }
+  ]
+ },
+ {
+  "file": "picture-41.jpg",
+  "kitchen": "U uneven",
+  "shot": "front",
+  "room": {
+   "width": 144,
+   "depth": 132,
+   "ceilingHeight": 96
+  },
+  "outlets": 7,
+  "walls": [
+   {
+    "kind": "back",
+    "lengthIn": 144
+   },
+   {
+    "kind": "left",
+    "lengthIn": 132
+   },
+   {
+    "kind": "right",
+    "lengthIn": 105
+   }
+  ],
+  "answers": [
+   {
+    "code": "ERB36",
+    "wall": "top",
+    "offset": 0,
+    "width": 36,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "B36",
+    "wall": "top",
+    "offset": 36,
+    "width": 36,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "B12",
+    "wall": "top",
+    "offset": 72,
+    "width": 12,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "DW-24",
+    "wall": "top",
+    "offset": 84,
+    "width": 24,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "ERB36",
+    "wall": "right",
+    "offset": 0,
+    "width": 36,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "W12",
+    "wall": "top",
+    "offset": 72,
+    "width": 12,
+    "height": 30,
+    "bottom": 54,
+    "visible": true
+   },
+   {
+    "code": "W24",
+    "wall": "top",
+    "offset": 84,
+    "width": 24,
+    "height": 30,
+    "bottom": 54,
+    "visible": true
+   },
+   {
+    "code": "T24",
+    "wall": "left",
+    "offset": 108,
+    "width": 24,
+    "height": 84,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "B27",
+    "wall": "left",
+    "offset": 81,
+    "width": 27,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "B24",
+    "wall": "left",
+    "offset": 57,
+    "width": 24,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "B21",
+    "wall": "left",
+    "offset": 36,
+    "width": 21,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "W27",
+    "wall": "left",
+    "offset": 81,
+    "width": 27,
+    "height": 30,
+    "bottom": 54,
+    "visible": false
+   },
+   {
+    "code": "W24",
+    "wall": "left",
+    "offset": 57,
+    "width": 24,
+    "height": 30,
+    "bottom": 54,
+    "visible": true
+   },
+   {
+    "code": "W21",
+    "wall": "left",
+    "offset": 36,
+    "width": 21,
+    "height": 30,
+    "bottom": 54,
+    "visible": false
+   },
+   {
+    "code": "B18",
+    "wall": "right",
+    "offset": 36,
+    "width": 18,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "RANGE-30",
+    "wall": "right",
+    "offset": 54,
+    "width": 30,
+    "height": 36,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "B21",
+    "wall": "right",
+    "offset": 84,
+    "width": 21,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "W18",
+    "wall": "right",
+    "offset": 36,
+    "width": 18,
+    "height": 30,
+    "bottom": 54,
+    "visible": true
+   },
+   {
+    "code": "HOOD-30",
+    "wall": "right",
+    "offset": 54,
+    "width": 30,
+    "height": 18,
+    "bottom": 66,
+    "visible": true
+   },
+   {
+    "code": "W21",
+    "wall": "right",
+    "offset": 84,
+    "width": 21,
+    "height": 30,
+    "bottom": 54,
+    "visible": false
+   }
+  ]
+ },
+ {
+  "file": "picture-42.jpg",
+  "kitchen": "U uneven",
+  "shot": "from-left",
+  "room": {
+   "width": 144,
+   "depth": 132,
+   "ceilingHeight": 96
+  },
+  "outlets": 7,
+  "walls": [
+   {
+    "kind": "back",
+    "lengthIn": 144
+   },
+   {
+    "kind": "left",
+    "lengthIn": 132
+   },
+   {
+    "kind": "right",
+    "lengthIn": 105
+   }
+  ],
+  "answers": [
+   {
+    "code": "ERB36",
+    "wall": "top",
+    "offset": 0,
+    "width": 36,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "B36",
+    "wall": "top",
+    "offset": 36,
+    "width": 36,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "B12",
+    "wall": "top",
+    "offset": 72,
+    "width": 12,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "DW-24",
+    "wall": "top",
+    "offset": 84,
+    "width": 24,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "ERB36",
+    "wall": "right",
+    "offset": 0,
+    "width": 36,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "W12",
+    "wall": "top",
+    "offset": 72,
+    "width": 12,
+    "height": 30,
+    "bottom": 54,
+    "visible": true
+   },
+   {
+    "code": "W24",
+    "wall": "top",
+    "offset": 84,
+    "width": 24,
+    "height": 30,
+    "bottom": 54,
+    "visible": true
+   },
+   {
+    "code": "T24",
+    "wall": "left",
+    "offset": 108,
+    "width": 24,
+    "height": 84,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "B27",
+    "wall": "left",
+    "offset": 81,
+    "width": 27,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "B24",
+    "wall": "left",
+    "offset": 57,
+    "width": 24,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "B21",
+    "wall": "left",
+    "offset": 36,
+    "width": 21,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "W27",
+    "wall": "left",
+    "offset": 81,
+    "width": 27,
+    "height": 30,
+    "bottom": 54,
+    "visible": false
+   },
+   {
+    "code": "W24",
+    "wall": "left",
+    "offset": 57,
+    "width": 24,
+    "height": 30,
+    "bottom": 54,
+    "visible": false
+   },
+   {
+    "code": "W21",
+    "wall": "left",
+    "offset": 36,
+    "width": 21,
+    "height": 30,
+    "bottom": 54,
+    "visible": false
+   },
+   {
+    "code": "B18",
+    "wall": "right",
+    "offset": 36,
+    "width": 18,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "RANGE-30",
+    "wall": "right",
+    "offset": 54,
+    "width": 30,
+    "height": 36,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "B21",
+    "wall": "right",
+    "offset": 84,
+    "width": 21,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "W18",
+    "wall": "right",
+    "offset": 36,
+    "width": 18,
+    "height": 30,
+    "bottom": 54,
+    "visible": true
+   },
+   {
+    "code": "HOOD-30",
+    "wall": "right",
+    "offset": 54,
+    "width": 30,
+    "height": 18,
+    "bottom": 66,
+    "visible": true
+   },
+   {
+    "code": "W21",
+    "wall": "right",
+    "offset": 84,
+    "width": 21,
+    "height": 30,
+    "bottom": 54,
+    "visible": true
+   }
+  ]
+ },
+ {
+  "file": "picture-43.jpg",
+  "kitchen": "U uneven",
+  "shot": "from-right",
+  "room": {
+   "width": 144,
+   "depth": 132,
+   "ceilingHeight": 96
+  },
+  "outlets": 7,
+  "walls": [
+   {
+    "kind": "back",
+    "lengthIn": 144
+   },
+   {
+    "kind": "left",
+    "lengthIn": 132
+   },
+   {
+    "kind": "right",
+    "lengthIn": 105
+   }
+  ],
+  "answers": [
+   {
+    "code": "ERB36",
+    "wall": "top",
+    "offset": 0,
+    "width": 36,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "B36",
+    "wall": "top",
+    "offset": 36,
+    "width": 36,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "B12",
+    "wall": "top",
+    "offset": 72,
+    "width": 12,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "DW-24",
+    "wall": "top",
+    "offset": 84,
+    "width": 24,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "ERB36",
+    "wall": "right",
+    "offset": 0,
+    "width": 36,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "W12",
+    "wall": "top",
+    "offset": 72,
+    "width": 12,
+    "height": 30,
+    "bottom": 54,
+    "visible": true
+   },
+   {
+    "code": "W24",
+    "wall": "top",
+    "offset": 84,
+    "width": 24,
+    "height": 30,
+    "bottom": 54,
+    "visible": true
+   },
+   {
+    "code": "T24",
+    "wall": "left",
+    "offset": 108,
+    "width": 24,
+    "height": 84,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "B27",
+    "wall": "left",
+    "offset": 81,
+    "width": 27,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "B24",
+    "wall": "left",
+    "offset": 57,
+    "width": 24,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "B21",
+    "wall": "left",
+    "offset": 36,
+    "width": 21,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "W27",
+    "wall": "left",
+    "offset": 81,
+    "width": 27,
+    "height": 30,
+    "bottom": 54,
+    "visible": true
+   },
+   {
+    "code": "W24",
+    "wall": "left",
+    "offset": 57,
+    "width": 24,
+    "height": 30,
+    "bottom": 54,
+    "visible": true
+   },
+   {
+    "code": "W21",
+    "wall": "left",
+    "offset": 36,
+    "width": 21,
+    "height": 30,
+    "bottom": 54,
+    "visible": true
+   },
+   {
+    "code": "B18",
+    "wall": "right",
+    "offset": 36,
+    "width": 18,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "RANGE-30",
+    "wall": "right",
+    "offset": 54,
+    "width": 30,
+    "height": 36,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "B21",
+    "wall": "right",
+    "offset": 84,
+    "width": 21,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "W18",
+    "wall": "right",
+    "offset": 36,
+    "width": 18,
+    "height": 30,
+    "bottom": 54,
+    "visible": false
+   },
+   {
+    "code": "HOOD-30",
+    "wall": "right",
+    "offset": 54,
+    "width": 30,
+    "height": 18,
+    "bottom": 66,
+    "visible": false
+   },
+   {
+    "code": "W21",
+    "wall": "right",
+    "offset": 84,
+    "width": 21,
+    "height": 30,
+    "bottom": 54,
+    "visible": true
+   }
+  ]
+ },
+ {
+  "file": "picture-44.jpg",
+  "kitchen": "U uneven",
+  "shot": "high",
+  "room": {
+   "width": 144,
+   "depth": 132,
+   "ceilingHeight": 96
+  },
+  "outlets": 7,
+  "walls": [
+   {
+    "kind": "back",
+    "lengthIn": 144
+   },
+   {
+    "kind": "left",
+    "lengthIn": 132
+   },
+   {
+    "kind": "right",
+    "lengthIn": 105
+   }
+  ],
+  "answers": [
+   {
+    "code": "ERB36",
+    "wall": "top",
+    "offset": 0,
+    "width": 36,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "B36",
+    "wall": "top",
+    "offset": 36,
+    "width": 36,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "B12",
+    "wall": "top",
+    "offset": 72,
+    "width": 12,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "DW-24",
+    "wall": "top",
+    "offset": 84,
+    "width": 24,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "ERB36",
+    "wall": "right",
+    "offset": 0,
+    "width": 36,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "W12",
+    "wall": "top",
+    "offset": 72,
+    "width": 12,
+    "height": 30,
+    "bottom": 54,
+    "visible": true
+   },
+   {
+    "code": "W24",
+    "wall": "top",
+    "offset": 84,
+    "width": 24,
+    "height": 30,
+    "bottom": 54,
+    "visible": true
+   },
+   {
+    "code": "T24",
+    "wall": "left",
+    "offset": 108,
+    "width": 24,
+    "height": 84,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "B27",
+    "wall": "left",
+    "offset": 81,
+    "width": 27,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "B24",
+    "wall": "left",
+    "offset": 57,
+    "width": 24,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "B21",
+    "wall": "left",
+    "offset": 36,
+    "width": 21,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "W27",
+    "wall": "left",
+    "offset": 81,
+    "width": 27,
+    "height": 30,
+    "bottom": 54,
+    "visible": false
+   },
+   {
+    "code": "W24",
+    "wall": "left",
+    "offset": 57,
+    "width": 24,
+    "height": 30,
+    "bottom": 54,
+    "visible": false
+   },
+   {
+    "code": "W21",
+    "wall": "left",
+    "offset": 36,
+    "width": 21,
+    "height": 30,
+    "bottom": 54,
+    "visible": false
+   },
+   {
+    "code": "B18",
+    "wall": "right",
+    "offset": 36,
+    "width": 18,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "RANGE-30",
+    "wall": "right",
+    "offset": 54,
+    "width": 30,
+    "height": 36,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "B21",
+    "wall": "right",
+    "offset": 84,
+    "width": 21,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "W18",
+    "wall": "right",
+    "offset": 36,
+    "width": 18,
+    "height": 30,
+    "bottom": 54,
+    "visible": false
+   },
+   {
+    "code": "HOOD-30",
+    "wall": "right",
+    "offset": 54,
+    "width": 30,
+    "height": 18,
+    "bottom": 66,
+    "visible": true
+   },
+   {
+    "code": "W21",
+    "wall": "right",
+    "offset": 84,
+    "width": 21,
+    "height": 30,
+    "bottom": 54,
+    "visible": false
+   }
+  ]
+ },
+ {
+  "file": "picture-45.jpg",
+  "kitchen": "U uneven",
+  "shot": "phone",
+  "room": {
+   "width": 144,
+   "depth": 132,
+   "ceilingHeight": 96
+  },
+  "outlets": 7,
+  "walls": [
+   {
+    "kind": "back",
+    "lengthIn": 144
+   },
+   {
+    "kind": "left",
+    "lengthIn": 132
+   },
+   {
+    "kind": "right",
+    "lengthIn": 105
+   }
+  ],
+  "answers": [
+   {
+    "code": "ERB36",
+    "wall": "top",
+    "offset": 0,
+    "width": 36,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "B36",
+    "wall": "top",
+    "offset": 36,
+    "width": 36,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "B12",
+    "wall": "top",
+    "offset": 72,
+    "width": 12,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "DW-24",
+    "wall": "top",
+    "offset": 84,
+    "width": 24,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "ERB36",
+    "wall": "right",
+    "offset": 0,
+    "width": 36,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "W12",
+    "wall": "top",
+    "offset": 72,
+    "width": 12,
+    "height": 30,
+    "bottom": 54,
+    "visible": true
+   },
+   {
+    "code": "W24",
+    "wall": "top",
+    "offset": 84,
+    "width": 24,
+    "height": 30,
+    "bottom": 54,
+    "visible": true
+   },
+   {
+    "code": "T24",
+    "wall": "left",
+    "offset": 108,
+    "width": 24,
+    "height": 84,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "B27",
+    "wall": "left",
+    "offset": 81,
+    "width": 27,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "B24",
+    "wall": "left",
+    "offset": 57,
+    "width": 24,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "B21",
+    "wall": "left",
+    "offset": 36,
+    "width": 21,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "W27",
+    "wall": "left",
+    "offset": 81,
+    "width": 27,
+    "height": 30,
+    "bottom": 54,
+    "visible": false
+   },
+   {
+    "code": "W24",
+    "wall": "left",
+    "offset": 57,
+    "width": 24,
+    "height": 30,
+    "bottom": 54,
+    "visible": true
+   },
+   {
+    "code": "W21",
+    "wall": "left",
+    "offset": 36,
+    "width": 21,
+    "height": 30,
+    "bottom": 54,
+    "visible": false
+   },
+   {
+    "code": "B18",
+    "wall": "right",
+    "offset": 36,
+    "width": 18,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "RANGE-30",
+    "wall": "right",
+    "offset": 54,
+    "width": 30,
+    "height": 36,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "B21",
+    "wall": "right",
+    "offset": 84,
+    "width": 21,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "W18",
+    "wall": "right",
+    "offset": 36,
+    "width": 18,
+    "height": 30,
+    "bottom": 54,
+    "visible": true
+   },
+   {
+    "code": "HOOD-30",
+    "wall": "right",
+    "offset": 54,
+    "width": 30,
+    "height": 18,
+    "bottom": 66,
+    "visible": true
+   },
+   {
+    "code": "W21",
+    "wall": "right",
+    "offset": 84,
+    "width": 21,
+    "height": 30,
+    "bottom": 54,
+    "visible": false
+   }
+  ]
+ },
+ {
+  "file": "picture-46.jpg",
+  "kitchen": "U small",
+  "shot": "front",
+  "room": {
+   "width": 120,
+   "depth": 96,
+   "ceilingHeight": 96
+  },
+  "outlets": 5,
+  "walls": [
+   {
+    "kind": "back",
+    "lengthIn": 120
+   },
+   {
+    "kind": "left",
+    "lengthIn": 96
+   },
+   {
+    "kind": "right",
+    "lengthIn": 96
+   }
+  ],
+  "answers": [
+   {
+    "code": "ERB36",
+    "wall": "top",
+    "offset": 0,
+    "width": 36,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "B12",
+    "wall": "top",
+    "offset": 36,
+    "width": 12,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "B36",
+    "wall": "top",
+    "offset": 48,
+    "width": 36,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "ERB36",
+    "wall": "right",
+    "offset": 0,
+    "width": 36,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "B30",
+    "wall": "left",
+    "offset": 66,
+    "width": 30,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "RANGE-30",
+    "wall": "left",
+    "offset": 36,
+    "width": 30,
+    "height": 36,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "W30",
+    "wall": "left",
+    "offset": 66,
+    "width": 30,
+    "height": 30,
+    "bottom": 54,
+    "visible": false
+   },
+   {
+    "code": "HOOD-30",
+    "wall": "left",
+    "offset": 36,
+    "width": 30,
+    "height": 18,
+    "bottom": 66,
+    "visible": true
+   },
+   {
+    "code": "DW-24",
+    "wall": "right",
+    "offset": 36,
+    "width": 24,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "B36",
+    "wall": "right",
+    "offset": 60,
+    "width": 36,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "W24",
+    "wall": "right",
+    "offset": 36,
+    "width": 24,
+    "height": 30,
+    "bottom": 54,
+    "visible": true
+   },
+   {
+    "code": "W36",
+    "wall": "right",
+    "offset": 60,
+    "width": 36,
+    "height": 30,
+    "bottom": 54,
+    "visible": false
+   }
+  ]
+ },
+ {
+  "file": "picture-47.jpg",
+  "kitchen": "U small",
+  "shot": "from-left",
+  "room": {
+   "width": 120,
+   "depth": 96,
+   "ceilingHeight": 96
+  },
+  "outlets": 5,
+  "walls": [
+   {
+    "kind": "back",
+    "lengthIn": 120
+   },
+   {
+    "kind": "left",
+    "lengthIn": 96
+   },
+   {
+    "kind": "right",
+    "lengthIn": 96
+   }
+  ],
+  "answers": [
+   {
+    "code": "ERB36",
+    "wall": "top",
+    "offset": 0,
+    "width": 36,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "B12",
+    "wall": "top",
+    "offset": 36,
+    "width": 12,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "B36",
+    "wall": "top",
+    "offset": 48,
+    "width": 36,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "ERB36",
+    "wall": "right",
+    "offset": 0,
+    "width": 36,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "B30",
+    "wall": "left",
+    "offset": 66,
+    "width": 30,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "RANGE-30",
+    "wall": "left",
+    "offset": 36,
+    "width": 30,
+    "height": 36,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "W30",
+    "wall": "left",
+    "offset": 66,
+    "width": 30,
+    "height": 30,
+    "bottom": 54,
+    "visible": false
+   },
+   {
+    "code": "HOOD-30",
+    "wall": "left",
+    "offset": 36,
+    "width": 30,
+    "height": 18,
+    "bottom": 66,
+    "visible": false
+   },
+   {
+    "code": "DW-24",
+    "wall": "right",
+    "offset": 36,
+    "width": 24,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "B36",
+    "wall": "right",
+    "offset": 60,
+    "width": 36,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "W24",
+    "wall": "right",
+    "offset": 36,
+    "width": 24,
+    "height": 30,
+    "bottom": 54,
+    "visible": true
+   },
+   {
+    "code": "W36",
+    "wall": "right",
+    "offset": 60,
+    "width": 36,
+    "height": 30,
+    "bottom": 54,
+    "visible": true
+   }
+  ]
+ },
+ {
+  "file": "picture-48.jpg",
+  "kitchen": "U small",
+  "shot": "from-right",
+  "room": {
+   "width": 120,
+   "depth": 96,
+   "ceilingHeight": 96
+  },
+  "outlets": 5,
+  "walls": [
+   {
+    "kind": "back",
+    "lengthIn": 120
+   },
+   {
+    "kind": "left",
+    "lengthIn": 96
+   },
+   {
+    "kind": "right",
+    "lengthIn": 96
+   }
+  ],
+  "answers": [
+   {
+    "code": "ERB36",
+    "wall": "top",
+    "offset": 0,
+    "width": 36,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "B12",
+    "wall": "top",
+    "offset": 36,
+    "width": 12,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "B36",
+    "wall": "top",
+    "offset": 48,
+    "width": 36,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "ERB36",
+    "wall": "right",
+    "offset": 0,
+    "width": 36,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "B30",
+    "wall": "left",
+    "offset": 66,
+    "width": 30,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "RANGE-30",
+    "wall": "left",
+    "offset": 36,
+    "width": 30,
+    "height": 36,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "W30",
+    "wall": "left",
+    "offset": 66,
+    "width": 30,
+    "height": 30,
+    "bottom": 54,
+    "visible": true
+   },
+   {
+    "code": "HOOD-30",
+    "wall": "left",
+    "offset": 36,
+    "width": 30,
+    "height": 18,
+    "bottom": 66,
+    "visible": true
+   },
+   {
+    "code": "DW-24",
+    "wall": "right",
+    "offset": 36,
+    "width": 24,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "B36",
+    "wall": "right",
+    "offset": 60,
+    "width": 36,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "W24",
+    "wall": "right",
+    "offset": 36,
+    "width": 24,
+    "height": 30,
+    "bottom": 54,
+    "visible": false
+   },
+   {
+    "code": "W36",
+    "wall": "right",
+    "offset": 60,
+    "width": 36,
+    "height": 30,
+    "bottom": 54,
+    "visible": false
+   }
+  ]
+ },
+ {
+  "file": "picture-49.jpg",
+  "kitchen": "U small",
+  "shot": "high",
+  "room": {
+   "width": 120,
+   "depth": 96,
+   "ceilingHeight": 96
+  },
+  "outlets": 5,
+  "walls": [
+   {
+    "kind": "back",
+    "lengthIn": 120
+   },
+   {
+    "kind": "left",
+    "lengthIn": 96
+   },
+   {
+    "kind": "right",
+    "lengthIn": 96
+   }
+  ],
+  "answers": [
+   {
+    "code": "ERB36",
+    "wall": "top",
+    "offset": 0,
+    "width": 36,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "B12",
+    "wall": "top",
+    "offset": 36,
+    "width": 12,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "B36",
+    "wall": "top",
+    "offset": 48,
+    "width": 36,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "ERB36",
+    "wall": "right",
+    "offset": 0,
+    "width": 36,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "B30",
+    "wall": "left",
+    "offset": 66,
+    "width": 30,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "RANGE-30",
+    "wall": "left",
+    "offset": 36,
+    "width": 30,
+    "height": 36,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "W30",
+    "wall": "left",
+    "offset": 66,
+    "width": 30,
+    "height": 30,
+    "bottom": 54,
+    "visible": false
+   },
+   {
+    "code": "HOOD-30",
+    "wall": "left",
+    "offset": 36,
+    "width": 30,
+    "height": 18,
+    "bottom": 66,
+    "visible": false
+   },
+   {
+    "code": "DW-24",
+    "wall": "right",
+    "offset": 36,
+    "width": 24,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "B36",
+    "wall": "right",
+    "offset": 60,
+    "width": 36,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "W24",
+    "wall": "right",
+    "offset": 36,
+    "width": 24,
+    "height": 30,
+    "bottom": 54,
+    "visible": false
+   },
+   {
+    "code": "W36",
+    "wall": "right",
+    "offset": 60,
+    "width": 36,
+    "height": 30,
+    "bottom": 54,
+    "visible": false
+   }
+  ]
+ },
+ {
+  "file": "picture-50.jpg",
+  "kitchen": "U small",
+  "shot": "phone",
+  "room": {
+   "width": 120,
+   "depth": 96,
+   "ceilingHeight": 96
+  },
+  "outlets": 5,
+  "walls": [
+   {
+    "kind": "back",
+    "lengthIn": 120
+   },
+   {
+    "kind": "left",
+    "lengthIn": 96
+   },
+   {
+    "kind": "right",
+    "lengthIn": 96
+   }
+  ],
+  "answers": [
+   {
+    "code": "ERB36",
+    "wall": "top",
+    "offset": 0,
+    "width": 36,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "B12",
+    "wall": "top",
+    "offset": 36,
+    "width": 12,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "B36",
+    "wall": "top",
+    "offset": 48,
+    "width": 36,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": true
+   },
+   {
+    "code": "ERB36",
+    "wall": "right",
+    "offset": 0,
+    "width": 36,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "B30",
+    "wall": "left",
+    "offset": 66,
+    "width": 30,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "RANGE-30",
+    "wall": "left",
+    "offset": 36,
+    "width": 30,
+    "height": 36,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "W30",
+    "wall": "left",
+    "offset": 66,
+    "width": 30,
+    "height": 30,
+    "bottom": 54,
+    "visible": false
+   },
+   {
+    "code": "HOOD-30",
+    "wall": "left",
+    "offset": 36,
+    "width": 30,
+    "height": 18,
+    "bottom": 66,
+    "visible": false
+   },
+   {
+    "code": "DW-24",
+    "wall": "right",
+    "offset": 36,
+    "width": 24,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "B36",
+    "wall": "right",
+    "offset": 60,
+    "width": 36,
+    "height": 34.5,
+    "bottom": 0,
+    "visible": false
+   },
+   {
+    "code": "W24",
+    "wall": "right",
+    "offset": 36,
+    "width": 24,
+    "height": 30,
+    "bottom": 54,
+    "visible": true
+   },
+   {
+    "code": "W36",
+    "wall": "right",
+    "offset": 60,
+    "width": 36,
+    "height": 30,
+    "bottom": 54,
+    "visible": false
+   }
+  ]
+ }
+]
