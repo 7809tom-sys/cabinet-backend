@@ -62,7 +62,7 @@ import {
 
 export const FLIP_WALL_DETECTION_MODEL =
   process.env.FLIP_DETECTION_MODEL?.trim() || "gemini-3-flash-preview";
-export const FLIP_WALL_DETECTION_PROMPT_VERSION = "flip-wall-detection-v9";
+export const FLIP_WALL_DETECTION_PROMPT_VERSION = "flip-wall-detection-v10";
 export const FLIP_CAMERA_ANGLES = ["straight_on", "slight_angle", "angled"] as const;
 export type FlipCameraAngle = (typeof FLIP_CAMERA_ANGLES)[number];
 export const FLIP_ANGLE_SHOT_WARNING =
@@ -326,6 +326,10 @@ Rules:
 - Corner-base deduction: a DCW24 beside a W12 means the base underneath is a 36 in Lazy Susan / Easy Reach (LS36 / ER36). A DCW24 beside a W9 means the base underneath is a 33 in Lazy Susan / Easy Reach (LS33 / ER33). If a 90° inside-corner base is uncertain and no appliance sits closer than 33 in, default to a 36 in LS36 / ER36. If an appliance is closer than 33 in, the corner base is a Blind Corner (BBC).
 - Base cabinets line up with the wall cabinets above them, and wall cabinets line up with the bases below. Use that vertical seam alignment to cross-check widths.
 - A two-door cabinet is one cabinet with two door fronts. Do not split a two-door cabinet into two single-door cabinets.
+- Two doors whose pulls sit next to each other at the shared center line belong to ONE cabinet, even when each door has its own drawer above it. The cabinet ends at the wider stile or box seam, not at the gap between a matched pair of doors.
+- Return one front per physical panel you can see. Never divide a single door panel into two fronts, and return side-by-side drawers as separate drawer fronts (two pulls on two panels means two drawers).
+- A hutch or glass cabinet that stands on the countertop is a wall_cabinet whose bottomIn is the counter height (about 36). Report its real height.
+- Do not answer every cabinet with the same inch width. Each widthIn must match that cabinet's own box in the photo.
 - Tall pantry widths: a single-door tall pantry is 18 in. A double-door tall pantry is 24 in or a standard wider 24, 30 or 36 in. Never return a 9 in tall pantry or a narrow filler width for a pantry. There is no 9 in tall pantry.
 - Window trim clearance: leave 2 to 3 in of trim or sill clearance on each side of a window opening between the window and the adjacent upper cabinets. Never cram an upper cabinet flush against window trim.
 - Upper-run continuity: inspect the full upper run between the refrigerator, window and range. Do not miss a narrow 12 to 18 in wall cabinet over a narrow base between a dishwasher or window and a refrigerator or range.
@@ -1044,6 +1048,25 @@ function mappedBoxFromAiInches(item: {
   };
 }
 
+const UNIFORM_GUESS_MIN_CABINETS = 3;
+const UNIFORM_GUESS_BOX_SPREAD = 1.25;
+
+/**
+ * The model sometimes answers every cabinet with the same inch width (all
+ * "30") while its own photo boxes clearly differ. Those inches are a
+ * placeholder, not a measurement, so the photo boxes must win.
+ */
+export function flipInchWidthsAreUniformGuess(
+  cabinets: readonly { inchWidthIn: number; boxWidthIn: number }[],
+): boolean {
+  if (cabinets.length < UNIFORM_GUESS_MIN_CABINETS) return false;
+  const inches = cabinets.map((cabinet) => cabinet.inchWidthIn);
+  if (Math.max(...inches) - Math.min(...inches) > 0.5) return false;
+  const boxes = cabinets.map((cabinet) => cabinet.boxWidthIn).filter((width) => width > 0);
+  if (boxes.length !== cabinets.length) return false;
+  return Math.max(...boxes) / Math.min(...boxes) >= UNIFORM_GUESS_BOX_SPREAD;
+}
+
 function adjacentWallAsPrimaryAi(
   adjacent: FlipAdjacentWallAi,
   ceilingHeightIn: number,
@@ -1107,12 +1130,31 @@ function buildPreparedFlipWallPlane(
 
   const items: FlipPreparedItem[] = [];
   const cappedItems = ai.items.slice(0, MAX_FLIP_ITEMS_PER_WALL);
+  const useBoxesOverInches =
+    estimatedFromPhoto &&
+    !usedFallbackQuad &&
+    homography != null &&
+    flipInchWidthsAreUniformGuess(
+      cappedItems.flatMap((raw) => {
+        if (sanitizeKind(raw.kind) !== "base_cabinet") return [];
+        const inches = mappedBoxFromAiInches(raw);
+        const bbox = sanitizeBbox(raw.bbox);
+        const box = bbox ? mapBoxToWall(bbox, homography, wallLengthIn, wallHeightIn) : null;
+        return inches && box ? [{ inchWidthIn: inches.widthIn, boxWidthIn: box.widthIn }] : [];
+      }),
+    );
+  if (useBoxesOverInches) {
+    notes.push(
+      "The AI gave every base cabinet the same width, so widths were measured from the photo boxes instead.",
+    );
+  }
   for (let index = 0; index < cappedItems.length; index += 1) {
     const raw = cappedItems[index]!;
     const kind = sanitizeKind(raw.kind);
     const bbox = sanitizeBbox(raw.bbox);
     const rawKindToken = raw.kind.trim().toLowerCase().replace(/[\s-]+/g, "_");
-    const mappedFromPhoto = estimatedFromPhoto ? mappedBoxFromAiInches(raw) : null;
+    const mappedFromPhoto =
+      estimatedFromPhoto && !(useBoxesOverInches && bbox) ? mappedBoxFromAiInches(raw) : null;
     const openingKind = kind === "door_opening" || kind === "window";
     const mapped =
       mappedFromPhoto ??

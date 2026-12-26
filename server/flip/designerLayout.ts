@@ -71,6 +71,8 @@ export type FlipDesignerPlacedCabinet = {
   wallId: FlipDesignerWallSide;
   wallOffset: number;
   mountBottom?: number | null;
+  /** Tells the designer this height was measured, so it is not re-hung at the standard line. */
+  mountBottomAdjusted?: boolean;
   category?: string | null;
 };
 
@@ -247,6 +249,47 @@ function isPlaceableCabinetKind(kind: string): boolean {
     kind === "wall_filler" ||
     kind === "end_panel"
   );
+}
+
+const HAIRLINE_OVERLAP_MAX_IN = 0.5;
+
+/**
+ * The designer drops any item that overlaps its neighbour, even by 1/16 in.
+ * Slide items past hairline overlaps (rounding, small edits) so none is lost.
+ * Real overlaps are left alone for the designer to report.
+ */
+export function healFlipHairlineOverlaps<T extends FlipDesignerSourceItem>(
+  items: readonly T[],
+  wallLengthIn: number,
+): T[] {
+  const healed = items.map((item) => ({ ...item }));
+  const heal = (row: T[]) => {
+    row.sort((a, b) => (a.leftIn as number) - (b.leftIn as number));
+    for (let index = 1; index < row.length; index += 1) {
+      const end = (row[index - 1]!.leftIn as number) + (row[index - 1]!.widthIn as number);
+      const overlap = end - (row[index]!.leftIn as number);
+      if (overlap > 0.0005 && overlap <= HAIRLINE_OVERLAP_MAX_IN) row[index]!.leftIn = round3(end);
+    }
+    let limit = wallLengthIn;
+    for (let index = row.length - 1; index >= 0; index -= 1) {
+      const item = row[index]!;
+      const excess = (item.leftIn as number) + (item.widthIn as number) - limit;
+      if (excess <= 0.0005 || excess > HAIRLINE_OVERLAP_MAX_IN) break;
+      if ((item.leftIn as number) >= excess) item.leftIn = round3((item.leftIn as number) - excess);
+      else item.widthIn = round3((item.widthIn as number) - excess);
+      limit = item.leftIn as number;
+    }
+  };
+  const sized = healed.filter((item) => finite(item.leftIn) != null && positive(item.widthIn) != null);
+  heal(
+    sized.filter((item) =>
+      ["base_cabinet", "base_filler", "tall_cabinet", "end_panel", "range", "refrigerator", "dishwasher"].includes(
+        item.kind,
+      ),
+    ),
+  );
+  heal(sized.filter((item) => item.kind === "wall_cabinet" || item.kind === "wall_filler"));
+  return healed;
 }
 
 function spansOverlap(aLeft: number, aWidth: number, bLeft: number, bWidth: number): boolean {
@@ -511,7 +554,7 @@ export function buildFlipDesignerLayout(input: {
     if (wallLength == null || Math.abs(wallLength - sideLength) > 1) continue;
 
     const doors = genuineDoors(wall.items, wallLength);
-    for (const item of wall.items) {
+    for (const item of healFlipHairlineOverlaps(wall.items, sideLength)) {
       const left = finite(item.leftIn);
       const width = positive(item.widthIn);
       if (left == null || width == null) continue;
@@ -583,6 +626,11 @@ export function buildFlipDesignerLayout(input: {
         wallId: spot.wallId,
         wallOffset: spot.wallOffset,
         ...(mountBottom != null ? { mountBottom: round3(mountBottom) } : {}),
+        ...(item.kind === "wall_cabinet" &&
+        finite(item.bottomIn) != null &&
+        Math.abs((finite(item.bottomIn) as number) - DEFAULT_WALL_MOUNT_IN) > 0.5
+          ? { mountBottomAdjusted: true }
+          : {}),
         category: isCabinet ? "cabinet" : "appliance",
       });
     }
