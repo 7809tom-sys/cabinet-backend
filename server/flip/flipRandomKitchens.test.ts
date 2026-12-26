@@ -106,7 +106,8 @@ function randomKitchen(seed: number): W[] {
     if (kind === "back" && atLeft) { items.push(["base_cabinet", "Base 36", 0, corner]); x = corner; }
     else if (atLeft) x = corner;
     const jobs = homes.get(kind)!.slice().sort(() => r() - 0.5);
-    const base = () => { const w = pick([12, 15, 18, 21, 24, 27, 30, 33] as const); items.push(["base_cabinet", "Base", x, w]); if (r() < 0.75 || w <= 18) items.push(["wall_cabinet", "Upper", x, w]); x += w; };
+    // Two matching 18s side by side are read as one B36 on purpose, so none are drawn here.
+    const base = () => { let w: number = pick([12, 15, 18, 21, 24, 27, 30, 33] as const); const before = items.filter((item) => item[0] === "base_cabinet").at(-1); if (w === 18 && before && before[2] + before[3] === x && before[3] === 18) w = 21; items.push(["base_cabinet", "Base", x, w]); if (r() < 0.75 || w <= 18) items.push(["wall_cabinet", "Upper", x, w]); x += w; };
     base();
     for (const job of jobs) {
       if (job === "refrigerator") { items.push(["refrigerator", "Fridge", x, 36]); x += 36; }

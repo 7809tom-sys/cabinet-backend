@@ -14,6 +14,8 @@ export type FlipRunBox = {
   /** Left edge and width on the wall plane, in any consistent unit. */
   left: number;
   width: number;
+  /** The upright box in the photo: x, y, width, height, each 0 to 1. */
+  photo?: readonly number[];
   /** Hangs over a refrigerator or microwave, above the other uppers. */
   bridge?: boolean;
   /** What the AI said in inches. */
@@ -21,6 +23,14 @@ export type FlipRunBox = {
   saidWidthIn: number | null;
 };
 export type FlipRunSize = { key: number; leftIn: number; widthIn: number; corner?: boolean };
+export type FlipRunHints = {
+  /** Outlet and switch plate widths on the same plane as the boxes. A plate is 2.75 in wide. */
+  plateWidths?: readonly number[];
+  /** Where the run on the next wall ends in the photo, as a fraction of the photo width. */
+  cornerX?: { left?: number; right?: number };
+};
+/** Key of the corner cabinet that was read as part of the base beside it. */
+export const FLIP_ADDED_CORNER_KEY = { left: -1, right: -2 } as const;
 
 const FLOOR = new Set(["base_cabinet", "tall_cabinet", "range", "refrigerator", "dishwasher"]);
 const RULERS: Record<string, readonly number[]> = { range: [30, 36, 48], dishwasher: [24, 18] };
@@ -28,6 +38,8 @@ const RULERS: Record<string, readonly number[]> = { range: [30, 36, 48], dishwas
 const MAX_SCALE_DRIFT = 0.06;
 const FRIDGES = [30, 33, 36, 42, 48] as const;
 const MAX_MISS_IN = 1.5;
+const PLATE_WIDTH_IN = 2.75;
+const PLATE_TO_FRONT = 0.88;
 const MAX_GAP_IN = 48;
 const MAX_MISS_NO_RULER_IN = 1;
 const CORNER_DEPTH_IN = 24;
@@ -60,19 +72,21 @@ function runEdges(run: readonly FlipRunBox[]): Array<{ from: number; to: number 
   return spans;
 }
 
-type Fit = { scale: number; widths: number[]; worst: number };
+type Fit = { scale: number; widths: number[]; worst: number; cost: number };
 
 /** Try scales close to the ruler and keep the one where the run adds up in stock sizes. */
 function fitRun(run: readonly FlipRunBox[], widths: readonly number[], ruler: number, maxDrift = MAX_SCALE_DRIFT): Fit {
   const steps = Math.round(maxDrift / 0.005);
-  let best: (Fit & { cost: number }) | null = null;
+  let best: Fit | null = null;
   for (let step = -steps; step <= steps; step += 1) {
     const drift = step * 0.005;
     const scale = ruler * (1 + drift);
     const sizes = run.map((box, index) => rulerWidth(box) ?? (box.kind === "refrigerator" ? nearest(box.saidWidthIn ?? 36, FRIDGES) : nearest(widths[index]! * scale, sizesFor(box.kind))));
     // The side of a refrigerator shows in the photo, so its box always reads wide.
     const misses = run.map((box, index) => (box.kind === "refrigerator" || box.kind === "tall_cabinet" ? 0 : Math.abs(widths[index]! * scale - sizes[index]!)));
-    const cost = misses.reduce((sum, miss) => sum + miss * miss, 0) + (drift / (maxDrift / 2)) ** 2;
+    // A 42 in base is rare; take it only when nothing else fits.
+    const rare = sizes.filter((size, index) => size === 42 && run[index]!.kind === "base_cabinet").length * 4;
+    const cost = rare + misses.reduce((sum, miss) => sum + miss * miss, 0) + (drift / (maxDrift / 2)) ** 2;
     if (!best || cost < best.cost) best = { scale, widths: sizes, worst: Math.max(...misses), cost };
   }
   return best!;
@@ -82,7 +96,37 @@ function fitRun(run: readonly FlipRunBox[], widths: readonly number[], ruler: nu
  * Widths and positions for the floor run and the uppers over it, or null when the photo
  * has no ruler or the boxes do not agree with it.
  */
-export function sizeFlipRunFromBoxes(boxes: readonly FlipRunBox[], corners: readonly ("left" | "right")[]): FlipRunSize[] | null {
+export function sizeFlipRunFromBoxes(boxes: readonly FlipRunBox[], corners: readonly ("left" | "right")[], hints: FlipRunHints = {}): FlipRunSize[] | null {
+  const outline = sizeRun(boxes, corners, hints);
+  const heights = byBaseHeights(boxes);
+  const other = heights && sizeRun(heights, corners, { cornerX: hints.cornerX });
+  if (!outline || !other) return (outline ?? other)?.sizes ?? null;
+  return other.cost < outline.cost * 0.6 ? other.sizes : outline.sizes;
+}
+
+/**
+ * The wall outline can be badly placed, and then every width is stretched. Base cabinets are
+ * all one height, so how fast they shrink across the photo gives the angle a second way.
+ */
+function byBaseHeights(boxes: readonly FlipRunBox[]): FlipRunBox[] | null {
+  const bases = boxes.filter((box) => box.kind === "base_cabinet" && box.photo && box.photo[3]! > 0.02).map((box) => ({ x: box.photo![0]! + box.photo![2]! / 2, h: box.photo![3]! }));
+  if (bases.length < 3) return null;
+  const middle = (values: number[]) => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)]!;
+  const slopes = bases.flatMap((a, index) => bases.slice(index + 1).flatMap((b) => (Math.abs(b.x - a.x) > 0.02 ? [(b.h - a.h) / (b.x - a.x)] : [])));
+  if (slopes.length === 0) return null;
+  const slope = middle(slopes);
+  const level = middle(bases.map((base) => base.h - slope * base.x));
+  const height = (x: number) => level + slope * x;
+  if (boxes.some((box) => !box.photo || height(box.photo[0]!) < 0.02 || height(box.photo[0]! + box.photo[2]!) < 0.02)) return null;
+  const at = (x: number) => x / (level * height(x));
+  if (Math.abs(level) < 0.02) return null;
+  return boxes.map((box) => {
+    const left = at(box.photo![0]!);
+    return { ...box, left, width: at(box.photo![0]! + box.photo![2]!) - left };
+  });
+}
+
+function sizeRun(boxes: readonly FlipRunBox[], corners: readonly ("left" | "right")[], hints: FlipRunHints): { sizes: FlipRunSize[]; cost: number } | null {
   const run = boxes.filter((box) => FLOOR.has(box.kind) && box.width > 0).sort((a, b) => a.left - b.left);
   if (run.length < 3) return null;
   // Boxes stacked on each other show no seams to measure.
@@ -102,7 +146,12 @@ export function sizeFlipRunFromBoxes(boxes: readonly FlipRunBox[], corners: read
     const said = run.reduce((sum, box) => sum + (box.saidWidthIn ?? NaN), 0);
     const seen = widths.reduce((sum, width) => sum + width, 0);
     if (!(said > 0) || !(seen > 0)) return null;
-    fit = fitRun(run, widths, said / seen, 0.2);
+    // Outlet plates are the same size in every kitchen. They sit on the wall, a little behind
+    // the cabinet fronts, and are small in the photo, so they steady the start, not the answer.
+    const plates = [...(hints.plateWidths ?? [])].filter((width) => width > 0).sort((a, b) => a - b);
+    const plate = plates.length > 0 ? (PLATE_WIDTH_IN / plates[Math.floor(plates.length / 2)]!) * PLATE_TO_FRONT : null;
+    const start = plate != null && Math.abs(Math.log((plate * seen) / said)) < 0.4 ? Math.sqrt((said / seen) * plate) : said / seen;
+    fit = fitRun(run, widths, start, 0.2);
     if (fit.worst > MAX_MISS_NO_RULER_IN) return null;
   }
   if (fit.worst > MAX_MISS_IN) return null;
@@ -141,6 +190,29 @@ export function sizeFlipRunFromBoxes(boxes: readonly FlipRunBox[], corners: read
   }
   if (corners.includes("right") && strips(run.length - 1)) Object.assign(last, { widthIn: CORNER_DEPTH_IN + strip(run.length - 1), corner: true });
 
+  // Every inside corner holds a corner cabinet. When the run starts right at the corner with a
+  // full-width base, its 12 in strip was read together with the cabinet beside it.
+  for (const side of ["left", "right"] as const) {
+    const index = side === "left" ? 0 : run.length - 1;
+    const piece = placed[index]!;
+    const photo = run[index]!.photo;
+    const cornerX = hints.cornerX?.[side];
+    if (!corners.includes(side) || piece.corner || run[index]!.kind !== "base_cabinet" || !photo || cornerX == null) continue;
+    if (side === "left" && wholeCorner) continue;
+    const inchesPerPhoto = piece.widthIn / photo[2]!;
+    const offset = (side === "left" ? photo[0]! - cornerX : cornerX - photo[0]! - photo[2]!) * inchesPerPhoto;
+    const rest = piece.widthIn - 12;
+    if (Math.abs(offset) > 5 || !(FLIP_STANDARD_CABINET_WIDTHS_IN as readonly number[]).includes(rest)) continue;
+    piece.widthIn = baseSpans[index]!.widthIn = rest;
+    if (side === "left") {
+      piece.leftIn += 12;
+      placed.push({ key: FLIP_ADDED_CORNER_KEY.left, leftIn: 0, widthIn: 36, corner: true });
+    } else placed.push({ key: FLIP_ADDED_CORNER_KEY.right, leftIn: piece.leftIn + rest, widthIn: 36, corner: true });
+    spans[index]![side === "left" ? "from" : "to"] += (side === "left" ? 1 : -1) * (12 / (rest + 12)) * widths[index]!;
+    widths[index] = spans[index]!.to - spans[index]!.from;
+    if (side === "left") baseSpans[index]!.leftIn += 12;
+  }
+
   const toRun = (value: number) => {
     let index = spans.findIndex((span) => value <= span.to);
     if (index < 0) index = spans.length - 1;
@@ -149,7 +221,7 @@ export function sizeFlipRunFromBoxes(boxes: readonly FlipRunBox[], corners: read
   const uppers = boxes.filter((box) => (box.kind === "wall_cabinet" || box.kind === "hood" || box.kind === "microwave") && box.width > 0).sort((a, b) => a.left - b.left);
   const seams = Array.from(new Set(baseSpans.flatMap((item) => [item.leftIn, item.leftIn + item.widthIn])));
   placed.push(...placeUppers(uppers.map((box) => ({ box, from: toRun(box.left), to: toRun(box.left + box.width) })), seams, baseSpans, baseSpans.filter((_, index) => run[index]!.kind === "refrigerator" || run[index]!.kind === "tall_cabinet")));
-  return placed;
+  return { sizes: placed, cost: fit.cost };
 }
 
 type UpperSpan = { box: FlipRunBox; from: number; to: number };
