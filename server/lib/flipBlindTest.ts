@@ -16,7 +16,15 @@ export type FlipBlindPicture = {
   walls: Array<{ kind: string; lengthIn: number }>;
   answers: FlipBlindAnswer[];
 };
-export type FlipBlindResult = FlipBlindScore & { index: number; kitchen: string; shot: string; perfect: boolean; promptVersion: string };
+export type FlipBlindResult = FlipBlindScore & { index: number; kitchen: string; shot: string; perfect: boolean; promptVersion: string; detail: FlipBlindDetail };
+type Reading = { kind: string; label: string; box: number[]; left: number; width: number; height: number; bottom: number };
+type WallReading = { length: number; corners: readonly (readonly number[])[]; items: Reading[] };
+/** What Gemini answered before any clean-up, and what Flip made of it. */
+export type FlipBlindDetail = {
+  answers: string[];
+  gemini: { wall: WallReading; sides: Array<WallReading & { side: string }>; plates: number[][] };
+  flip: Array<{ length: number | null; items: string[] }>;
+};
 
 export const FLIP_BLIND_DIR = join(process.cwd(), "test-assets", "flip-blind");
 let cached: FlipBlindPicture[] | null = null;
@@ -49,7 +57,31 @@ export async function runFlipBlindPicture(index: number, measured: boolean, dete
   const ai = await detect(request);
   const found = buildFlipWallDetection(ai, { wallLengthIn: request.wallLengthIn, suppliedCeilingHeightIn: null, tapeConfirmed: measured });
   const score = scoreFlipBlindPicture(picture.answers, [found.items, ...found.adjacentWalls.map((wall) => wall.items)]);
+  const round = (value: number | null | undefined, digits = 1) => Number((value ?? 0).toFixed(digits));
+  const reading = (wall: { corners: readonly (readonly number[])[]; estimatedWallLengthIn?: number }, items: typeof ai.items): WallReading => ({
+    length: round(wall.estimatedWallLengthIn),
+    corners: wall.corners.map((corner) => corner.map((value) => round(value, 4))),
+    items: items.map((item) => ({
+      kind: item.kind, label: item.label, box: item.bbox.map((value) => round(value, 4)),
+      left: round(item.leftIn), width: round(item.widthIn), height: round(item.heightIn), bottom: round(item.bottomIn),
+    })),
+  });
+  const line = (item: { kind: string; label: string; leftIn: number | null; widthIn: number | null }) =>
+    `${item.kind} ${item.label} ${round(item.widthIn)}@${round(item.leftIn)}`;
+  const detail: FlipBlindDetail = {
+    answers: picture.answers.map((answer) => `${answer.wall} ${answer.code}@${round(answer.offset)}${answer.visible ? "" : " (partly shown)"}`),
+    gemini: {
+      wall: reading(ai.wall, ai.items),
+      sides: (ai.adjacentWalls ?? []).map((wall) => ({ side: wall.side, ...reading(wall, wall.items) })),
+      plates: (ai.fiducials ?? []).map((plate) => plate.bbox.map((value) => round(value, 4))),
+    },
+    flip: [
+      { length: found.tapeLengthIn ?? found.estimatedWallLengthIn, items: found.items.map(line) },
+      ...found.adjacentWalls.map((wall) => ({ length: wall.tapeLengthIn ?? wall.estimatedWallLengthIn, items: wall.items.map(line) })),
+    ],
+  };
   return {
+    detail,
     index,
     kitchen: picture.kitchen,
     shot: picture.shot,
