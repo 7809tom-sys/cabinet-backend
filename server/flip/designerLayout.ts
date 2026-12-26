@@ -25,7 +25,12 @@ import {
   stitchFlipWallLayout,
 } from "../../shared/flipLayoutStitch";
 import { resolveFlipWallKind } from "../../shared/flipMyKitchen";
-import type { FlipKitchenShape, FlipWallConnection } from "../../shared/flipWallGraph";
+import {
+  resolveFlipWallGraph,
+  type FlipKitchenShape,
+  type FlipWallConnection,
+  type FlipWallEnd,
+} from "../../shared/flipWallGraph";
 
 export type FlipDesignerWallSide = "top" | "bottom" | "left" | "right" | "island";
 
@@ -109,6 +114,23 @@ const SIDE_FOR_WALL_KIND: Record<string, FlipDesignerWallSide> = {
   right: "right",
   front: "bottom",
   left: "left",
+};
+
+/** Preferred Designer sides when a Flip wall has no explicit back/right/front/left role. */
+const OTHER_WALL_SIDE_ORDER: readonly FlipDesignerWallSide[] = ["top", "right", "bottom", "left"];
+
+/**
+ * Photo-left / photo-right neighbours for a rectangular Designer room.
+ * Bottom and left walls reverse photo-left, matching photoLeftToWallOffset.
+ */
+const NEIGHBOR_SIDE_FOR_PHOTO_END: Record<
+  Exclude<FlipDesignerWallSide, "island">,
+  Record<FlipWallEnd, Exclude<FlipDesignerWallSide, "island">>
+> = {
+  top: { left: "left", right: "right" },
+  right: { left: "top", right: "bottom" },
+  bottom: { left: "right", right: "left" },
+  left: { left: "bottom", right: "top" },
 };
 
 const BASE_DEPTH_IN = 24;
@@ -276,6 +298,124 @@ function cabinetClearsDoors(
   });
 }
 
+function designerSideLength(
+  side: FlipDesignerWallSide,
+  room: { width: number; depth: number },
+): number {
+  return side === "top" || side === "bottom" ? room.width : room.depth;
+}
+
+function wallFitsDesignerSide(
+  wallLength: number | null,
+  side: FlipDesignerWallSide,
+  room: { width: number; depth: number },
+): boolean {
+  return wallLength != null && Math.abs(wallLength - designerSideLength(side, room)) <= 1;
+}
+
+function connectionEndOnWall(connection: FlipWallConnection, wallId: number): FlipWallEnd | null {
+  if (connection.fromWallId === wallId) return connection.fromEnd;
+  if (connection.toWallId === wallId) return connection.toEnd;
+  return null;
+}
+
+function connectedWallId(connection: FlipWallConnection, wallId: number): number | null {
+  if (connection.fromWallId === wallId) return connection.toWallId;
+  if (connection.toWallId === wallId) return connection.fromWallId;
+  return null;
+}
+
+function firstUnusedFittingSide(
+  wallLength: number | null,
+  usedSides: ReadonlySet<FlipDesignerWallSide>,
+  room: { width: number; depth: number },
+  preferred: readonly FlipDesignerWallSide[],
+): FlipDesignerWallSide | null {
+  for (const side of preferred) {
+    if (side === "island" || usedSides.has(side)) continue;
+    if (wallFitsDesignerSide(wallLength, side, room)) return side;
+  }
+  return null;
+}
+
+/**
+ * Map Flip walls onto Designer sides. Explicit back/right/front/left roles keep
+ * their historical sides. Neutral `other` walls (Wall 1–4) take unused sides:
+ * first along stored/inferred joints, then in wall order starting at back.
+ */
+export function assignFlipDesignerWallSides(input: {
+  walls: readonly Pick<FlipDesignerSourceWall, "id" | "kind" | "label" | "lengthIn">[];
+  room: { width: number; depth: number };
+  kitchenShape?: FlipKitchenShape | null;
+  wallConnections?: readonly FlipWallConnection[] | null;
+}): Map<number, FlipDesignerWallSide> {
+  const assigned = new Map<number, FlipDesignerWallSide>();
+  const usedSides = new Set<FlipDesignerWallSide>();
+  const resolved = input.walls.map((wall) => ({
+    ...wall,
+    resolvedKind: resolveFlipWallKind(wall.kind, wall.label),
+    lengthIn: positive(wall.lengthIn),
+  }));
+
+  const occupy = (wallId: number, side: FlipDesignerWallSide) => {
+    assigned.set(wallId, side);
+    usedSides.add(side);
+  };
+
+  for (const wall of resolved) {
+    const side = SIDE_FOR_WALL_KIND[wall.resolvedKind];
+    if (!side || usedSides.has(side)) continue;
+    if (!wallFitsDesignerSide(wall.lengthIn, side, input.room)) continue;
+    occupy(wall.id, side);
+  }
+
+  const graph = resolveFlipWallGraph({
+    kitchenShape: input.kitchenShape,
+    wallConnections: input.wallConnections,
+    walls: resolved,
+  });
+
+  const assignOtherWall = (wall: (typeof resolved)[number], preferred: readonly FlipDesignerWallSide[]) => {
+    if (assigned.has(wall.id) || wall.resolvedKind !== "other") return false;
+    const side = firstUnusedFittingSide(wall.lengthIn, usedSides, input.room, preferred);
+    if (!side) return false;
+    occupy(wall.id, side);
+    return true;
+  };
+
+  // Seed the first neutral wall so later joints have a Designer side to attach to.
+  if (assigned.size === 0) {
+    const firstOther = resolved.find((wall) => wall.resolvedKind === "other");
+    if (firstOther) assignOtherWall(firstOther, OTHER_WALL_SIDE_ORDER);
+  }
+
+  let progressed = true;
+  while (progressed) {
+    progressed = false;
+    for (const wall of resolved) {
+      if (assigned.has(wall.id) || wall.resolvedKind !== "other") continue;
+      const preferred: FlipDesignerWallSide[] = [];
+      for (const connection of graph.wallConnections) {
+        const neighborId = connectedWallId(connection, wall.id);
+        if (neighborId == null) continue;
+        const neighborSide = assigned.get(neighborId);
+        if (!neighborSide || neighborSide === "island") continue;
+        const neighborEnd = connectionEndOnWall(connection, neighborId);
+        if (!neighborEnd) continue;
+        preferred.push(NEIGHBOR_SIDE_FOR_PHOTO_END[neighborSide][neighborEnd]);
+      }
+      if (preferred.length === 0) continue;
+      if (assignOtherWall(wall, preferred)) progressed = true;
+    }
+  }
+
+  for (const wall of resolved) {
+    assignOtherWall(wall, OTHER_WALL_SIDE_ORDER);
+  }
+
+  return assigned;
+}
+
 export function buildFlipDesignerLayout(input: {
   width: number;
   depth: number;
@@ -291,7 +431,6 @@ export function buildFlipDesignerLayout(input: {
   const baseHeight = input.isAda ? FLIP_ADA_BASE_HEIGHT_IN : FLIP_STANDARD_BASE_HEIGHT_IN;
   const placedCabinets: FlipDesignerPlacedCabinet[] = [];
   const openings: FlipDesignerOpening[] = [];
-  const usedSides = new Set<FlipDesignerWallSide>();
   const stitchedWalls = stitchFlipWallLayout(
     input.walls.map((wall) => ({
       ...wall,
@@ -299,6 +438,12 @@ export function buildFlipDesignerLayout(input: {
     })),
     { kitchenShape: input.kitchenShape, wallConnections: input.wallConnections },
   ).walls;
+  const sideByWallId = assignFlipDesignerWallSides({
+    walls: stitchedWalls,
+    room,
+    kitchenShape: input.kitchenShape,
+    wallConnections: input.wallConnections,
+  });
 
   for (const wall of stitchedWalls) {
     const resolvedKind = resolveFlipWallKind(wall.kind, wall.label);
@@ -355,12 +500,11 @@ export function buildFlipDesignerLayout(input: {
       }
       continue;
     }
-    const side = SIDE_FOR_WALL_KIND[resolvedKind];
-    if (!side || usedSides.has(side)) continue;
+    const side = sideByWallId.get(wall.id);
+    if (!side || side === "island") continue;
     const wallLength = positive(wall.lengthIn);
-    const sideLength = side === "top" || side === "bottom" ? room.width : room.depth;
+    const sideLength = designerSideLength(side, room);
     if (wallLength == null || Math.abs(wallLength - sideLength) > 1) continue;
-    usedSides.add(side);
 
     const doors = genuineDoors(wall.items, wallLength);
     for (const item of wall.items) {
