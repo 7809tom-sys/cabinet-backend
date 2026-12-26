@@ -219,13 +219,13 @@ describe("Flip multi-wall 90° Blind-Corner stitching", () => {
 });
 
 describe("Tom corner-base deduction rules", () => {
-  it("defaults an uncertain 90° corner base to 36 in LS36 when no appliance is closer than 33 in", () => {
+  it("defaults an uncertain 90° corner base to 36 in ERB36 when no appliance is closer than 33 in", () => {
     const items = [item("B30", "base_cabinet", 0, 30), item("B24", "base_cabinet", 30, 24)];
     applyFlipCornerBaseDeductionRules({
       wall: { items, lengthIn: 144, cornerEnd: "left" },
     });
     expect(items[0]!.widthIn).toBe(36);
-    expect(items[0]!.label).toBe("LS36");
+    expect(items[0]!.label).toBe("ERB36");
   });
 
   it("does not override the Blind Corner rule when an appliance is closer than 33 in", () => {
@@ -251,7 +251,7 @@ describe("Tom corner-base deduction rules", () => {
       wall: { items, lengthIn: 144, cornerEnd: "left" },
     });
     expect(items.find((entry) => entry.kind === "base_cabinet")?.widthIn).toBe(36);
-    expect(items.find((entry) => entry.kind === "base_cabinet")?.label).toBe("LS36");
+    expect(items.find((entry) => entry.kind === "base_cabinet")?.label).toBe("ERB36");
   });
 
   it("deduces a 33 in corner base from DCW24 beside W9", () => {
@@ -265,6 +265,6 @@ describe("Tom corner-base deduction rules", () => {
       wall: { items, lengthIn: 144, cornerEnd: "left" },
     });
     expect(items.find((entry) => entry.kind === "base_cabinet")?.widthIn).toBe(33);
-    expect(items.find((entry) => entry.kind === "base_cabinet")?.label).toBe("LS33");
+    expect(items.find((entry) => entry.kind === "base_cabinet")?.label).toBe("ERB33");
   });
 });

@@ -218,6 +218,28 @@ function cabinetMasterCode(kind: string, width: number, height: number, label = 
   return `B${w}`;
 }
 
+/** Seat an L-shaped corner base in its room corner, turned the way the designer turns it. */
+function lCornerSpot(
+  side: FlipDesignerWallSide,
+  along: number,
+  size: number,
+  room: { width: number; depth: number },
+): { x: number; y: number; rotation: number; wallId: FlipDesignerWallSide; wallOffset: number } | null {
+  const horizontal = side === "top" || side === "bottom";
+  const sideLength = horizontal ? room.width : room.depth;
+  const atStart = along <= 3;
+  const atEnd = along + size >= sideLength - 3;
+  if (!atStart && !atEnd) return null;
+  const right = side === "right" || (horizontal && !atStart);
+  const bottom = side === "bottom" || (!horizontal && !atStart);
+  const x = round3(Math.max(0, right ? room.width - size : 0));
+  const y = round3(Math.max(0, bottom ? room.depth - size : 0));
+  if (!right && !bottom) return { x, y, rotation: 0, wallId: "top", wallOffset: 0 };
+  if (right && !bottom) return { x, y, rotation: 90, wallId: "right", wallOffset: 0 };
+  if (right) return { x, y, rotation: 180, wallId: "bottom", wallOffset: x };
+  return { x, y, rotation: 270, wallId: "left", wallOffset: y };
+}
+
 function applianceSpec(
   kind: string,
   width: number,
@@ -627,7 +649,11 @@ export function buildFlipDesignerLayout(input: {
         appliance?.depth ??
         (placement === "wall" ? WALL_DEPTH_IN : placement === "tall" ? TALL_DEPTH_IN : BASE_DEPTH_IN);
       const along = photoLeftToWallOffset(side, runLength, left, width);
-      const spot = wallPlacementAt(along, width, depth, side, room);
+      const cornerSpot =
+        item.kind === "base_cabinet" && (isFlipEasyReachItem(item) || isFlipLazySusanItem(item))
+          ? lCornerSpot(side, along, width, room)
+          : null;
+      const spot = cornerSpot ?? wallPlacementAt(along, width, depth, side, room);
       const mountBottom =
         placement === "wall"
           ? finite(item.bottomIn) ?? DEFAULT_WALL_MOUNT_IN
@@ -641,7 +667,7 @@ export function buildFlipDesignerLayout(input: {
         x: spot.x,
         y: spot.y,
         width: round3(width),
-        depth,
+        depth: cornerSpot ? round3(width) : depth,
         height: round3(height),
         rotation: spot.rotation,
         wallId: spot.wallId,

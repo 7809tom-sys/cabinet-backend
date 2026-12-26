@@ -3205,7 +3205,12 @@ function alignBaseAndWallCabinetSeams(items: FlipPreparedItem[], notes: string[]
       setWidth(base, match.widthIn);
       changed = true;
     } else if (baseCatalog && upperCatalog && widthDelta <= 3) {
-      if (wouldHitWindow(base.leftIn, base.widthIn, match)) continue;
+      // A clean reading of its own catalog size is real, so keep it: refacing doors
+      // are cut to this size, and a wider upper is only offered as a suggestion.
+      // Only a reading that falls between sizes takes the width of the base below.
+      const measured = detectedWidthIn(match) ?? match.widthIn;
+      const keepsWidth = widthDelta >= 0.4 && Math.abs(measured - match.widthIn) <= 0.5;
+      if (keepsWidth || wouldHitWindow(base.leftIn, base.widthIn, match)) continue;
       match.leftIn = base.leftIn;
       setWidth(match, base.widthIn);
       changed = true;

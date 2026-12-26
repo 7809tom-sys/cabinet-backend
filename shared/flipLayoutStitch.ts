@@ -5,7 +5,6 @@
 
 import {
   FLIP_BLIND_CORNER_RETURN_LEG_IN,
-  FLIP_EASY_REACH_CORNER_MIN_IN,
   classifyFlipCornerBase,
   deduceBlindCornerFromApplianceDistance,
   deduceCornerBaseWidthFromUppers,
@@ -342,13 +341,16 @@ export function stitchFlipWallLayout<TWall extends FlipStitchWall>(
       findFlipCornerBaseCabinet(wallA.items, wallA.lengthIn, connection.fromEnd) != null ||
       findFlipCornerBaseCabinet(wallB.items, wallB.lengthIn, connection.toEnd) != null;
     if (!hasCornerBase) {
-      const widthIn = cornerBaseWidthForJoint(wallA, connection.fromEnd, wallB, connection.toEnd);
+      const preferredWidthIn = cornerBaseWidthForJoint(wallA, connection.fromEnd, wallB, connection.toEnd);
+      const bothLegsClear = (width: number) =>
+        cornerZoneIsFree(wallA, connection.fromEnd, width) && cornerZoneIsFree(wallB, connection.toEnd, width);
+      const widthIn = !bothLegsClear(preferredWidthIn) && bothLegsClear(33) ? 33 : preferredWidthIn;
       const blind =
         angleKind === "acute45" ||
         blindCornerAtJoint(wallA, connection.fromEnd, wallB, connection.toEnd);
       const returnClearanceIn = blind
         ? CORNER_BLIND_RETURN_CLEARANCE_IN
-        : FLIP_EASY_REACH_CORNER_MIN_IN;
+        : widthIn; // An easy reach runs its full width along both walls.
       const canKeepA =
         cornerZoneIsFree(wallA, connection.fromEnd, widthIn) &&
         cornerZoneIsFree(wallB, connection.toEnd, returnClearanceIn);
@@ -361,7 +363,7 @@ export function stitchFlipWallLayout<TWall extends FlipStitchWall>(
           (KEEP_WALL_RANK[wallA.kind] === KEEP_WALL_RANK[wallB.kind] && wallA.id <= wallB.id);
         const keepWallId =
           canKeepA && canKeepB ? (prefersA ? wallA.id : wallB.id) : canKeepA ? wallA.id : wallB.id;
-        const label = `${blind ? "BBC" : "LS"}${widthIn}`;
+        const label = `${blind ? "BBC" : "ERB"}${widthIn}`;
         const injectedA = makeInjectedCornerBase(
           wallA,
           connection.fromEnd,
@@ -402,6 +404,37 @@ export function stitchFlipWallLayout<TWall extends FlipStitchWall>(
           isFlipCornerCabinetItem(item) &&
           sitsAtWallEnd(item, wallB.lengthIn, connection.toEnd),
       );
+
+    // A plain 33 or 36 in base in a 90 degree corner is the corner cabinet. Name it
+    // an easy reach when both walls are clear for its full width.
+    if (angleKind === "right90") {
+      for (const [wall, end, other, otherEnd] of [
+        [wallA, connection.fromEnd, wallB, connection.toEnd],
+        [wallB, connection.toEnd, wallA, connection.fromEnd],
+      ] as const) {
+        const corner = findFlipCornerBaseCabinet(wall.items, wall.lengthIn, end);
+        const width = positive(corner?.widthIn);
+        if (!corner || width == null || classifyFlipCornerBase(corner) !== "base" || /sink/i.test(corner.label)) continue;
+        const size = [33, 36].find((standard) => Math.abs(standard - width) <= 1.1);
+        if (size == null || findFlipCornerBaseCabinet(other.items, other.lengthIn, otherEnd)) continue;
+        if (cornerZoneIsFree(other, otherEnd, size)) corner.label = `ERB${size}`;
+      }
+    }
+
+    // An easy reach or lazy Susan needs its full width on both walls. If the other
+    // wall is occupied there, only a blind corner fits.
+    if (angleKind === "right90") {
+      for (const [wall, end, other, otherEnd, candidates] of [
+        [wallA, connection.fromEnd, wallB, connection.toEnd, candidatesB],
+        [wallB, connection.toEnd, wallA, connection.fromEnd, candidatesA],
+      ] as const) {
+        const corner = findFlipCornerBaseCabinet(wall.items, wall.lengthIn, end);
+        const width = positive(corner?.widthIn);
+        if (!corner || width == null || !isFlipEasyReachOrLazySusanItem(corner)) continue;
+        if (candidates.some(({ item }) => itemPlane(item.kind) === "base")) continue;
+        if (!cornerZoneIsFree(other, otherEnd, width)) corner.label = `BBC${Math.round(width)}`;
+      }
+    }
 
     const usedB = new Set<number>();
     const sharedItems: FlipSharedCorner<TWall["items"][number]>["sharedItems"] = [];

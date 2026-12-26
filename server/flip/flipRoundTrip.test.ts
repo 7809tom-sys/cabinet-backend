@@ -7,10 +7,10 @@ import { buildFlipDesignerLayout } from "./designerLayout";
 type It = [kind: string, label: string, left: number, width: number, height?: number, bottom?: number];
 type W = { id: number; kind: string; label: string; length: number; items: It[] };
 const H: Record<string, [number, number]> = { base_cabinet: [34.5, 0], base_filler: [34.5, 0], wall_cabinet: [30, 54], tall_cabinet: [84, 0], refrigerator: [70, 0], range: [36, 0], dishwasher: [34.5, 0], window: [36, 42], hood: [18, 66] };
-const back: It[] = [["refrigerator", "Fridge", 0, 36], ["base_cabinet", "B24", 36, 24], ["range", "Range", 60, 30], ["base_cabinet", "B18", 90, 18], ["base_cabinet", "LS36", 108, 36], ["wall_cabinet", "W24", 36, 24], ["hood", "Hood", 60, 30], ["wall_cabinet", "W18", 90, 18]];
+const back: It[] = [["refrigerator", "Fridge", 0, 36], ["base_cabinet", "B24", 36, 24], ["range", "Range", 60, 30], ["base_cabinet", "B18", 90, 18], ["base_cabinet", "Base 36", 108, 36], ["wall_cabinet", "W24", 36, 24], ["hood", "Hood", 60, 30], ["wall_cabinet", "W18", 90, 18]];
 const right: It[] = [["base_cabinet", "Sink base SB36", 36, 36], ["dishwasher", "DW", 72, 24], ["base_cabinet", "B24", 96, 24], ["window", "Window", 36, 36], ["wall_cabinet", "W24", 96, 24]];
 const left: It[] = [["tall_cabinet", "Pantry 24", 0, 24], ["base_cabinet", "B36", 24, 36], ["base_cabinet", "B24", 60, 24], ["wall_cabinet", "W36", 24, 36], ["wall_cabinet", "W24", 60, 24]];
-const backU: It[] = [["base_cabinet", "LS36", 0, 36], ["base_cabinet", "B24", 36, 24], ["range", "Range", 60, 30], ["base_cabinet", "B18", 90, 18], ["base_cabinet", "LS36", 108, 36], ["wall_cabinet", "W24", 36, 24], ["hood", "Hood", 60, 30], ["wall_cabinet", "W18", 90, 18]];
+const backU: It[] = [["base_cabinet", "Base 36", 0, 36], ["base_cabinet", "B24", 36, 24], ["range", "Range", 60, 30], ["base_cabinet", "B18", 90, 18], ["base_cabinet", "Base 36", 108, 36], ["wall_cabinet", "W24", 36, 24], ["hood", "Hood", 60, 30], ["wall_cabinet", "W18", 90, 18]];
 const hutch = (l: number): It => ["wall_cabinet", "Glass hutch", l, 30, 48, 36];
 const K: Record<string, W[]> = {
   "Straight": [{ id: 1, kind: "back", label: "Back", length: 144, items: back }],
@@ -54,6 +54,13 @@ function run(walls: W[], cam: string, tape: boolean) {
     for (const [kind, label, l, wd, ht, bt] of w.items) {
       if (kind === "window") continue;
       total++;
+      if (label === "Base 36" && walls.length > 1) {
+        // The corner rule: one ERB36, 36 in on both walls, turned into its corner.
+        const x = l === 0 ? 0 : w.length - 36;
+        const corner = layout.placedCabinets.find((c) => c.masterCode === "ERB36" && c.x === x && c.y === 0 && c.width === 36 && c.depth === 36 && c.rotation === (l === 0 ? 0 : 90));
+        if (corner) ok++; else misses.push(`${w.label}/corner is not ERB36: ${layout.placedCabinets.map((c) => c.masterCode).join(" ")}`);
+        continue;
+      }
       const along = side[w.id] === "left" ? w.length - l - wd : l;
       const want = kind === "wall_cabinet" || kind === "hood" ? "wall" : "floor";
       const c = got.filter((g) => (g.placement === "wall") === (want === "wall")).sort((a, b) => Math.abs(a.wallOffset + a.width / 2 - along - wd / 2) - Math.abs(b.wallOffset + b.width / 2 - along - wd / 2))[0];
