@@ -22,6 +22,12 @@ export const FLIP_LONG_WALL_LENGTH_IN = 108;
 export const FLIP_SLICE_OVERLAP_RATIO = 0.14;
 export const FLIP_MAX_WALL_SLICES = 6;
 export const FLIP_SLICE_TARGET_LENGTH_IN = 72;
+/**
+ * Below this width a crop has too few pixels to add detail. Slicing a small
+ * photo only gave each piece its own guess at scale, so the same wall came back
+ * 161 in on one run and 223 in on the next.
+ */
+export const FLIP_SLICE_MIN_PHOTO_WIDTH_PX = 900;
 
 export type FlipPhotoSlicePlan = {
   index: number;
@@ -96,6 +102,7 @@ export function shouldSliceFlipWallPhoto(input: {
     input.wallLengthIn != null && Number.isFinite(input.wallLengthIn) && input.wallLengthIn > 0
       ? input.wallLengthIn
       : null;
+  if (aspect < FLIP_PANORAMA_ASPECT_RATIO && input.width < FLIP_SLICE_MIN_PHOTO_WIDTH_PX) return false;
   if (wallLengthIn != null && wallLengthIn > FLIP_LONG_WALL_LENGTH_IN) return true;
   if (
     wallLengthIn != null &&
