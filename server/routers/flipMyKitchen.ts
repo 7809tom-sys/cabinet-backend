@@ -87,6 +87,7 @@ import {
   resolveStorefrontTier,
   type PricingTier,
 } from "@shared/pricingTier";
+import { loadFlipBlindPictures, runFlipBlindPicture } from "../lib/flipBlindTest";
 import { adminProcedure, protectedProcedure, publicProcedure, router } from "../_core/trpc";
 import { getDb, getPricingSettings, isOwnerIdentity } from "../db";
 import { processFlipPhotoBuffer } from "../lib/flipPhoto";
@@ -1099,6 +1100,22 @@ export const flipMyKitchenRouter = router({
           code: /GEMINI_API_KEY|live_vision/i.test(message) ? "PRECONDITION_FAILED" : "INTERNAL_SERVER_ERROR",
           message,
         });
+      }
+    }),
+
+  /** The blind pictures, without their answers. */
+  adminBlindPictures: adminProcedure.query(() =>
+    loadFlipBlindPictures().map(({ kitchen, shot }, index) => ({ index, kitchen, shot })),
+  ),
+
+  runAdminBlindPicture: adminProcedure
+    .input(z.object({ index: z.number().int().min(0).max(199), measured: z.boolean().optional() }))
+    .mutation(async ({ input }) => {
+      try {
+        return await runFlipBlindPicture(input.index, input.measured === true);
+      } catch (error) {
+        const message = error instanceof Error ? error.message : "This picture could not be read.";
+        throw new TRPCError({ code: /GEMINI_API_KEY/.test(message) ? "PRECONDITION_FAILED" : "INTERNAL_SERVER_ERROR", message });
       }
     }),
 
