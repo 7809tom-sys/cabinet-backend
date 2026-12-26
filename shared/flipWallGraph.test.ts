@@ -211,14 +211,14 @@ describe("Flip catalog corner-base injection at intersecting walls", () => {
     const stitched = stitchFlipWallLayout(walls, { kitchenShape: "l_shape" });
     expect(stitched.corners).toHaveLength(1);
     expect(stitched.corners[0]?.angleDeg).toBe(90);
-    expect(stitched.corners[0]?.sharedItems.map((item) => item.keepItem.label)).toEqual(["LS36"]);
+    expect(stitched.corners[0]?.sharedItems.map((item) => item.keepItem.label)).toEqual(["ERB36"]);
     const labels = stitched.walls.flatMap((entry) => entry.items.map((item) => item.label));
-    expect(labels.filter((label) => label === "LS36")).toHaveLength(1);
+    expect(labels.filter((label) => label === "ERB36")).toHaveLength(1);
     expect(stitched.walls.find((entry) => entry.id === 1)?.items.map((item) => item.label)).toContain(
-      "LS36",
+      "ERB36",
     );
     expect(stitched.walls.find((entry) => entry.id === 2)?.items.map((item) => item.label)).not.toContain(
-      "LS36",
+      "ERB36",
     );
   });
 
@@ -239,7 +239,7 @@ describe("Flip catalog corner-base injection at intersecting walls", () => {
     ).toHaveLength(1);
   });
 
-  it("uses BBC at 45° and LS at 135° when the mapped wall graph says so", () => {
+  it("uses BBC at 45° and ERB at 135° when the mapped wall graph says so", () => {
     const makeWalls = () => [
       wall(1, "back", "Wall 1", []),
       wall(2, "right", "Wall 2", []),
@@ -256,7 +256,7 @@ describe("Flip catalog corner-base injection at intersecting walls", () => {
       wallConnections: [{ fromWallId: 1, fromEnd: "right", toWallId: 2, toEnd: "left", angleDeg: 135 }],
     });
     expect(at135.corners[0]?.angleDeg).toBe(135);
-    expect(at135.corners[0]?.sharedItems.map((item) => item.keepItem.label)).toEqual(["LS36"]);
+    expect(at135.corners[0]?.sharedItems.map((item) => item.keepItem.label)).toEqual(["ERB36"]);
   });
 
   it("does not overlap an existing cabinet at the corner with an injected corner base", () => {

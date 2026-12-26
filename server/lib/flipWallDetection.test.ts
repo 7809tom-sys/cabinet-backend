@@ -1227,6 +1227,8 @@ function lCornerDetection(input: {
   applianceLabel?: string;
   applianceWidthIn?: number;
 }) {
+  // Seen from the room, a left return wall meets the corner at its right end.
+  const fromCorner = (distanceIn: number, widthIn: number) => 144 - distanceIn - widthIn;
   const applianceKind = input.applianceKind ?? "dishwasher";
   const applianceWidth = input.applianceWidthIn ?? 24;
   return {
@@ -1268,14 +1270,14 @@ function lCornerDetection(input: {
           lCornerReturnItem(
             applianceKind,
             input.applianceLabel ?? "DW 24",
-            input.applianceLeftIn,
+            fromCorner(input.applianceLeftIn, applianceWidth),
             applianceWidth,
           ),
-          lCornerReturnItem("base_cabinet", "Return B30", input.applianceLeftIn + applianceWidth, 30),
+          lCornerReturnItem("base_cabinet", "Return B30", fromCorner(input.applianceLeftIn + applianceWidth, 30), 30),
           lCornerReturnItem(
             "base_cabinet",
             "Return B36",
-            input.applianceLeftIn + applianceWidth + 30,
+            fromCorner(input.applianceLeftIn + applianceWidth + 30, 36),
             36,
           ),
         ],

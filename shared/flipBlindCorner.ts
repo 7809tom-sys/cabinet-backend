@@ -21,7 +21,7 @@ export const FLIP_BLIND_CORNER_RULE_NOTE =
   "Geometric rule: an appliance is closer than 33 in to the 90° inside corner, so this corner base is a Blind Corner (blind_corner / BBC).";
 
 export const FLIP_DEFAULT_CORNER_BASE_NOTE =
-  "Default corner rule: when a 90° inside-corner base is uncertain and the Blind Corner rule does not apply, use a 36 in Easy Reach / Lazy Susan (LS36 / ER36).";
+  "Default corner rule: when a 90° inside-corner base is uncertain and the Blind Corner rule does not apply, use a 36 in Easy Reach (ERB36).";
 
 export const FLIP_CORNER_UPPER_DEDUCTION_NOTE =
   "Upper-to-lower corner deduction: a 24 in diagonal corner upper beside a 12 in or 9 in wall cabinet implies a 36 in or 33 in corner base underneath.";
@@ -349,7 +349,7 @@ export function deduceCornerBaseWidthFromUppers(
 }
 
 function cornerBaseLabel(widthIn: 33 | 36): string {
-  return widthIn === 33 ? "LS33" : "LS36";
+  return widthIn === 33 ? "ERB33" : "ERB36";
 }
 
 function ensureCornerBaseWidth<TItem extends FlipCornerRuleItem>(
@@ -416,13 +416,13 @@ export function applyFlipCornerBaseDeductionRules<TItem extends FlipCornerRuleIt
     if (width != null && Math.abs(width - 24) <= 1.1) continue;
     if (isFlipEasyReachOrLazySusanItem(corner)) continue;
     if (width != null && Math.abs(width - 33) <= 1.1) {
-      corner.label = "LS33";
+      corner.label = "ERB33";
       appendNote(corner, FLIP_DEFAULT_CORNER_BASE_NOTE);
       changed = true;
       continue;
     }
     if (width != null && Math.abs(width - 36) <= 1.1) {
-      corner.label = "LS36";
+      corner.label = "ERB36";
       appendNote(corner, FLIP_DEFAULT_CORNER_BASE_NOTE);
       changed = true;
       continue;

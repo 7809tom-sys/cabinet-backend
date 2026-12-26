@@ -46,6 +46,7 @@ import {
   type FlipWallKind,
 } from "@shared/flipMyKitchen";
 import {
+  pickFlipReturnWallSlot,
   FLIP_KITCHEN_SHAPES,
   FLIP_WALL_ENDS,
   resolveFlipWallGraph,
@@ -86,6 +87,7 @@ import {
   resolveStorefrontTier,
   type PricingTier,
 } from "@shared/pricingTier";
+import { loadFlipBlindPictures, runFlipBlindPicture } from "../lib/flipBlindTest";
 import { adminProcedure, protectedProcedure, publicProcedure, router } from "../_core/trpc";
 import { getDb, getPricingSettings, isOwnerIdentity } from "../db";
 import { processFlipPhotoBuffer } from "../lib/flipPhoto";
@@ -616,22 +618,6 @@ function adjacentPreparedAsDetection(adjacent: FlipPreparedAdjacentWall): FlipPr
   };
 }
 
-function matchAdjacentWallSlot(
-  walls: Array<typeof flipWalls.$inferSelect>,
-  occupiedWallIds: ReadonlySet<number>,
-  primaryWallId: number,
-  adjacent: FlipPreparedAdjacentWall,
-): typeof flipWalls.$inferSelect | null {
-  const label = adjacent.label.trim().toLowerCase();
-  const candidates = walls.filter((entry) => entry.id !== primaryWallId && !occupiedWallIds.has(entry.id));
-  return (
-    candidates.find((entry) => entry.kind === adjacent.side) ??
-    candidates.find((entry) => entry.label.trim().toLowerCase() === label) ??
-    candidates.find((entry) => entry.label.trim().toLowerCase().includes(adjacent.side)) ??
-    null
-  );
-}
-
 async function populateAdjacentFlipWallsFromWidePhoto(
   db: Database,
   input: {
@@ -660,9 +646,25 @@ async function populateAdjacentFlipWallsFromWidePhoto(
   );
   occupiedWallIds.add(input.primaryWallId);
   for (const adjacent of input.adjacentWalls) {
-    const slot = matchAdjacentWallSlot(walls, occupiedWallIds, input.primaryWallId, adjacent);
+    const picked = pickFlipReturnWallSlot({
+      walls,
+      occupiedWallIds,
+      primaryWallId: input.primaryWallId,
+      side: adjacent.side,
+      label: adjacent.label,
+    });
     // Keep the detected corner even when the matching slot already has its own photo.
-    if (!slot) continue;
+    if (!picked) continue;
+    const slot = picked.wall;
+    for (const [wallId, kind] of [[slot.id, picked.kind], [input.primaryWallId, picked.primaryKind]] as const) {
+      if (!kind) continue;
+      await db
+        .update(flipWalls)
+        .set({ kind, updatedAt: new Date() })
+        .where(and(eq(flipWalls.id, wallId), eq(flipWalls.projectId, input.projectId)));
+      const row = walls.find((entry) => entry.id === wallId);
+      if (row) row.kind = kind;
+    }
     await replaceWallDetection(db, {
       projectId: input.projectId,
       wallId: slot.id,
@@ -1098,6 +1100,22 @@ export const flipMyKitchenRouter = router({
           code: /GEMINI_API_KEY|live_vision/i.test(message) ? "PRECONDITION_FAILED" : "INTERNAL_SERVER_ERROR",
           message,
         });
+      }
+    }),
+
+  /** The blind pictures, without their answers. */
+  adminBlindPictures: adminProcedure.query(() =>
+    loadFlipBlindPictures().map(({ kitchen, shot }, index) => ({ index, kitchen, shot })),
+  ),
+
+  runAdminBlindPicture: adminProcedure
+    .input(z.object({ index: z.number().int().min(0).max(199), measured: z.boolean().optional() }))
+    .mutation(async ({ input }) => {
+      try {
+        return await runFlipBlindPicture(input.index, input.measured === true);
+      } catch (error) {
+        const message = error instanceof Error ? error.message : "This picture could not be read.";
+        throw new TRPCError({ code: /GEMINI_API_KEY/.test(message) ? "PRECONDITION_FAILED" : "INTERNAL_SERVER_ERROR", message });
       }
     }),
 

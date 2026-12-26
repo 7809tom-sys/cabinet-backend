@@ -323,7 +323,7 @@ Use these item kinds:
 Rules:
 - Return every visible cabinet, appliance and opening on this wall as its own item. Do not merge separate cabinets.
 - Never merge adjacent upper cabinets of different widths. A 24 in diagonal or corner wall cabinet (DCW24) beside a narrow 12 to 18 in single-door wall cabinet (W12, W15 or W18) is two cabinets. Look carefully for the vertical stile or seam and the separate door pull between a corner upper and the narrow upper immediately next to it, and emit TWO separate boxes (24 in corner upper + 12 in wall cabinet) instead of one 36 in upper.
-- Corner-base deduction: a DCW24 beside a W12 means the base underneath is a 36 in Lazy Susan / Easy Reach (LS36 / ER36). A DCW24 beside a W9 means the base underneath is a 33 in Lazy Susan / Easy Reach (LS33 / ER33). If a 90° inside-corner base is uncertain and no appliance sits closer than 33 in, default to a 36 in LS36 / ER36. If an appliance is closer than 33 in, the corner base is a Blind Corner (BBC).
+- Corner-base deduction: a DCW24 beside a W12 means the base underneath is a 36 in Lazy Susan / Easy Reach (LS36 / ER36). A DCW24 beside a W9 means the base underneath is a 33 in Lazy Susan / Easy Reach (LS33 / ER33). If a 90° inside-corner base is uncertain and no appliance sits closer than 33 in, default to a 36 in Easy Reach (ER36). Use LS36 only when a turntable is visible. If an appliance is closer than 33 in, the corner base is a Blind Corner (BBC).
 - Base cabinets line up with the wall cabinets above them, and wall cabinets line up with the bases below. Use that vertical seam alignment to cross-check widths.
 - A two-door cabinet is one cabinet with two door fronts. Do not split a two-door cabinet into two single-door cabinets.
 - Two doors whose pulls sit next to each other at the shared center line belong to ONE cabinet, even when each door has its own drawer above it. The cabinet ends at the wider stile or box seam, not at the gap between a matched pair of doors.
@@ -800,6 +800,46 @@ export type FlipMappedBox = {
   bottomIn: number;
 };
 
+/** Invert a 3x3 homography stored row-major with h33 = 1. */
+function invertHomography(h: readonly number[]): number[] | null {
+  const [a, b, c, d, e, f, g, i] = h as [number, number, number, number, number, number, number, number];
+  const j = h[8] ?? 1;
+  const m = [e * j - f * i, c * i - b * j, b * f - c * e, f * g - d * j, a * j - c * g, c * d - a * f, d * i - e * g, b * g - a * i, a * e - b * d];
+  if (!Number.isFinite(m[8]!) || Math.abs(m[8]!) < 1e-12) return null;
+  return m.map((value) => value / m[8]!);
+}
+
+function planeHeightForPhotoEdge(
+  homography: readonly number[],
+  leftIn: number,
+  rightIn: number,
+  photoY: number,
+  edge: "top" | "bottom",
+  cornerYs: readonly number[],
+): number | null {
+  const inverse = invertHomography(homography);
+  if (!inverse) return null;
+  const photoEdge = (planeY: number): number | null => {
+    const a = applyHomography(inverse, [leftIn, planeY]);
+    const b = applyHomography(inverse, [rightIn, planeY]);
+    if (!a || !b) return null;
+    return edge === "top" ? Math.min(a[1], b[1]) : Math.max(a[1], b[1]);
+  };
+  let low = Math.min(...cornerYs);
+  let high = Math.max(...cornerYs);
+  const atLow = photoEdge(low);
+  const atHigh = photoEdge(high);
+  if (atLow == null || atHigh == null || atLow > photoY + 1e-6 || atHigh < photoY - 1e-6) return null;
+  for (let step = 0; step < 40; step += 1) {
+    const middle = (low + high) / 2;
+    const value = photoEdge(middle);
+    if (value == null) return null;
+    if (value < photoY) low = middle;
+    else high = middle;
+  }
+  return (low + high) / 2;
+}
+
 /**
  * Map a photo-space box through the wall homography and clamp it to the wall.
  * The returned bottomIn is measured from the floor; vertical placement is
@@ -830,8 +870,16 @@ export function mapBoxToWall(
   const clampHorizontal = options?.clampHorizontal !== false;
   const minX = clampHorizontal ? clamp(Math.min(...xs), 0, wallLengthIn) : Math.min(...xs);
   const maxX = clampHorizontal ? clamp(Math.max(...xs), 0, wallLengthIn) : Math.max(...xs);
-  const minY = clamp(Math.min(...ys), 0, wallHeightIn);
-  const maxY = clamp(Math.max(...ys), 0, wallHeightIn);
+  // A photo box is upright, but on an angled wall the item's top and bottom
+  // edges slope. The box reaches the highest and lowest corner, so its corners
+  // overstate the height. Solve for the plane heights whose edge just touches it.
+  const spanMinX = Math.min(...xs);
+  const spanMaxX = Math.max(...xs);
+  const topY = planeHeightForPhotoEdge(homography, spanMinX, spanMaxX, y, "top", ys) ?? Math.min(...ys);
+  const bottomY = planeHeightForPhotoEdge(homography, spanMinX, spanMaxX, y + height, "bottom", ys) ?? Math.max(...ys);
+  const useEdges = bottomY > topY;
+  const minY = clamp(useEdges ? topY : Math.min(...ys), 0, wallHeightIn);
+  const maxY = clamp(useEdges ? bottomY : Math.max(...ys), 0, wallHeightIn);
   const widthIn = roundInches(maxX - minX);
   const heightIn = roundInches(maxY - minY);
   if (widthIn <= 0 || heightIn <= 0) return null;
@@ -1425,14 +1473,14 @@ function applyFlipDetectionBlindCornerRule(
     enforceGeometricBlindCornerRule({
       wall: {
         items: primary.items,
-        lengthIn: primary.tapeLengthIn,
+        lengthIn: primary.tapeLengthIn ?? primary.estimatedWallLengthIn,
         cornerEnd: "left",
       },
     });
     applyFlipCornerBaseDeductionRules({
       wall: {
         items: primary.items,
-        lengthIn: primary.tapeLengthIn,
+        lengthIn: primary.tapeLengthIn ?? primary.estimatedWallLengthIn,
         cornerEnd: "left",
       },
     });
@@ -1442,25 +1490,27 @@ function applyFlipDetectionBlindCornerRule(
     enforceGeometricBlindCornerRule({
       wall: {
         items: primary.items,
-        lengthIn: primary.tapeLengthIn,
+        lengthIn: primary.tapeLengthIn ?? primary.estimatedWallLengthIn,
         cornerEnd: adjacent.side,
       },
       otherWall: {
         items: adjacent.items,
-        lengthIn: adjacent.tapeLengthIn,
-        cornerEnd: "left",
+        lengthIn: adjacent.tapeLengthIn ?? adjacent.estimatedWallLengthIn,
+        // Seen from the room, a left return wall meets the corner at its right end.
+        cornerEnd: adjacent.side === "left" ? "right" : "left",
       },
     });
     applyFlipCornerBaseDeductionRules({
       wall: {
         items: primary.items,
-        lengthIn: primary.tapeLengthIn,
+        lengthIn: primary.tapeLengthIn ?? primary.estimatedWallLengthIn,
         cornerEnd: adjacent.side,
       },
       otherWall: {
         items: adjacent.items,
-        lengthIn: adjacent.tapeLengthIn,
-        cornerEnd: "left",
+        lengthIn: adjacent.tapeLengthIn ?? adjacent.estimatedWallLengthIn,
+        // Seen from the room, a left return wall meets the corner at its right end.
+        cornerEnd: adjacent.side === "left" ? "right" : "left",
       },
     });
   }

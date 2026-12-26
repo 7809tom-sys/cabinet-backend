@@ -218,6 +218,28 @@ function cabinetMasterCode(kind: string, width: number, height: number, label = 
   return `B${w}`;
 }
 
+/** Seat an L-shaped corner base in its room corner, turned the way the designer turns it. */
+function lCornerSpot(
+  side: FlipDesignerWallSide,
+  along: number,
+  size: number,
+  room: { width: number; depth: number },
+): { x: number; y: number; rotation: number; wallId: FlipDesignerWallSide; wallOffset: number } | null {
+  const horizontal = side === "top" || side === "bottom";
+  const sideLength = horizontal ? room.width : room.depth;
+  const atStart = along <= 3;
+  const atEnd = along + size >= sideLength - 3;
+  if (!atStart && !atEnd) return null;
+  const right = side === "right" || (horizontal && !atStart);
+  const bottom = side === "bottom" || (!horizontal && !atStart);
+  const x = round3(Math.max(0, right ? room.width - size : 0));
+  const y = round3(Math.max(0, bottom ? room.depth - size : 0));
+  if (!right && !bottom) return { x, y, rotation: 0, wallId: "top", wallOffset: 0 };
+  if (right && !bottom) return { x, y, rotation: 90, wallId: "right", wallOffset: 0 };
+  if (right) return { x, y, rotation: 180, wallId: "bottom", wallOffset: x };
+  return { x, y, rotation: 270, wallId: "left", wallOffset: y };
+}
+
 function applianceSpec(
   kind: string,
   width: number,
@@ -356,6 +378,15 @@ function wallFitsDesignerSide(
   return wallLength != null && Math.abs(wallLength - designerSideLength(side, room)) <= 1;
 }
 
+/** A wall shorter than its room side still fits; only a longer one does not. */
+function wallFitsWithinSide(
+  wallLength: number | null,
+  side: FlipDesignerWallSide,
+  room: { width: number; depth: number },
+): boolean {
+  return wallLength != null && wallLength <= designerSideLength(side, room) + 1;
+}
+
 function connectionEndOnWall(connection: FlipWallConnection, wallId: number): FlipWallEnd | null {
   if (connection.fromWallId === wallId) return connection.fromEnd;
   if (connection.toWallId === wallId) return connection.toEnd;
@@ -408,7 +439,7 @@ export function assignFlipDesignerWallSides(input: {
   for (const wall of resolved) {
     const side = SIDE_FOR_WALL_KIND[wall.resolvedKind];
     if (!side || usedSides.has(side)) continue;
-    if (!wallFitsDesignerSide(wall.lengthIn, side, input.room)) continue;
+    if (!wallFitsWithinSide(wall.lengthIn, side, input.room)) continue;
     occupy(wall.id, side);
   }
 
@@ -454,6 +485,16 @@ export function assignFlipDesignerWallSides(input: {
 
   for (const wall of resolved) {
     assignOtherWall(wall, OTHER_WALL_SIDE_ORDER);
+  }
+
+  // Facing walls can differ in length. Rather than losing a shorter wall and all
+  // of its cabinets, give it the first free side it fits within.
+  for (const wall of resolved) {
+    if (assigned.has(wall.id) || wall.resolvedKind !== "other") continue;
+    const side = OTHER_WALL_SIDE_ORDER.find(
+      (candidate) => !usedSides.has(candidate) && wallFitsWithinSide(wall.lengthIn, candidate, input.room),
+    );
+    if (side) occupy(wall.id, side);
   }
 
   return assigned;
@@ -551,10 +592,12 @@ export function buildFlipDesignerLayout(input: {
     if (!side || side === "island") continue;
     const wallLength = positive(wall.lengthIn);
     const sideLength = designerSideLength(side, room);
-    if (wallLength == null || Math.abs(wallLength - sideLength) > 1) continue;
+    if (wallLength == null || wallLength > sideLength + 1) continue;
+    // Measure from this wall's own corner when it is shorter than the room side.
+    const runLength = sideLength - wallLength > 1 ? wallLength : sideLength;
 
     const doors = genuineDoors(wall.items, wallLength);
-    for (const item of healFlipHairlineOverlaps(wall.items, sideLength)) {
+    for (const item of healFlipHairlineOverlaps(wall.items, runLength)) {
       const left = finite(item.leftIn);
       const width = positive(item.widthIn);
       if (left == null || width == null) continue;
@@ -562,9 +605,9 @@ export function buildFlipDesignerLayout(input: {
       if (item.kind === "window" || item.kind === "door_opening") {
         if (item.needsInput) continue;
         const height = positive(item.heightIn) ?? (item.kind === "door_opening" ? DEFAULT_DOOR_HEIGHT_IN : 36);
-        if (width > sideLength) continue;
-        const imageLeft = Math.max(0, Math.min(sideLength - width, left));
-        const offset = photoLeftToWallOffset(side, sideLength, imageLeft, width);
+        if (width > runLength) continue;
+        const imageLeft = Math.max(0, Math.min(runLength - width, left));
+        const offset = photoLeftToWallOffset(side, runLength, imageLeft, width);
         const openingHeight = Math.min(height, ceiling);
         if (openingHeight <= 0) continue;
         const bottom = finite(item.bottomIn) ?? 0;
@@ -605,8 +648,12 @@ export function buildFlipDesignerLayout(input: {
       const depth =
         appliance?.depth ??
         (placement === "wall" ? WALL_DEPTH_IN : placement === "tall" ? TALL_DEPTH_IN : BASE_DEPTH_IN);
-      const along = photoLeftToWallOffset(side, sideLength, left, width);
-      const spot = wallPlacementAt(along, width, depth, side, room);
+      const along = photoLeftToWallOffset(side, runLength, left, width);
+      const cornerSpot =
+        item.kind === "base_cabinet" && (isFlipEasyReachItem(item) || isFlipLazySusanItem(item))
+          ? lCornerSpot(side, along, width, room)
+          : null;
+      const spot = cornerSpot ?? wallPlacementAt(along, width, depth, side, room);
       const mountBottom =
         placement === "wall"
           ? finite(item.bottomIn) ?? DEFAULT_WALL_MOUNT_IN
@@ -620,7 +667,7 @@ export function buildFlipDesignerLayout(input: {
         x: spot.x,
         y: spot.y,
         width: round3(width),
-        depth,
+        depth: cornerSpot ? round3(width) : depth,
         height: round3(height),
         rotation: spot.rotation,
         wallId: spot.wallId,

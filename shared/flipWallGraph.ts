@@ -312,3 +312,34 @@ export function isFlipJoinablePerimeterKind(kind: string, label?: string | null)
   const resolved = resolveFlipWallKind(kind, label);
   return resolved !== "island" && resolved !== "peninsula" && (isFlipPerimeterWallKind(resolved) || resolved === "other");
 }
+
+/**
+ * Choose the project wall that receives a return wall seen in a corner photo.
+ * New projects only have neutral "Wall 1–4" slots, so an unused neutral wall is
+ * taken when none is named left or right. `kind` and `primaryKind` record which
+ * way the kitchen turns; without them it stays one straight run.
+ */
+export function pickFlipReturnWallSlot<T extends { id: number; kind: string; label: string }>(input: {
+  walls: readonly T[];
+  occupiedWallIds: ReadonlySet<number>;
+  primaryWallId: number;
+  side: "left" | "right";
+  label: string;
+}): { wall: T; kind: "left" | "right" | null; primaryKind: "back" | null } | null {
+  const label = input.label.trim().toLowerCase();
+  const free = input.walls.filter((wall) => wall.id !== input.primaryWallId && !input.occupiedWallIds.has(wall.id));
+  const named =
+    free.find((wall) => wall.kind === input.side) ??
+    free.find((wall) => wall.label.trim().toLowerCase() === label) ??
+    free.find((wall) => wall.label.trim().toLowerCase().includes(input.side));
+  const wall = named ?? free.find((entry) => resolveFlipWallKind(entry.kind, entry.label) === "other");
+  if (!wall) return null;
+  const primary = input.walls.find((entry) => entry.id === input.primaryWallId);
+  const primaryKind = primary ? resolveFlipWallKind(primary.kind, primary.label) : null;
+  const taken = (kind: string) => input.walls.some((entry) => entry.id !== wall.id && resolveFlipWallKind(entry.kind, entry.label) === kind);
+  const canTurn = primaryKind === "back" || (primaryKind === "other" && !taken("back"));
+  if (resolveFlipWallKind(wall.kind, wall.label) !== "other" || !canTurn || taken(input.side)) {
+    return { wall, kind: null, primaryKind: null };
+  }
+  return { wall, kind: input.side, primaryKind: primaryKind === "other" ? "back" : null };
+}
