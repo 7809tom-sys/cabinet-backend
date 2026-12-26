@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildFlipDesignerHandoff } from "./flipDesignerHandoff";
 import { stitchFlipWallLayout } from "./flipLayoutStitch";
+import type { FlipItemKind } from "./flipLayout";
 import {
   inferFlipWallConnections,
   resolveFlipWallGraph,
@@ -30,6 +31,26 @@ function cornerItem(
   id: number,
   label: string,
   kind: "base_cabinet" | "wall_cabinet",
+  leftIn: number,
+  widthIn: number,
+): FlipQuoteWall["items"][number] {
+  return {
+    id,
+    kind,
+    label,
+    leftIn,
+    widthIn,
+    heightIn: kind === "wall_cabinet" ? 30 : 34.5,
+    bottomIn: kind === "wall_cabinet" ? 54 : 0,
+    needsInput: false,
+    needsInputReason: null,
+  };
+}
+
+function simpleItem(
+  id: number,
+  label: string,
+  kind: FlipItemKind,
   leftIn: number,
   widthIn: number,
 ): FlipQuoteWall["items"][number] {
@@ -178,5 +199,77 @@ describe("Flip multi-wall corner stitching", () => {
     expect(labels.filter((label) => label === "ERB36")).toHaveLength(1);
     expect(labels.filter((label) => label === "DCW24")).toHaveLength(1);
     expect(handoff.stitch.uniqueCabinetCount).toBe(4);
+  });
+});
+
+describe("Flip catalog corner-base injection at intersecting walls", () => {
+  it("inserts a standard corner base at a free 90° joint and keeps exactly one copy", () => {
+    const walls = [
+      wall(1, "back", "Back Wall", [simpleItem(11, "B24", "base_cabinet", 0, 24)]),
+      wall(2, "right", "Right Wall", [simpleItem(21, "B30", "base_cabinet", 60, 30)]),
+    ];
+    const stitched = stitchFlipWallLayout(walls, { kitchenShape: "l_shape" });
+    expect(stitched.corners).toHaveLength(1);
+    expect(stitched.corners[0]?.angleDeg).toBe(90);
+    expect(stitched.corners[0]?.sharedItems.map((item) => item.keepItem.label)).toEqual(["LS36"]);
+    const labels = stitched.walls.flatMap((entry) => entry.items.map((item) => item.label));
+    expect(labels.filter((label) => label === "LS36")).toHaveLength(1);
+    expect(stitched.walls.find((entry) => entry.id === 1)?.items.map((item) => item.label)).toContain(
+      "LS36",
+    );
+    expect(stitched.walls.find((entry) => entry.id === 2)?.items.map((item) => item.label)).not.toContain(
+      "LS36",
+    );
+  });
+
+  it("inserts a Blind Corner when an appliance is 27 in from the 90° joint", () => {
+    const walls = [
+      wall(1, "back", "Back Wall", []),
+      wall(2, "right", "Right Wall", [
+        simpleItem(21, "DW 24", "dishwasher", 27, 24),
+      ]),
+    ];
+    const stitched = stitchFlipWallLayout(walls, { kitchenShape: "l_shape" });
+    expect(stitched.corners).toHaveLength(1);
+    expect(stitched.corners[0]?.sharedItems.map((item) => item.keepItem.label)).toEqual(["BBC36"]);
+    expect(
+      stitched.walls
+        .flatMap((entry) => entry.items)
+        .filter((item) => item.label === "BBC36"),
+    ).toHaveLength(1);
+  });
+
+  it("uses BBC at 45° and LS at 135° when the mapped wall graph says so", () => {
+    const makeWalls = () => [
+      wall(1, "back", "Wall 1", []),
+      wall(2, "right", "Wall 2", []),
+    ];
+    const at45 = stitchFlipWallLayout(makeWalls(), {
+      kitchenShape: "continuous",
+      wallConnections: [{ fromWallId: 1, fromEnd: "right", toWallId: 2, toEnd: "left", angleDeg: 45 }],
+    });
+    expect(at45.corners[0]?.angleDeg).toBe(45);
+    expect(at45.corners[0]?.sharedItems.map((item) => item.keepItem.label)).toEqual(["BBC36"]);
+
+    const at135 = stitchFlipWallLayout(makeWalls(), {
+      kitchenShape: "continuous",
+      wallConnections: [{ fromWallId: 1, fromEnd: "right", toWallId: 2, toEnd: "left", angleDeg: 135 }],
+    });
+    expect(at135.corners[0]?.angleDeg).toBe(135);
+    expect(at135.corners[0]?.sharedItems.map((item) => item.keepItem.label)).toEqual(["LS36"]);
+  });
+
+  it("does not overlap an existing cabinet at the corner with an injected corner base", () => {
+    const walls = [
+      wall(1, "back", "Back Wall", [simpleItem(11, "B24", "base_cabinet", 120, 24)]),
+      wall(2, "right", "Right Wall", []),
+    ];
+    const stitched = stitchFlipWallLayout(walls, { kitchenShape: "l_shape" });
+    expect(stitched.corners).toEqual([]);
+    expect(
+      stitched.walls
+        .flatMap((entry) => entry.items)
+        .some((item) => /^(LS|BBC)/.test(item.label)),
+    ).toBe(false);
   });
 });

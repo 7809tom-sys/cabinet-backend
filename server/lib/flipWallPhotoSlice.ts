@@ -2,8 +2,14 @@
  * Automatic wide-photo slicing and stitching for Flip wall detection.
  *
  * Long wall runs and panoramic photos are split into overlapping horizontal
- * segments, detected in parallel, then mapped back into one continuous wall
- * in full-photo 0..1 coordinates. Narrower single-wall photos skip slicing.
+ * segments (called sequentially, never all at once), then mapped back into one
+ * continuous wall in full-photo 0..1 coordinates.
+ *
+ * Each slice has an "owned" wall section: the 6-ft subarray it is responsible
+ * for. The crop extends into the overlap at the seams as context only. Items
+ * whose horizontal centers fall outside a slice's owned section are discarded
+ * so detections cannot bleed into a neighbouring subarray. Narrower single-wall
+ * photos skip slicing.
  */
 
 import sharp from "sharp";
@@ -14,7 +20,7 @@ export const FLIP_PANORAMA_ASPECT_RATIO = 2.0;
 export const FLIP_WIDE_WALL_LENGTH_IN = 96;
 export const FLIP_LONG_WALL_LENGTH_IN = 108;
 export const FLIP_SLICE_OVERLAP_RATIO = 0.14;
-export const FLIP_MAX_WALL_SLICES = 4;
+export const FLIP_MAX_WALL_SLICES = 6;
 export const FLIP_SLICE_TARGET_LENGTH_IN = 72;
 
 export type FlipPhotoSlicePlan = {
@@ -24,6 +30,9 @@ export type FlipPhotoSlicePlan = {
   endX: number;
   width: number;
   overlapRatio: number;
+  /** Full-photo normalized x-range this slice is responsible for. */
+  ownedStartX: number;
+  ownedEndX: number;
 };
 
 export type FlipSlicedDetection = {
@@ -109,9 +118,10 @@ export function flipWallSliceCount(input: {
     input.wallLengthIn != null && Number.isFinite(input.wallLengthIn) && input.wallLengthIn > 0
       ? input.wallLengthIn
       : aspect * FLIP_SLICE_TARGET_LENGTH_IN;
-  if (wallLengthIn >= 240 || aspect >= 3) return 4;
-  if (wallLengthIn >= 180 || aspect >= 2.3) return 3;
-  return 2;
+  return Math.min(
+    FLIP_MAX_WALL_SLICES,
+    Math.max(2, Math.ceil(wallLengthIn / FLIP_SLICE_TARGET_LENGTH_IN)),
+  );
 }
 
 export function planFlipWallPhotoSlices(input: {
@@ -130,6 +140,8 @@ export function planFlipWallPhotoSlices(input: {
         endX: 1,
         width: 1,
         overlapRatio: 0,
+        ownedStartX: 0,
+        ownedEndX: 1,
       },
     ];
   }
@@ -149,8 +161,38 @@ export function planFlipWallPhotoSlices(input: {
       endX,
       width: endX - startX,
       overlapRatio,
+      ownedStartX: Math.min(1, Math.max(0, index / count)),
+      ownedEndX: Math.min(1, Math.max(0, (index + 1) / count)),
     };
   });
+}
+
+/**
+ * Convert a slice's owned subarray into crop-local 0..1 coordinates. The model
+ * sees the whole crop (owned section plus seam context); this is the band it may
+ * report primary items from.
+ */
+export function flipSliceOwnedLocalRange(slice: FlipPhotoSlicePlan): {
+  startX: number;
+  endX: number;
+} {
+  const ownedStartX =
+    Number.isFinite(slice.ownedStartX) && slice.ownedStartX >= 0
+      ? slice.ownedStartX
+      : slice.count > 0
+        ? slice.index / slice.count
+        : 0;
+  const ownedEndX =
+    Number.isFinite(slice.ownedEndX) && slice.ownedEndX <= 1
+      ? slice.ownedEndX
+      : slice.count > 0
+        ? (slice.index + 1) / slice.count
+        : 1;
+  const width = slice.width > 1e-6 ? slice.width : 1;
+  return {
+    startX: clamp01((ownedStartX - slice.startX) / width),
+    endX: clamp01((ownedEndX - slice.startX) / width),
+  };
 }
 
 export async function sliceFlipWallPhoto(
@@ -202,6 +244,32 @@ export function mapSliceBboxToFullPhoto(
   const fullX = mapSliceXToFullPhoto(x, slice);
   const fullRight = mapSliceXToFullPhoto(x + width, slice);
   return [fullX, clamp01(y), Math.max(0, fullRight - fullX), Math.max(0, height)];
+}
+
+/**
+ * True when an AI bounding box belongs to this slice's owned wall section.
+ * The assignment is made by the box's horizontal center, so an item that sits
+ * on a seam is owned by exactly one subarray — never both.
+ */
+export function isFlipDetectionOwnedBySlice(
+  item: { bbox: readonly number[] },
+  slice: FlipPhotoSlicePlan,
+): boolean {
+  const centerX = bboxCenterX(item.bbox);
+  const fullCenterX = mapSliceXToFullPhoto(centerX, slice);
+  const ownedStartX =
+    Number.isFinite(slice.ownedStartX) && slice.ownedStartX >= 0
+      ? slice.ownedStartX
+      : slice.count > 0
+        ? slice.index / slice.count
+        : 0;
+  const ownedEndX =
+    Number.isFinite(slice.ownedEndX) && slice.ownedEndX <= 1
+      ? slice.ownedEndX
+      : slice.count > 0
+        ? (slice.index + 1) / slice.count
+        : 1;
+  return fullCenterX >= ownedStartX - 1e-6 && fullCenterX <= ownedEndX + 1e-6;
 }
 
 export function mapSliceCornersToFullPhoto(
@@ -499,17 +567,32 @@ export function stitchFlipWallSegmentDetections(
   if (segments.length === 1) return segments[0]!.detection;
 
   const ordered = [...segments].sort((a, b) => a.slice.index - b.slice.index);
+  let droppedForOwnership = 0;
+  const ownedSegments = ordered.map((segment) => ({
+    ...segment,
+    detection: {
+      ...segment.detection,
+      items: (segment.detection.items ?? []).filter((item) => {
+        if (isFlipDetectionOwnedBySlice(item, segment.slice)) return true;
+        droppedForOwnership += 1;
+        return false;
+      }),
+    },
+  }));
   const corners = stitchWallCorners(ordered);
   const wallLeft = Math.min(corners[0]?.[0] ?? 0, corners[3]?.[0] ?? 0);
   const wallRight = Math.max(corners[1]?.[0] ?? 1, corners[2]?.[0] ?? 1);
   const estimatedWallLengthIn = combineFlipSliceWallLengthIn(ordered, options?.wallLengthIn);
-  const items = stitchItems(ordered).map((item) =>
+  const items = stitchItems(ownedSegments).map((item) =>
     estimatedWallLengthIn != null
       ? remapItemInches(item, wallLeft, wallRight, estimatedWallLengthIn)
       : item,
   );
   const notes = [
-    `Wide photo auto-sliced into ${ordered.length} overlapping segments and stitched into one wall.`,
+    `Wide photo auto-sliced into ${ordered.length} overlapping segments, processed sequentially; each segment keeps only items centered in its own six-foot wall section.`,
+    ...(droppedForOwnership > 0
+      ? [`Dropped ${droppedForOwnership} detection(s) outside their owned six-foot wall section.`]
+      : []),
     ...ordered.flatMap((segment) => segment.detection.wall.notes ?? []),
   ]
     .map((note) => note.replace(/\s+/g, " ").trim())

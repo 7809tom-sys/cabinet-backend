@@ -1532,6 +1532,7 @@ export const flipMyKitchenRouter = router({
         const project = await ownedProject(db, ctx.user.id, input.projectId);
         const wall = await ownedWall(db, project.id, input.wallId);
         const suppliedWallLength = tapeConfirmedFlipDetectionLengthIn(wall);
+        const savedWallLength = numeric(wall.lengthIn);
         const [photo] = await db
           .select()
           .from(flipPhotos)
@@ -1574,6 +1575,8 @@ export const flipMyKitchenRouter = router({
             wallLabel: wall.label,
             wallKind: resolveFlipWallKind(wall.kind, wall.label),
             wallLengthIn: suppliedWallLength ?? undefined,
+            segmentationWallLengthIn:
+              savedWallLength != null && savedWallLength > 0 ? savedWallLength : undefined,
             ceilingHeightIn: projectCeiling,
             imageWidth: photo.width,
             imageHeight: photo.height,
