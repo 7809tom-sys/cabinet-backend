@@ -1759,6 +1759,27 @@ describe("Project 60003 catalog size validation", () => {
     expect(bridge.heightIn).toBeGreaterThanOrEqual(12);
   });
 
+  it("cross-checks a catalog base against a drifted overlapping upper", () => {
+    const result = calibrateFlipKitchenDetection({
+      items: [
+        item({ kind: "base_cabinet", label: "B30", leftIn: 0, widthIn: 30 }),
+        item({
+          kind: "wall_cabinet",
+          label: "W30-drift",
+          leftIn: 1.5,
+          widthIn: 28,
+          heightIn: 30,
+          bottomIn: 54,
+        }),
+      ],
+      wallLengthIn: 96,
+      wallHeightIn: 96,
+    });
+    const upper = result.items.find((entry) => entry.kind === "wall_cabinet" && entry.label === "W30-drift");
+    expect(upper?.widthIn).toBe(30);
+    expect(upper?.leftIn).toBe(0);
+  });
+
   it("expands a 110 in photo underestimate toward the 144 in L-kitchen run", () => {
     const result = calibrateFlipKitchenDetection({
       items: [

@@ -641,6 +641,28 @@ function isProtectedStandardWidth(item: FlipPreparedItem): boolean {
   return isProtectedAppliance(item) || item.kind === "tall_cabinet";
 }
 
+function isAlreadyCatalogCabinetWidth(item: FlipPreparedItem): boolean {
+  if ((item.kind !== "base_cabinet" && item.kind !== "wall_cabinet") || !hasSize(item)) return false;
+  return FLIP_STANDARD_CABINET_WIDTHS_IN.some((standard) => Math.abs(item.widthIn - standard) <= 0.05);
+}
+
+function shouldPreserveUpperGap(
+  items: readonly FlipPreparedItem[],
+  gapLeft: number,
+  gapRight: number,
+): boolean {
+  const gap = gapRight - gapLeft;
+  if (gap < 2) return false;
+  return items.some((item) => {
+    if (!hasSize(item)) return false;
+    if (item.kind !== "dishwasher" && item.kind !== "door_opening" && item.kind !== "window" && item.kind !== "range") {
+      return false;
+    }
+    const overlap = Math.max(0, Math.min(gapRight, itemRight(item)) - Math.max(gapLeft, item.leftIn));
+    return overlap >= Math.min(6, gap * 0.4);
+  });
+}
+
 function setWidth(item: FlipPreparedItem, widthIn: number): void {
   if (!hasSize(item) || isLocked(item)) return;
   let next = roundInches(Math.max(0.125, widthIn));
@@ -939,6 +961,7 @@ function applyPlaneScale(
     if (skip.has(item) || isLocked(item) || !hasSize(item)) continue;
     if (item.kind === "sink") continue;
     if (flipItemDepthPlane(item.kind) !== plane) continue;
+    if (isAlreadyCatalogCabinetWidth(item)) continue;
     const left = item.leftIn;
     setWidth(item, item.widthIn * scale);
     item.leftIn = roundInches(left * scale);
@@ -1172,7 +1195,24 @@ function alignStack(
 
 function alignApplianceStacks(locks: ApplianceLocks): void {
   alignStack(locks.range, [locks.microwave, locks.rangeBridge]);
-  alignStack(locks.fridge, [locks.fridgeBridge]);
+  alignFridgeBridge(locks.fridge, locks.fridgeBridge);
+}
+
+function alignFridgeBridge(fridge: FlipPreparedItem | null, bridge: FlipPreparedItem | null): void {
+  if (!fridge || !hasSize(fridge) || isLocked(fridge) || !bridge || !hasSize(bridge) || isLocked(bridge)) {
+    return;
+  }
+  const detected = detectedWidthIn(bridge) ?? bridge.widthIn;
+  const catalogBridge =
+    FLIP_CATALOG_WALL_CABINET_WIDTHS_IN.some((standard) => Math.abs(detected - standard) <= 0.05) &&
+    detected + 0.6 < fridge.widthIn &&
+    detected >= 24;
+  if (catalogBridge) {
+    bridge.leftIn = fridge.leftIn;
+    if (Math.abs(bridge.widthIn - detected) > 0.05) setWidth(bridge, detected);
+    return;
+  }
+  alignStack(fridge, [bridge]);
 }
 
 function packUpperRun(
@@ -1201,9 +1241,16 @@ function packUpperRun(
     const originalLeft = item.leftIn;
     for (const block of reservedSorted) {
       if (!hasSize(block)) continue;
-      if (originalLeft >= block.leftIn - 1 && cursor < itemRight(block)) {
-        cursor = itemRight(block);
+      const reservedLeft =
+        block.kind === "window" ? block.leftIn - WINDOW_TRIM_CLEARANCE_IN : block.leftIn;
+      const reservedRight =
+        block.kind === "window" ? itemRight(block) + WINDOW_TRIM_CLEARANCE_IN : itemRight(block);
+      if (originalLeft >= reservedLeft - 1 && cursor < reservedRight) {
+        cursor = reservedRight;
       }
+    }
+    if (originalLeft - cursor >= 9 && shouldPreserveUpperGap(items, cursor, originalLeft)) {
+      cursor = originalLeft;
     }
     const previous = run[run.indexOf(item) - 1];
     if (previous && hasSize(previous) && isTwentyFourInchCornerUpper(previous, items, wallLengthIn)) {
@@ -1243,6 +1290,16 @@ function packRun(
       cursor = Math.max(cursor, itemRight(item));
       continue;
     }
+    const originalLeft = item.leftIn;
+    for (const door of items) {
+      if (door.kind !== "door_opening" || !hasSize(door)) continue;
+      if (originalLeft >= door.leftIn - 1 && cursor < itemRight(door)) {
+        cursor = itemRight(door);
+      }
+    }
+    if (originalLeft - cursor >= 9 && shouldPreserveUpperGap(items, cursor, originalLeft)) {
+      cursor = originalLeft;
+    }
     item.leftIn = roundInches(cursor);
     cursor += item.widthIn;
   }
@@ -1254,6 +1311,13 @@ function packRun(
       if (isLocked(item) || !hasSize(item)) {
         cursor = Math.max(cursor, itemRight(item));
         continue;
+      }
+      const originalLeft = item.leftIn;
+      for (const door of items) {
+        if (door.kind !== "door_opening" || !hasSize(door)) continue;
+        if (originalLeft >= door.leftIn - 1 && cursor < itemRight(door)) {
+          cursor = itemRight(door);
+        }
       }
       item.leftIn = roundInches(cursor);
       cursor += item.widthIn;
@@ -1675,7 +1739,13 @@ function reclassifyAndLiftUpperCabinets(
     if (isLocked(item)) continue;
     const height = item.heightIn ?? 0;
     const labeledUpper = looksLikeUpperCabinetLabel(item) && height > 0 && height <= 36;
-    if (labeledUpper && (item.kind === "tall_cabinet" || item.kind === "base_cabinet" || item.kind === "unknown")) {
+    const floorStandingBase =
+      item.kind === "base_cabinet" && (item.bottomIn ?? 0) < 12 && height >= 30;
+    if (
+      labeledUpper &&
+      !floorStandingBase &&
+      (item.kind === "tall_cabinet" || item.kind === "base_cabinet" || item.kind === "unknown")
+    ) {
       item.kind = "wall_cabinet";
       changed = true;
     }
@@ -2413,6 +2483,15 @@ export function keepCabinetsClearOfDoorOpenings(
     for (const cabinet of items) {
       if (drop.has(cabinet) || !isCabinetLikeKind(cabinet.kind, cabinet.label) || !hasSize(cabinet)) continue;
       if (!spanOverlapsItem(cabinet.leftIn, cabinet.widthIn, door)) continue;
+      const overlap = overlapWidth(cabinet, door);
+      const center = cabinet.leftIn + cabinet.widthIn / 2;
+      const majorityInDoor =
+        overlap >= cabinet.widthIn * 0.5 || (center >= door.leftIn && center <= itemRight(door));
+      if (majorityInDoor && !isLocked(cabinet)) {
+        drop.add(cabinet);
+        changed = true;
+        continue;
+      }
       if (tryShiftCabinetClearOfDoor(cabinet, door, items, wallLengthIn)) {
         appendItemNote(cabinet, DOOR_CABINET_CLEAR_NOTE);
         changed = true;
@@ -2925,6 +3004,155 @@ function recoverMissingUppersOverNarrowBases(
   return [...items, ...additions];
 }
 
+function makeRecoveredCabinet(
+  kind: "base_cabinet" | "wall_cabinet",
+  label: string,
+  leftIn: number,
+  widthIn: number,
+  heightIn: number,
+  bottomIn: number,
+  template: FlipPreparedItem | null,
+): FlipPreparedItem {
+  return {
+    kind,
+    label,
+    leftIn: roundInches(leftIn),
+    widthIn: roundInches(widthIn),
+    heightIn,
+    bottomIn,
+    aiLeftIn: roundInches(leftIn),
+    aiWidthIn: roundInches(widthIn),
+    aiHeightIn: heightIn,
+    aiBottomIn: bottomIn,
+    confidence: Math.min(template?.confidence ?? 0.7, 0.7),
+    needsInput: true,
+    needsInputReason: "This cabinet was missing from the photo detection and was restored for review.",
+    tapeConfirmed: false,
+    source: "ai",
+    fronts: [],
+    notes: "Restored a missing cabinet from the surrounding run.",
+    bbox: template?.bbox ?? [0, 0, 0, 0],
+  };
+}
+
+function recoverMissingLeftCornerRun(
+  items: FlipPreparedItem[],
+  notes: string[],
+  insideCorner90: boolean,
+): FlipPreparedItem[] {
+  if (!insideCorner90) return items;
+  const firstBase = items
+    .filter((item) => hasSize(item) && isBaseRowPackItem(item, items) && item.kind !== "end_panel")
+    .sort((a, b) => (a.leftIn ?? 0) - (b.leftIn ?? 0))[0];
+  if (!firstBase || !hasSize(firstBase)) return items;
+  const gap = firstBase.leftIn;
+  if (gap < 18 || gap > 30) return items;
+  const occupied = items.some(
+    (item) => hasSize(item) && item.kind !== "window" && item.leftIn < gap - 1 && itemRight(item) > 1,
+  );
+  if (occupied) return items;
+  const hasMicrowave = items.some((item) => item.kind === "microwave" && hasSize(item));
+  const hasFridge = items.some((item) => item.kind === "refrigerator" && hasSize(item));
+  if (!hasMicrowave || !hasFridge) return items;
+  const widthIn = gap >= 33 ? 36 : gap >= 27 ? 30 : 24;
+  const additions: FlipPreparedItem[] = [
+    makeRecoveredCabinet("base_cabinet", `B${widthIn}-left`, 0, widthIn, 34.5, 0, firstBase),
+  ];
+  const hasUpperRun = items.some((item) => item.kind === "wall_cabinet" && hasSize(item));
+  const leftUpperOccupied = items.some(
+    (item) => item.kind === "wall_cabinet" && hasSize(item) && item.leftIn < gap - 1,
+  );
+  if (hasUpperRun && !leftUpperOccupied) {
+    additions.push(makeRecoveredCabinet("wall_cabinet", `W${widthIn}-left`, 0, widthIn, 30, 54, firstBase));
+  }
+  pushNote(notes, "Restored the missing left-end base and upper beside the inside corner.");
+  return [...additions, ...items];
+}
+
+function recoverMissingMicrowaveBridge(
+  items: FlipPreparedItem[],
+  notes: string[],
+  wallHeightIn: number,
+): FlipPreparedItem[] {
+  const microwave = items.find((item) => item.kind === "microwave" && hasSize(item));
+  const fridgeBridge = items.find(
+    (item) => item.kind === "wall_cabinet" && hasSize(item) && isApplianceBridge(item, items) &&
+      items.some((other) => other.kind === "refrigerator" && overlapWidth(item, other) >= 12),
+  );
+  if (!microwave || !hasSize(microwave) || !fridgeBridge) return items;
+  const microwaveTop = (microwave.bottomIn ?? 54) + (microwave.heightIn ?? 16);
+  const hasBridge = items.some((item) => {
+    if (item.kind !== "wall_cabinet" || !hasSize(item)) return false;
+    if (overlapWidth(item, microwave) < 12) return false;
+    return (item.bottomIn ?? 0) + 0.5 >= microwaveTop - 2 || isOverApplianceBridgeLabel(item);
+  });
+  if (hasBridge) return items;
+  const ceiling = Number.isFinite(wallHeightIn) && wallHeightIn > 0 ? wallHeightIn : 96;
+  const heightIn = 18;
+  const bottomIn = Math.min(microwaveTop, Math.max(54, ceiling - heightIn));
+  pushNote(notes, "Restored the missing over-microwave bridge from the stacked appliance run.");
+  return [
+    ...items,
+    makeRecoveredCabinet(
+      "wall_cabinet",
+      "Bridge over microwave",
+      microwave.leftIn,
+      microwave.widthIn,
+      heightIn,
+      bottomIn,
+      microwave,
+    ),
+  ];
+}
+
+function alignBaseAndWallCabinetSeams(items: FlipPreparedItem[], notes: string[]): void {
+  const bases = items.filter((item) => item.kind === "base_cabinet" && hasSize(item) && !isLocked(item));
+  const uppers = items.filter((item) => item.kind === "wall_cabinet" && hasSize(item) && !isLocked(item));
+  let changed = false;
+  for (const base of bases) {
+    if (!hasSize(base)) continue;
+    const match = uppers.find((upper) => {
+      if (!hasSize(upper) || isApplianceBridge(upper, items) || isOverApplianceBridgeLabel(upper)) return false;
+      const overlap = overlapWidth(base, upper);
+      return overlap >= Math.min(base.widthIn, upper.widthIn) * 0.7;
+    });
+    if (!match || !hasSize(match)) continue;
+    const widthDelta = Math.abs(base.widthIn - match.widthIn);
+    const leftDelta = Math.abs(base.leftIn - match.leftIn);
+    if (widthDelta < 0.4 && leftDelta < 0.4) continue;
+    if (widthDelta > 3.1 || leftDelta > 3.1) continue;
+    const baseCatalog = isAlreadyCatalogCabinetWidth(base);
+    const upperCatalog = isAlreadyCatalogCabinetWidth(match);
+    const windows = windowItems(items);
+    const wouldHitWindow = (leftIn: number, widthIn: number, upper: FlipPreparedItem) =>
+      windows.some((windowItem) => {
+        if (!hasSize(windowItem)) return false;
+        const clearLeft = windowItem.leftIn - WINDOW_TRIM_CLEARANCE_IN;
+        const clearRight = itemRight(windowItem) + WINDOW_TRIM_CLEARANCE_IN;
+        const overlap = Math.max(0, Math.min(leftIn + widthIn, clearRight) - Math.max(leftIn, clearLeft));
+        return overlap > 0.05 && upperVerticalOverlap(upper, windowItem);
+      });
+    if (baseCatalog && !upperCatalog) {
+      if (wouldHitWindow(base.leftIn, base.widthIn, match)) continue;
+      match.leftIn = base.leftIn;
+      setWidth(match, base.widthIn);
+      changed = true;
+    } else if (upperCatalog && !baseCatalog) {
+      base.leftIn = match.leftIn;
+      setWidth(base, match.widthIn);
+      changed = true;
+    } else if (baseCatalog && upperCatalog && widthDelta <= 3) {
+      if (wouldHitWindow(base.leftIn, base.widthIn, match)) continue;
+      match.leftIn = base.leftIn;
+      setWidth(match, base.widthIn);
+      changed = true;
+    }
+  }
+  if (changed) {
+    pushNote(notes, "Base and wall cabinet seams were cross-checked so uppers and bases line up.");
+  }
+}
+
 /**
  * Calibrate AI-detected kitchen items after perspective correction.
  * Original `ai*` measurements stay on each item; live widths and left edges
@@ -2947,6 +3175,7 @@ export function calibrateFlipKitchenDetection(
   const isAda = input.isAda === true;
   convertFalseWideFillers(items, notes);
   reclassifyAndLiftUpperCabinets(items, input.wallHeightIn, notes);
+  items = keepCabinetsClearOfDoorOpenings(items, wallLengthIn, notes);
   anchorStandardBaseHeights(items, notes, isAda);
 
   const locks = identifyApplianceLocks(items);
@@ -3006,7 +3235,11 @@ export function calibrateFlipKitchenDetection(
     ["base_cabinet", "tall_cabinet", "base_filler", "end_panel", "range", "refrigerator", "dishwasher"],
     wallLengthIn,
   );
-  packUpperRun(items, wallLengthIn, [...stackedUppers, ...windowItems(items)]);
+  packUpperRun(items, wallLengthIn, [
+    ...stackedUppers,
+    ...windowItems(items),
+    ...items.filter((item) => item.kind === "door_opening"),
+  ]);
   reconcileRunToWall(
     items,
     ["base_cabinet", "tall_cabinet", "base_filler", "end_panel", "range", "refrigerator", "dishwasher"],
@@ -3028,6 +3261,7 @@ export function calibrateFlipKitchenDetection(
       ...items.filter((item) => item.kind === "hood" || item.kind === "microwave" || isHoodOrMicrowave(item)),
       ...items.filter((item) => isApplianceBridge(item, items) || isOverApplianceBridgeLabel(item)),
       ...windowItems(items),
+      ...items.filter((item) => item.kind === "door_opening"),
     ].filter((item): item is FlipPreparedItem => item != null),
   );
   alignApplianceStacks(refreshed);
@@ -3065,11 +3299,15 @@ export function calibrateFlipKitchenDetection(
   items = dropBaseRowSlivers(items, wallLengthIn, notes);
   items = resolveFlipOpeningsOnWall(items, wallLengthIn, notes);
   items = keepCabinetsClearOfDoorOpenings(items, wallLengthIn, notes);
+  items = recoverMissingLeftCornerRun(items, notes, insideCorner90);
+  items = recoverMissingMicrowaveBridge(items, notes, input.wallHeightIn);
   items = recoverMissingUppersOverNarrowBases(items, notes, input.wallHeightIn);
   items = restoreNarrowUpperBesideCornerUpper(items, notes, wallLengthIn, input.wallHeightIn);
   keepUppersClearOfWindows(items, notes, wallLengthIn);
   items = enforceFlipCatalogWallCabinetSizes(items, notes, wallLengthIn, input.wallHeightIn);
   items = restoreNarrowUpperBesideCornerUpper(items, notes, wallLengthIn, input.wallHeightIn);
+  keepUppersClearOfWindows(items, notes, wallLengthIn);
+  alignBaseAndWallCabinetSeams(items, notes);
   keepUppersClearOfWindows(items, notes, wallLengthIn);
   wallLengthIn = expandPhotoEstimatedWallLength(items, wallLengthIn, tapeConfirmed, notes);
   wallLengthIn = applyFlipLCornerReturnDepth(items, wallLengthIn, tapeConfirmed, insideCorner90, notes);

@@ -20,6 +20,15 @@ import {
 export const FLIP_BLIND_CORNER_RULE_NOTE =
   "Geometric rule: an appliance is closer than 33 in to the 90° inside corner, so this corner base is a Blind Corner (blind_corner / BBC).";
 
+export const FLIP_DEFAULT_CORNER_BASE_NOTE =
+  "Default corner rule: when a 90° inside-corner base is uncertain and the Blind Corner rule does not apply, use a 36 in Easy Reach / Lazy Susan (LS36 / ER36).";
+
+export const FLIP_CORNER_UPPER_DEDUCTION_NOTE =
+  "Upper-to-lower corner deduction: a 24 in diagonal corner upper beside a 12 in or 9 in wall cabinet implies a 36 in or 33 in corner base underneath.";
+
+export const FLIP_DEFAULT_CORNER_BASE_WIDTH_IN = 36;
+export const FLIP_THIRTY_THREE_CORNER_BASE_WIDTH_IN = 33;
+
 const CORNER_ENDPOINT_TOLERANCE_IN = 3;
 const NINETY_DEGREE_TOLERANCE = 15;
 
@@ -270,6 +279,156 @@ export function enforceGeometricBlindCornerRule<TItem extends FlipCornerRuleItem
       classified === "blind_corner"
     ) {
       if (reclassifyCornerCabinetAsBlindCorner(corner)) changed = true;
+    }
+  }
+  return changed;
+}
+
+function itemRight(item: FlipCornerRuleItem): number {
+  return (finite(item.leftIn) ?? 0) + (positive(item.widthIn) ?? 0);
+}
+
+function isDiagonalCornerUpper(item: FlipCornerRuleItem): boolean {
+  if (item.kind !== "wall_cabinet") return false;
+  const text = itemText(item);
+  const width = positive(item.widthIn);
+  return (
+    /\b(dcw\d*|wdc\d*|diagonal|corner[- ]?(upper|wall)|wall[- ]?corner)\b/.test(text) ||
+    (width != null && Math.abs(width - 24) <= 2)
+  );
+}
+
+function isNarrowCornerNeighborUpper(item: FlipCornerRuleItem, widthIn: 9 | 12): boolean {
+  if (item.kind !== "wall_cabinet") return false;
+  const width = positive(item.widthIn);
+  if (width == null) return false;
+  const text = itemText(item);
+  if (widthIn === 12) {
+    return Math.abs(width - 12) <= 1.6 || /\bw12[a-z0-9]*\b/.test(text);
+  }
+  return Math.abs(width - 9) <= 1.6 || /\bw9[a-z0-9]*\b/.test(text);
+}
+
+function uppersAreAdjacent(left: FlipCornerRuleItem, right: FlipCornerRuleItem): boolean {
+  return Math.abs(itemRight(left) - (finite(right.leftIn) ?? 0)) <= 2.5;
+}
+
+export function deduceCornerBaseWidthFromUppers(
+  items: readonly FlipCornerRuleItem[],
+  wallLengthIn: number | null,
+  cornerEnd: FlipCornerRuleEnd,
+): 33 | 36 | null {
+  const uppers = items
+    .filter((item) => item.kind === "wall_cabinet" && positive(item.widthIn) != null)
+    .sort((a, b) => (finite(a.leftIn) ?? 0) - (finite(b.leftIn) ?? 0));
+  for (let index = 0; index < uppers.length; index += 1) {
+    const current = uppers[index]!;
+    const next = uppers[index + 1];
+    if (!next || !isDiagonalCornerUpper(current) && !isDiagonalCornerUpper(next)) continue;
+    const pair =
+      isDiagonalCornerUpper(current) && (isNarrowCornerNeighborUpper(next, 12) || isNarrowCornerNeighborUpper(next, 9))
+        ? { corner: current, neighbor: next }
+        : isDiagonalCornerUpper(next) && (isNarrowCornerNeighborUpper(current, 12) || isNarrowCornerNeighborUpper(current, 9))
+          ? { corner: next, neighbor: current }
+          : null;
+    if (!pair) continue;
+    const left = (finite(pair.corner.leftIn) ?? 0) <= (finite(pair.neighbor.leftIn) ?? 0) ? pair.corner : pair.neighbor;
+    const right = left === pair.corner ? pair.neighbor : pair.corner;
+    if (!uppersAreAdjacent(left, right) && Math.abs(itemRight(right) - (finite(left.leftIn) ?? 0)) > 2.5) {
+      continue;
+    }
+    const atCorner =
+      cornerEnd === "left"
+        ? Math.min(finite(pair.corner.leftIn) ?? 0, finite(pair.neighbor.leftIn) ?? 0) <= 3
+        : wallLengthIn != null &&
+          Math.max(itemRight(pair.corner), itemRight(pair.neighbor)) >= wallLengthIn - 3;
+    if (!atCorner && wallLengthIn != null) continue;
+    return isNarrowCornerNeighborUpper(pair.neighbor, 9) || isNarrowCornerNeighborUpper(pair.corner, 9) ? 33 : 36;
+  }
+  return null;
+}
+
+function cornerBaseLabel(widthIn: 33 | 36): string {
+  return widthIn === 33 ? "LS33" : "LS36";
+}
+
+function ensureCornerBaseWidth<TItem extends FlipCornerRuleItem>(
+  items: TItem[],
+  wallLengthIn: number | null,
+  cornerEnd: FlipCornerRuleEnd,
+  widthIn: 33 | 36,
+  note: string,
+): boolean {
+  const existing = findFlipCornerBaseCabinet(items, wallLengthIn, cornerEnd);
+  if (existing) {
+    if (isFlipBlindCornerItem(existing)) return false;
+    const currentWidth = positive(existing.widthIn);
+    let changed = false;
+    if (currentWidth == null || Math.abs(currentWidth - widthIn) > 0.6) {
+      existing.widthIn = widthIn;
+      if (cornerEnd === "right" && wallLengthIn != null) {
+        existing.leftIn = Math.max(0, wallLengthIn - widthIn);
+      } else if (cornerEnd === "left") {
+        existing.leftIn = finite(existing.leftIn) ?? 0;
+      }
+      changed = true;
+    }
+    if (!isFlipEasyReachOrLazySusanItem(existing)) {
+      existing.label = cornerBaseLabel(widthIn);
+      changed = true;
+    } else if (
+      (widthIn === 36 && !/\b(ls36|er36|erb36|lsb36|ber36)\b/i.test(existing.label)) ||
+      (widthIn === 33 && !/\b(ls33|er33|erb33|lsb33|ber33)\b/i.test(existing.label))
+    ) {
+      existing.label = cornerBaseLabel(widthIn);
+      changed = true;
+    }
+    appendNote(existing, note);
+    return changed;
+  }
+  return false;
+}
+
+/**
+ * After the Blind Corner rule, deduce or default the corner base from the
+ * uppers above it. BBC always wins when an appliance is closer than 33 in.
+ */
+export function applyFlipCornerBaseDeductionRules<TItem extends FlipCornerRuleItem>(input: {
+  wall: FlipCornerRuleWall<TItem>;
+  otherWall?: FlipCornerRuleWall<TItem> | null;
+}): boolean {
+  const legs = input.otherWall ? [input.wall, input.otherWall] : [input.wall];
+  const nearest = nearestDistanceAcrossLegs(legs);
+  const forceBlind = deduceBlindCornerFromApplianceDistance(nearest);
+  let changed = false;
+  for (const leg of legs) {
+    if (forceBlind) continue;
+    const deduced = deduceCornerBaseWidthFromUppers(leg.items, leg.lengthIn, leg.cornerEnd);
+    if (deduced) {
+      if (ensureCornerBaseWidth(leg.items, leg.lengthIn, leg.cornerEnd, deduced, FLIP_CORNER_UPPER_DEDUCTION_NOTE)) {
+        changed = true;
+      }
+      continue;
+    }
+    const corner = findFlipCornerBaseCabinet(leg.items, leg.lengthIn, leg.cornerEnd);
+    if (!corner || isFlipBlindCornerItem(corner)) continue;
+    const width = positive(corner.widthIn);
+    if (width != null && Math.abs(width - 24) <= 1.1) continue;
+    if (isFlipEasyReachOrLazySusanItem(corner)) continue;
+    if (width != null && Math.abs(width - 33) <= 1.1) {
+      corner.label = "LS33";
+      appendNote(corner, FLIP_DEFAULT_CORNER_BASE_NOTE);
+      changed = true;
+      continue;
+    }
+    if (width != null && Math.abs(width - 36) <= 1.1) {
+      corner.label = "LS36";
+      appendNote(corner, FLIP_DEFAULT_CORNER_BASE_NOTE);
+      changed = true;
+      continue;
+    }
+    if (ensureCornerBaseWidth(leg.items, leg.lengthIn, leg.cornerEnd, 36, FLIP_DEFAULT_CORNER_BASE_NOTE)) {
+      changed = true;
     }
   }
   return changed;

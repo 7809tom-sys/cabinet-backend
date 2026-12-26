@@ -26,6 +26,7 @@ import {
   resolveFlipWallKind,
 } from "../../shared/flipMyKitchen";
 import {
+  applyFlipCornerBaseDeductionRules,
   enforceGeometricBlindCornerRule,
   isFlipBlindCornerItem,
   isFlipEasyReachItem,
@@ -308,6 +309,8 @@ Use these item kinds:
 Rules:
 - Return every visible cabinet, appliance and opening on this wall as its own item. Do not merge separate cabinets.
 - Never merge adjacent upper cabinets of different widths. A 24 in diagonal or corner wall cabinet (DCW24) beside a narrow 12 to 18 in single-door wall cabinet (W12, W15 or W18) is two cabinets. Look carefully for the vertical stile or seam and the separate door pull between a corner upper and the narrow upper immediately next to it, and emit TWO separate boxes (24 in corner upper + 12 in wall cabinet) instead of one 36 in upper.
+- Corner-base deduction: a DCW24 beside a W12 means the base underneath is a 36 in Lazy Susan / Easy Reach (LS36 / ER36). A DCW24 beside a W9 means the base underneath is a 33 in Lazy Susan / Easy Reach (LS33 / ER33). If a 90° inside-corner base is uncertain and no appliance sits closer than 33 in, default to a 36 in LS36 / ER36. If an appliance is closer than 33 in, the corner base is a Blind Corner (BBC).
+- Base cabinets line up with the wall cabinets above them, and wall cabinets line up with the bases below. Use that vertical seam alignment to cross-check widths.
 - A two-door cabinet is one cabinet with two door fronts. Do not split a two-door cabinet into two single-door cabinets.
 - Tall pantry widths: a single-door tall pantry is 18 in. A double-door tall pantry is 24 in or a standard wider 24, 30 or 36 in. Never return a 9 in tall pantry or a narrow filler width for a pantry. There is no 9 in tall pantry.
 - Window trim clearance: leave 2 to 3 in of trim or sill clearance on each side of a window opening between the window and the adjacent upper cabinets. Never cram an upper cabinet flush against window trim.
@@ -1186,10 +1189,29 @@ function applyFlipDetectionBlindCornerRule(
         cornerEnd: "left",
       },
     });
+    applyFlipCornerBaseDeductionRules({
+      wall: {
+        items: primary.items,
+        lengthIn: primary.tapeLengthIn,
+        cornerEnd: "left",
+      },
+    });
     return;
   }
   for (const adjacent of ninetyAdjacent) {
     enforceGeometricBlindCornerRule({
+      wall: {
+        items: primary.items,
+        lengthIn: primary.tapeLengthIn,
+        cornerEnd: adjacent.side,
+      },
+      otherWall: {
+        items: adjacent.items,
+        lengthIn: adjacent.tapeLengthIn,
+        cornerEnd: "left",
+      },
+    });
+    applyFlipCornerBaseDeductionRules({
       wall: {
         items: primary.items,
         lengthIn: primary.tapeLengthIn,
@@ -1596,6 +1618,8 @@ async function invokeFlipWallDetection(input: DetectFlipWallInput, extraReminder
       json_schema: flipWallDetectionJsonSchema,
     },
     maxTokens: FLIP_WALL_DETECTION_MAX_TOKENS,
+    timeoutMs: 25_000,
+    maxRetries: 1,
   });
 }
 
