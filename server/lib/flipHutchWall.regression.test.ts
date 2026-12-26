@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { buildFlipDesignerLayout, healFlipHairlineOverlaps } from "../flip/designerLayout";
 import type { FlipPreparedItem } from "./flipWallDetection";
 import { calibrateFlipKitchenDetection, flipEndToMiddleRatio } from "./flipKitchenCalibration";
+import { shouldSliceFlipWallPhoto } from "./flipWallPhotoSlice";
 import { buildFlipWallDetection, flipInchWidthsAreUniformGuess } from "./flipWallDetection";
 
 /**
@@ -245,4 +246,55 @@ it("never slides the far hutch across open wall to the near one", () => {
   const lastBase = result.items.find((entry) => entry.label === "base_5")!;
   expect(right.leftIn!).toBeGreaterThan(90);
   expect(right.leftIn! + right.widthIn!).toBeCloseTo(lastBase.leftIn! + lastBase.widthIn!, 0);
+});
+
+/** Fourth live run of project 60014: one two-door cabinet came back as two. */
+describe("split cabinet and small-photo slicing", () => {
+  const PX = 780;
+  const box = (left: number, right: number, height: number) => [left / PX, 0.5, (right - left) / PX, height];
+  const make = (label: string, leftIn: number, widthIn: number, bbox: number[], doors: number, drawers: number, upper = false) =>
+    ({
+      kind: upper ? "wall_cabinet" : "base_cabinet", label, leftIn, widthIn,
+      heightIn: upper ? 48 : 34.5, bottomIn: upper ? 36 : 0,
+      aiLeftIn: leftIn, aiWidthIn: widthIn, aiHeightIn: upper ? 48 : 34.5, aiBottomIn: upper ? 36 : 0,
+      confidence: 0.95, needsInput: false, needsInputReason: null, tapeConfirmed: false, source: "ai", notes: null, bbox,
+      fronts: [
+        ...[...Array(doors)].map((_, i) => ({ uid: `${label}d${i}`, kind: "door", label: "door", widthIn: widthIn / doors, heightIn: 20, confidence: 0.9, source: "ai", needsInput: false, needsInputReason: null, tapeConfirmed: false })),
+        ...[...Array(drawers)].map((_, i) => ({ uid: `${label}w${i}`, kind: "drawer_front", label: "drawer", widthIn: widthIn / drawers, heightIn: 6, confidence: 0.9, source: "ai", needsInput: false, needsInputReason: null, tapeConfirmed: false })),
+      ],
+    }) as unknown as FlipPreparedItem;
+  const live = () => [
+    make("hutch-left", 15, 35.5, box(100, 256, 0.32), 2, 0, true),
+    make("left", 15, 35.5, box(100, 259, 0.25), 2, 1),
+    make("half 1", 51, 30.1, box(276, 374, 0.23), 2, 1),
+    make("half 2", 81.1, 30.6, box(376, 475, 0.23), 2, 1),
+    make("middle", 111.7, 52.5, box(498, 669, 0.21), 2, 2),
+    make("hutch-right", 163, 43.4, box(633, 776, 0.28), 2, 0, true),
+    make("right", 164.2, 33.3, box(670, 778, 0.21), 0, 3),
+  ];
+  const run = (items: FlipPreparedItem[]) =>
+    calibrateFlipKitchenDetection({ items, wallLengthIn: 223.5, wallHeightIn: 96, tapeConfirmed: false });
+
+  it("joins the halves: 4 bases, 10 doors, 8 drawer fronts, matching ends and middles", () => {
+    const { items } = run(live());
+    const bases = items.filter((item) => item.kind === "base_cabinet").sort((a, b) => a.leftIn! - b.leftIn!);
+    const fronts = items.flatMap((item) => item.fronts);
+    expect(bases).toHaveLength(4);
+    expect(fronts.filter((front) => front.kind === "door")).toHaveLength(10);
+    expect(fronts.filter((front) => front.kind === "drawer_front")).toHaveLength(8);
+    expect(bases[0]!.widthIn).toBe(bases[3]!.widthIn);
+    expect(bases[1]!.widthIn).toBe(bases[2]!.widthIn);
+    expect(bases[1]!.widthIn!).toBeGreaterThan(bases[0]!.widthIn!);
+  });
+  it("does not join two real cabinets when that would not balance the run", () => {
+    const uneven = live();
+    uneven[6]!.bbox = [670 / PX, 0.5, 200 / PX, 0.21];
+    expect(run(uneven).items.filter((item) => item.kind === "base_cabinet")).toHaveLength(5);
+  });
+  it("reads a small photo whole on every run but still slices big ones", () => {
+    expect(shouldSliceFlipWallPhoto({ width: 450, height: 450, wallLengthIn: 161 })).toBe(false);
+    expect(shouldSliceFlipWallPhoto({ width: 450, height: 450, wallLengthIn: null })).toBe(false);
+    expect(shouldSliceFlipWallPhoto({ width: 2048, height: 1536, wallLengthIn: 161 })).toBe(true);
+    expect(shouldSliceFlipWallPhoto({ width: 800, height: 300, wallLengthIn: null })).toBe(true);
+  });
 });
