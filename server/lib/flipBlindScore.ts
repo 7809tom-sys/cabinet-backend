@@ -69,23 +69,30 @@ export function scoreFlipBlindPicture(answers: readonly FlipBlindAnswer[], readW
     }
     return { good, used, readAs };
   };
-  // Give each real wall the read wall that fits it best; no read wall counts twice.
-  const free = new Set(reads.map((_, index) => index));
+  // Pair the real walls with the read walls the way that fits best overall; no read wall counts twice.
+  const results = rows.map((row) => reads.map((read) => compare(row, read)));
+  const pair = (row: number, taken: readonly number[]): { score: number; picks: Array<number | null> } => {
+    if (row === rows.length) return { score: 0, picks: [] };
+    const skipped = pair(row + 1, taken);
+    let best = { score: skipped.score, picks: [null, ...skipped.picks] as Array<number | null> };
+    for (let index = 0; index < reads.length; index += 1) {
+      if (taken.includes(index)) continue;
+      const rest = pair(row + 1, [...taken, index]);
+      const score = results[row]![index]!.good.size + rest.score + 0.001;
+      if (score > best.score) best = { score, picks: [index, ...rest.picks] };
+    }
+    return best;
+  };
   const right = new Set<FlipBlindAnswer>();
   const readAs = new Map<FlipBlindAnswer, FlipBlindRead>();
   let used = 0;
-  for (const row of [...rows].sort((a, b) => b.length - a.length)) {
-    let best: { index: number; result: ReturnType<typeof compare> } | null = null;
-    for (const index of Array.from(free)) {
-      const result = compare(row, reads[index]!);
-      if (!best || result.good.size > best.result.good.size) best = { index, result };
-    }
-    if (!best) continue;
-    free.delete(best.index);
-    used += best.result.used;
-    best.result.good.forEach((answer) => right.add(answer));
-    best.result.readAs.forEach((item, answer) => readAs.set(answer, item));
-  }
+  pair(0, []).picks.forEach((index, row) => {
+    if (index == null) return;
+    const result = results[row]![index]!;
+    used += result.used;
+    result.good.forEach((answer) => right.add(answer));
+    result.readAs.forEach((item, answer) => readAs.set(answer, item));
+  });
   // A cabinet that is only partly in the picture may be read too; that is not an error.
   const partlyShown = answers.filter((answer) => !answer.visible).length;
   const readCount = reads.reduce((sum, items) => sum + items.length, 0);
