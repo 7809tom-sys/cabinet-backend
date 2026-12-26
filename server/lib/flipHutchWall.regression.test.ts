@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildFlipDesignerLayout, healFlipHairlineOverlaps } from "../flip/designerLayout";
+import type { FlipPreparedItem } from "./flipWallDetection";
+import { calibrateFlipKitchenDetection, flipEndToMiddleRatio } from "./flipKitchenCalibration";
 import { buildFlipWallDetection, flipInchWidthsAreUniformGuess } from "./flipWallDetection";
 
 /**
@@ -79,7 +81,8 @@ describe("Flip hutch wall (live projects 60013 and 60014)", () => {
     const widths = detect(allThirty, { bottom: 36, height: 47 }).items
       .filter((item) => item.kind === "base_cabinet")
       .map((item) => item.widthIn);
-    expect(widths).toEqual([30, 24, 24, 42, 24]);
+    // base_5 sits under the far hutch, so it matches base_1 (Tom's rule).
+    expect(widths).toEqual([30, 24, 24, 42, 30]);
   });
 
   it("keeps hutches on the counter at full height instead of 18 in at 54 in", () => {
@@ -155,4 +158,91 @@ describe("Flip hutch wall (live projects 60013 and 60014)", () => {
     expect(flipInchWidthsAreUniformGuess(same)).toBe(false);
     expect(flipInchWidthsAreUniformGuess([24, 30, 42].map((boxWidthIn) => ({ inchWidthIn: 30, boxWidthIn })))).toBe(true);
   });
+});
+
+/** Third live run of project 60014: counts right, far hutch and base too narrow. */
+describe("matched hutch pair (Tom's rule)", () => {
+  const panel = (kind: "door" | "drawer_front", widthIn: number) =>
+    ({ uid: `${kind}${Math.random()}`, kind, label: kind, widthIn, heightIn: 10, confidence: 0.9, source: "ai", needsInput: false, needsInputReason: null, tapeConfirmed: false });
+  const item = (kind: string, label: string, leftIn: number, widthIn: number, photoH: number, doors: number, drawers: number, extra = {}) => {
+    const upper = kind === "wall_cabinet";
+    const heightIn = upper ? 42 : 34.5;
+    const bottomIn = upper ? 36 : 0;
+    return {
+      kind, label, leftIn, widthIn, heightIn, bottomIn,
+      aiLeftIn: leftIn, aiWidthIn: widthIn, aiHeightIn: heightIn, aiBottomIn: bottomIn,
+      confidence: 0.95, needsInput: false, needsInputReason: null, tapeConfirmed: false, source: "ai", notes: null,
+      bbox: [0, 0, 0.1, photoH],
+      fronts: [...Array(doors)].map(() => panel("door", widthIn / 2)).concat([...Array(drawers)].map(() => panel("drawer_front", widthIn / 2))),
+      ...extra,
+    } as unknown as FlipPreparedItem;
+  };
+  const wall = (over: Record<string, object> = {}) => [
+    item("wall_cabinet", "hutch left", 2, 36, 0.4, 2, 0, over.left),
+    item("base_cabinet", "b1", 2, 36, 0.3, 2, 1),
+    item("base_cabinet", "b2", 38, 42, 0.29, 2, 2),
+    item("base_cabinet", "b3", 80, 38.9, 0.28, 2, 2),
+    item("wall_cabinet", "hutch right", 114, 33, 0.35, 2, 0, over.right),
+    item("base_cabinet", "b4", 119, 24, 0.27, 0, 3),
+  ];
+  const run = (items: FlipPreparedItem[], wallLengthIn = 161.5, tapeConfirmed = false) =>
+    calibrateFlipKitchenDetection({ items, wallLengthIn, wallHeightIn: 96, tapeConfirmed });
+  const widths = (result: ReturnType<typeof run>) =>
+    Object.fromEntries(result.items.map((entry) => [entry.label, entry.widthIn]));
+
+  it("makes both hutches and the bases under them the same width", () => {
+    const result = run(wall());
+    expect(widths(result)).toEqual({ "hutch left": 36, b1: 36, b2: 42, b3: 42, "hutch right": 36, b4: 36 });
+    const by = (label: string) => result.items.find((entry) => entry.label === label)!;
+    expect(by("hutch right").leftIn).toBeCloseTo(by("b4").leftIn!, 3);
+    expect(by("hutch right").heightIn).toBe(by("hutch left").heightIn);
+    const row = ["b1", "b2", "b3", "b4"].map(by);
+    row.slice(1).forEach((entry, index) => expect(entry.leftIn!).toBeCloseTo(row[index]!.leftIn! + row[index]!.widthIn!, 3));
+    expect(row[3]!.leftIn! + row[3]!.widthIn!).toBeLessThanOrEqual(result.wallLengthIn);
+  });
+  it("trusts a tape-confirmed hutch over the nearer one", () => {
+    expect(widths(run(wall({ right: { widthIn: 33, tapeConfirmed: true } })))["hutch left"]).toBe(33);
+  });
+  it("never pushes the run past a taped wall", () => {
+    const result = run(wall(), 145, true);
+    for (const entry of result.items) expect(entry.leftIn! + entry.widthIn!).toBeLessThanOrEqual(145.001);
+  });
+  it("leaves ordinary kitchens and mismatched uppers alone", () => {
+    const withRange = [...wall().filter((entry) => entry.label !== "b2"), item("range", "Range", 38, 30, 0.3, 0, 0)];
+    expect(run(withRange).notes.join(" ")).not.toMatch(/Matching hutches/);
+    const oneDoor = wall();
+    oneDoor[4]!.fronts.pop();
+    expect(run(oneDoor).notes.join(" ")).not.toMatch(/Matching hutches/);
+  });
+});
+
+describe("matching cabinets as a ruler", () => {
+  // Box edges the AI drew on the live photo (screen pixels).
+  const live = [[100, 259], [261, 370], [477, 669], [671, 784]] as const;
+  const edges = [live[0], [261, 475], live[2], live[3]] as const;
+  it("finds both ends equal on the live photo even though one looks 30% narrower", () => {
+    const ratio = flipEndToMiddleRatio(edges);
+    expect(ratio).toBeGreaterThan(0.62);
+    expect(ratio).toBeLessThan(0.7);
+  });
+  it("recovers a known layout from any camera angle", () => {
+    for (const tilt of [-0.004, -0.001, 0, 0.001, 0.004]) {
+      const x = (inches: number) => (5 * inches) / (1 + tilt * inches);
+      const real = [[0, 27], [27, 69], [69, 111], [111, 138]] as const;
+      expect(flipEndToMiddleRatio(real.map(([a, b]) => [x(a), x(b)] as const))).toBeCloseTo(27 / 42, 3);
+    }
+  });
+  it("gives no answer when the ends really differ or there is no matching pair", () => {
+    expect(flipEndToMiddleRatio([[0, 36], [36, 78], [78, 120], [120, 138]])).toBeNull();
+    expect(flipEndToMiddleRatio([[0, 27], [27, 69], [69, 96]])).toBeNull();
+  });
+});
+
+it("never slides the far hutch across open wall to the near one", () => {
+  const oneDoorRight = allThirty.map((row) => ({ ...row }));
+  const result = detect(oneDoorRight, { bottom: 36, height: 47 });
+  const right = result.items.find((entry) => entry.label === "hutch_right")!;
+  const lastBase = result.items.find((entry) => entry.label === "base_5")!;
+  expect(right.leftIn!).toBeGreaterThan(90);
+  expect(right.leftIn! + right.widthIn!).toBeCloseTo(lastBase.leftIn! + lastBase.widthIn!, 0);
 });
