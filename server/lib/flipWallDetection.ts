@@ -2,6 +2,7 @@ import { randomUUID } from "crypto";
 import { z } from "zod";
 import { invokeLLM } from "../_core/llm";
 import {
+  flipSliceOwnedLocalRange,
   planFlipWallPhotoSlices,
   readFlipImageSize,
   segmentWallLengthIn,
@@ -334,6 +335,8 @@ Rules:
 - A cabinet box covers the whole cabinet body. Return a sink base as base_cabinet and the sink itself as sink. Do not return a base cabinet for a range, refrigerator, dishwasher, hood or microwave; return the appliance.
 - Do not include countertops, backsplash, floor, ceiling, decor, people, or loose objects on a counter.
 - Keep every primary-wall cabinet, appliance and opening in items. Never mix adjacent-wall cabinets into the primary wall's items.
+- Long walls may be supplied as consecutive cropped segments. Each owned section is at most six feet of wall. When the user message identifies an owned horizontal band of the crop, only primary items whose horizontal center lies inside that owned band belong to this segment. The rest of the crop is seam-overlap context: never return an item from a neighboring segment or let a detection bleed into an adjacent subarray. Return the full visible box for an item whose center is inside the owned band even if it extends into the overlap context.
+- A wall corner is a hard stop. For 45°, 90° or 135° joints, primary-wall item runs must end at the corner and must not continue onto the return wall. Put return-wall items only in adjacentWalls; do not carry a base or upper run across the corner.
 - If an adjacent perpendicular or angled return wall is clearly visible in the same wide photo, such as an L-shaped 144 in × 144 in kitchen corner, detect the corner seam and return that second wall in adjacentWalls. Each adjacent wall needs its own 4-corner wall plane (corners), side (left or right relative to the primary wall), cornerAngleDeg (typically 90, 45 or 135), label, estimatedWallLengthIn, wallConfidence, and its own items. Find every clearly visible wall from any camera angle, including 3D designer screenshots.
 - For an L-shaped 90° corner, measure each wall inside-corner-to-end. Include the 24 in depth of the perpendicular wall's base cabinets at the inside corner in estimatedWallLengthIn for BOTH walls. A 144 in × 144 in L-kitchen whose visible run past the perpendicular cabinet face is about 120 in is still 144 in on each wall.
 - If no adjacent return wall is clearly visible, return an empty adjacentWalls array.
@@ -697,6 +700,85 @@ export function sanitizeWallQuad(corners: readonly (readonly number[])[]): FlipW
   }
   if (polygonSignedArea(points) < 0.005) return null;
   return points;
+}
+
+export const FLIP_WALL_PLANE_ITEM_MARGIN_RATIO = 0.03;
+
+function pointInQuad(point: readonly [number, number], quad: readonly (readonly [number, number])[]): boolean {
+  const [x, y] = point;
+  let inside = false;
+  for (let index = 0, previous = quad.length - 1; index < quad.length; previous = index, index += 1) {
+    const currentPoint = quad[index]!;
+    const previousPoint = quad[previous]!;
+    const intersects =
+      currentPoint[1] > y !== previousPoint[1] > y &&
+      x <
+        ((previousPoint[0] - currentPoint[0]) * (y - currentPoint[1])) /
+          (previousPoint[1] - currentPoint[1]) +
+          currentPoint[0];
+    if (intersects) inside = !inside;
+  }
+  return inside;
+}
+
+function expandQuadAroundCentroid(
+  quad: readonly (readonly [number, number])[],
+  ratio: number,
+): Array<[number, number]> {
+  const centerX = quad.reduce((sum, point) => sum + point[0], 0) / quad.length;
+  const centerY = quad.reduce((sum, point) => sum + point[1], 0) / quad.length;
+  const scale = 1 + Math.max(0, ratio);
+  return quad.map(([x, y]) => [centerX + (x - centerX) * scale, centerY + (y - centerY) * scale]);
+}
+
+/**
+ * Enforce the first wall boundary: a detected item belongs to the wall plane
+ * whose quadrilateral actually contains its center. Items on a return wall but
+ * mistakenly placed in the primary items array are removed before calibration.
+ */
+export function filterFlipItemsToWallQuad<
+  TItem extends { bbox: readonly number[]; needsInput?: boolean },
+>(
+  items: readonly TItem[],
+  quad: readonly (readonly number[])[] | null | undefined,
+  marginRatio = FLIP_WALL_PLANE_ITEM_MARGIN_RATIO,
+): { items: TItem[]; dropped: number } {
+  if (!quad || quad.length !== 4) {
+    return { items: [...items], dropped: 0 };
+  }
+  const normalized = quad.map((point) => [
+    Number(point[0]),
+    Number(point[1]),
+  ]) as Array<[number, number]>;
+  if (normalized.some(([x, y]) => !Number.isFinite(x) || !Number.isFinite(y))) {
+    return { items: [...items], dropped: 0 };
+  }
+  const expanded = expandQuadAroundCentroid(normalized, marginRatio);
+  const kept: TItem[] = [];
+  let dropped = 0;
+  for (const item of items) {
+    const bbox = item.bbox;
+    if (!Array.isArray(bbox) || bbox.length < 4) {
+      kept.push(item);
+      continue;
+    }
+    const boxWidth = Number(bbox[2]);
+    const boxHeight = Number(bbox[3]);
+    // Hidden/unreadable objects legitimately have no usable position. Keep
+    // them so the screen can ask for input instead of silently deleting them.
+    if (item.needsInput === true || !(boxWidth > 0) || !(boxHeight > 0)) {
+      kept.push(item);
+      continue;
+    }
+    const x = Number(bbox[0]) + boxWidth / 2;
+    const y = Number(bbox[1]) + boxHeight / 2;
+    if (!Number.isFinite(x) || !Number.isFinite(y) || !pointInQuad([x, y], expanded)) {
+      dropped += 1;
+      continue;
+    }
+    kept.push(item);
+  }
+  return { items: kept, dropped };
 }
 
 function sanitizeBbox(bbox: readonly number[]): FlipBoundingBox | null {
@@ -1189,6 +1271,22 @@ export function buildFlipWallDetection(
   input: BuildFlipDetectionInput,
 ): FlipPreparedDetection {
   const adjacentAiWalls = (ai.adjacentWalls ?? []).slice(0, 2);
+  const primaryPlane = sanitizeWallQuad(ai.wall.corners);
+  const primaryItems = filterFlipItemsToWallQuad(ai.items, primaryPlane);
+  const primaryAi: FlipDetectionAiResult = {
+    ...ai,
+    items: primaryItems.items,
+    wall: {
+      ...ai.wall,
+      notes:
+        primaryItems.dropped > 0
+          ? [
+              ...ai.wall.notes,
+              `Ignored ${primaryItems.dropped} item(s) whose center was outside the primary wall plane.`,
+            ]
+          : ai.wall.notes,
+    },
+  };
   const primaryInsideCorner90 =
     input.insideCorner90 === true ||
     adjacentAiWalls.some(
@@ -1196,15 +1294,21 @@ export function buildFlipWallDetection(
         (adjacent.side === "left" || adjacent.side === "right") &&
         isFlipInsideCorner90(adjacent.cornerAngleDeg),
     );
-  const primary = buildPreparedFlipWallPlane(ai, {
+  const primary = buildPreparedFlipWallPlane(primaryAi, {
     ...input,
     insideCorner90: primaryInsideCorner90,
   });
   const adjacentWalls: FlipPreparedAdjacentWall[] = [];
   for (const adjacent of adjacentAiWalls) {
     const side = adjacent.side === "left" ? "left" : "right";
+    const adjacentPlane = sanitizeWallQuad(adjacent.corners);
+    const adjacentItems = filterFlipItemsToWallQuad(adjacent.items, adjacentPlane);
+    const adjacentWithFilteredItems: FlipAdjacentWallAi = {
+      ...adjacent,
+      items: adjacentItems.items,
+    };
     const adjacentAi = adjacentWallAsPrimaryAi(
-      adjacent,
+      adjacentWithFilteredItems,
       primary.ceilingHeightIn,
       primary.ceilingConfidence,
     );
@@ -1216,6 +1320,11 @@ export function buildFlipWallDetection(
         tapeConfirmed: false,
         insideCorner90: isFlipInsideCorner90(adjacent.cornerAngleDeg),
       });
+      if (adjacentItems.dropped > 0) {
+        prepared.notes.push(
+          `Ignored ${adjacentItems.dropped} item(s) whose center was outside the ${side} return wall plane.`,
+        );
+      }
       adjacentWalls.push({
         side,
         cornerAngleDeg: Number.isFinite(adjacent.cornerAngleDeg) ? adjacent.cornerAngleDeg : 90,
@@ -1320,6 +1429,12 @@ export type DetectFlipWallInput = {
   wallLabel: string;
   wallKind: string;
   wallLengthIn: number | null | undefined;
+  /**
+   * Saved wall length used only to decide how many 6-ft slices to request.
+   * It is never sent to the vision model or used to lock the homography; only
+   * wallLengthIn (tape-confirmed) may do that.
+   */
+  segmentationWallLengthIn?: number | null;
   ceilingHeightIn: number | null;
   imageWidth?: number | null;
   imageHeight?: number | null;
@@ -1745,7 +1860,7 @@ async function detectFlipWallSegmentWithAi(input: DetectFlipWallInput): Promise<
  * is ever created for the photo.
  *
  * Wide or panoramic photos are sliced into overlapping horizontal segments,
- * detected in parallel, then stitched back into one continuous wall.
+ * detected one at a time, then stitched back into one continuous wall.
  */
 export async function detectFlipWallWithAi(input: DetectFlipWallInput): Promise<FlipDetectionAiResult> {
   const sized =
@@ -1756,12 +1871,15 @@ export async function detectFlipWallWithAi(input: DetectFlipWallInput): Promise<
           buffer: null as Buffer | null,
         }
       : await readFlipImageSize(input.imageDataUrl);
+  const slicingWallLengthIn = hasPositiveWallLength(input.segmentationWallLengthIn)
+    ? input.segmentationWallLengthIn
+    : input.wallLengthIn;
   if (
     sized &&
     shouldSliceFlipWallPhoto({
       width: sized.width,
       height: sized.height,
-      wallLengthIn: input.wallLengthIn,
+      wallLengthIn: slicingWallLengthIn,
     })
   ) {
     const image =
@@ -1772,20 +1890,32 @@ export async function detectFlipWallWithAi(input: DetectFlipWallInput): Promise<
       const slices = planFlipWallPhotoSlices({
         width: image.width,
         height: image.height,
-        wallLengthIn: input.wallLengthIn,
+        wallLengthIn: slicingWallLengthIn,
       });
       if (slices.length > 1) {
         const cropped = await sliceFlipWallPhoto(image.buffer, slices);
-        const detections = await Promise.all(
-          cropped.map((slice) =>
-            detectFlipWallSegmentWithAi({
+        const detections: FlipDetectionAiResult[] = [];
+        for (const slice of cropped) {
+          const owned = flipSliceOwnedLocalRange(slice);
+          const ownedStartPct = (owned.startX * 100).toFixed(1);
+          const ownedEndPct = (owned.endX * 100).toFixed(1);
+          detections.push(
+            await detectFlipWallSegmentWithAi({
               ...input,
               imageDataUrl: slice.dataUrl,
               wallLengthIn: segmentWallLengthIn(input.wallLengthIn, slice),
-              segmentHint: `This image is horizontal segment ${slice.index + 1} of ${slice.count} from a wider wall photo. Detect only cabinets, appliances, windows, fillers and wall corners visible in THIS crop. Coordinates are normalized 0..1 over this crop, not the original full photo.`,
+              segmentationWallLengthIn: slicingWallLengthIn,
+              segmentHint: [
+                `This image is horizontal segment ${slice.index + 1} of ${slice.count} from a wider wall photo. Segments are processed one at a time.`,
+                `The owned wall section for this segment is the horizontal band from ${ownedStartPct}% to ${ownedEndPct}% of THIS crop; it is at most a six-foot wall section. The rest of the crop is seam-overlap context only.`,
+                "Detect only primary-wall cabinets, appliances, windows, fillers and wall corners whose horizontal center lies inside that owned band.",
+                "Return the full visible bounding box for an owned item even when it extends into the overlap context, but do not return a primary item whose center lies outside the owned band: it belongs to the neighboring segment.",
+                "Hard-stop primary items at wall corners. Return items on any return wall only in adjacentWalls, never as primary items.",
+                "Return wall corners and estimatedWallLengthIn for the entire crop as usual. Coordinates are normalized 0..1 over this crop, not the original full photo.",
+              ].join(" "),
             }),
-          ),
-        );
+          );
+        }
         return stitchFlipWallSegmentDetections(
           detections.map((detection, index) => ({
             slice: cropped[index]!,

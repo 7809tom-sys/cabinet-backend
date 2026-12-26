@@ -45,7 +45,7 @@ export type FlipCornerRuleItem = {
 export type FlipCornerRuleEnd = "left" | "right";
 
 export type FlipCornerRuleWall<TItem extends FlipCornerRuleItem = FlipCornerRuleItem> = {
-  items: TItem[];
+  items: readonly TItem[];
   lengthIn: number | null;
   cornerEnd: FlipCornerRuleEnd;
 };
@@ -353,7 +353,7 @@ function cornerBaseLabel(widthIn: 33 | 36): string {
 }
 
 function ensureCornerBaseWidth<TItem extends FlipCornerRuleItem>(
-  items: TItem[],
+  items: readonly TItem[],
   wallLengthIn: number | null,
   cornerEnd: FlipCornerRuleEnd,
   widthIn: 33 | 36,

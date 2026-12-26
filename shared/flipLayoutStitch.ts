@@ -4,11 +4,16 @@
  */
 
 import {
+  FLIP_BLIND_CORNER_RETURN_LEG_IN,
+  FLIP_EASY_REACH_CORNER_MIN_IN,
   classifyFlipCornerBase,
+  deduceBlindCornerFromApplianceDistance,
+  deduceCornerBaseWidthFromUppers,
   enforceGeometricBlindCornerRule,
+  findFlipCornerBaseCabinet,
   isFlipBlindCornerItem,
   isFlipEasyReachOrLazySusanItem,
-  isFlipNinetyDegreeCorner,
+  nearestFlipApplianceDistanceFromCornerIn,
 } from "./flipBlindCorner";
 import { resolveFlipWallKind, type FlipWallKind } from "./flipMyKitchen";
 import {
@@ -21,6 +26,11 @@ import {
 export const FLIP_CORNER_BASE_RETURN_IN = 24;
 export const FLIP_CORNER_UPPER_RETURN_IN = 12;
 export const FLIP_ISLAND_AISLE_CLEARANCE_IN = 42;
+export const FLIP_SUPPORTED_CORNER_ANGLES = [45, 90, 135] as const;
+export type FlipCornerAngleKind = "acute45" | "right90" | "obtuse135";
+const CORNER_ANGLE_TOLERANCE_DEG = 15;
+const STITCH_DEFAULT_BASE_HEIGHT_IN = 34.5;
+const CORNER_BLIND_RETURN_CLEARANCE_IN = FLIP_BLIND_CORNER_RETURN_LEG_IN;
 const CORNER_ENDPOINT_TOLERANCE_IN = 3;
 const CORNER_WIDTH_TOLERANCE_IN = 3;
 
@@ -36,6 +46,101 @@ const KEEP_WALL_RANK: Record<FlipWallKind, number> = {
   island: 5,
   other: 6,
 };
+
+export function resolveFlipCornerAngleKind(
+  angleDeg: number | null | undefined,
+): FlipCornerAngleKind | null {
+  if (angleDeg == null || !Number.isFinite(angleDeg)) return "right90";
+  const angle = Number(angleDeg);
+  if (Math.abs(angle - 45) <= CORNER_ANGLE_TOLERANCE_DEG) return "acute45";
+  if (Math.abs(angle - 90) <= CORNER_ANGLE_TOLERANCE_DEG) return "right90";
+  if (Math.abs(angle - 135) <= CORNER_ANGLE_TOLERANCE_DEG) return "obtuse135";
+  return null;
+}
+
+function cornerAngleDegrees(kind: FlipCornerAngleKind): 45 | 90 | 135 {
+  if (kind === "acute45") return 45;
+  if (kind === "obtuse135") return 135;
+  return 90;
+}
+
+const BASE_PLANE_BLOCKING_KINDS = new Set([
+  "base_cabinet",
+  "tall_cabinet",
+  "base_filler",
+  "end_panel",
+  "range",
+  "refrigerator",
+  "dishwasher",
+  "door_opening",
+]);
+
+function cornerZoneIsFree(wall: FlipStitchWall, end: FlipWallEnd, widthIn: number): boolean {
+  const lengthIn = positive(wall.lengthIn);
+  if (lengthIn == null || widthIn <= 0 || widthIn > lengthIn) return false;
+  const zoneStart = end === "left" ? 0 : lengthIn - widthIn;
+  const zoneEnd = end === "left" ? widthIn : lengthIn;
+  return !wall.items.some((item) => {
+    if (!BASE_PLANE_BLOCKING_KINDS.has(item.kind)) return false;
+    const left = finite(item.leftIn);
+    const itemWidth = positive(item.widthIn);
+    if (left == null || itemWidth == null) return false;
+    const overlap = Math.min(left + itemWidth, zoneEnd) - Math.max(left, zoneStart);
+    return overlap > 0.5;
+  });
+}
+
+function cornerBaseWidthForJoint(
+  wallA: FlipStitchWall,
+  endA: FlipWallEnd,
+  wallB: FlipStitchWall,
+  endB: FlipWallEnd,
+): 33 | 36 {
+  const deduced = [
+    deduceCornerBaseWidthFromUppers(wallA.items, wallA.lengthIn, endA),
+    deduceCornerBaseWidthFromUppers(wallB.items, wallB.lengthIn, endB),
+  ].filter((width): width is 33 | 36 => width != null);
+  return deduced.includes(33) ? 33 : 36;
+}
+
+function blindCornerAtJoint(
+  wallA: FlipStitchWall,
+  endA: FlipWallEnd,
+  wallB: FlipStitchWall,
+  endB: FlipWallEnd,
+): boolean {
+  const distances = [
+    nearestFlipApplianceDistanceFromCornerIn({ items: wallA.items, lengthIn: wallA.lengthIn, cornerEnd: endA }),
+    nearestFlipApplianceDistanceFromCornerIn({ items: wallB.items, lengthIn: wallB.lengthIn, cornerEnd: endB }),
+  ].filter((distance): distance is number => distance != null);
+  if (distances.length === 0) return false;
+  return deduceBlindCornerFromApplianceDistance(Math.min(...distances));
+}
+
+function makeInjectedCornerBase(
+  wall: FlipStitchWall,
+  end: FlipWallEnd,
+  widthIn: 33 | 36,
+  label: string,
+  angleKind: FlipCornerAngleKind,
+  baseHeightIn: number,
+): FlipStitchItem {
+  const lengthIn = positive(wall.lengthIn) ?? 0;
+  return {
+    kind: "base_cabinet",
+    label,
+    leftIn: end === "left" ? 0 : Math.max(0, lengthIn - widthIn),
+    widthIn,
+    heightIn: baseHeightIn,
+    bottomIn: 0,
+    notes: `Catalog-standard ${label} corner base inserted for the ${cornerAngleDegrees(angleKind)} degree wall joint because no corner base was present.`,
+  };
+}
+
+function addStitchItem(wall: FlipStitchWall, item: FlipStitchItem): void {
+  const mutable = wall as unknown as { items: FlipStitchItem[] };
+  mutable.items = [...mutable.items, item];
+}
 
 export type FlipStitchItem = {
   id?: number | null;
@@ -181,12 +286,15 @@ function cabinetCount(items: readonly FlipStitchItem[]): number {
 export type FlipStitchOptions = {
   kitchenShape?: FlipKitchenShape | null;
   wallConnections?: readonly FlipWallConnection[] | null;
+  /** Floor-standing base height used only for an injected corner base. */
+  baseHeightIn?: number | null;
 };
 
 export function stitchFlipWallLayout<TWall extends FlipStitchWall>(
   walls: readonly TWall[],
   options?: FlipStitchOptions,
 ): FlipStitchedLayout<TWall> {
+  const baseHeightIn = positive(options?.baseHeightIn) ?? STITCH_DEFAULT_BASE_HEIGHT_IN;
   const resolved = walls.map((wall) => ({
     ...resolvedWall(wall),
     items: wall.items.map((item) => ({ ...item })) as TWall["items"],
@@ -205,7 +313,9 @@ export function stitchFlipWallLayout<TWall extends FlipStitchWall>(
     const wallB = wallById.get(connection.toWallId);
     if (!wallA || !wallB) continue;
     if (wallA.kind === "island" || wallB.kind === "island") continue;
-    if (isFlipNinetyDegreeCorner(connection.angleDeg)) {
+    const angleKind = resolveFlipCornerAngleKind(connection.angleDeg);
+    if (!angleKind) continue;
+    if (angleKind === "right90") {
       enforceGeometricBlindCornerRule({
         wall: {
           items: wallA.items as Array<TWall["items"][number] & { notes?: string | null }>,
@@ -218,6 +328,62 @@ export function stitchFlipWallLayout<TWall extends FlipStitchWall>(
           cornerEnd: connection.toEnd,
         },
       });
+    }
+
+    const injectedCornerItems = new Set<object>();
+    let injectedKeepWallId: number | null = null;
+
+    // Stop each run at the corner. If neither leg has a corner base, insert a
+    // standard catalog corner base when one leg has full face clearance and the
+    // other has enough return clearance. We place the cabinet on the full-face
+    // leg and add a matching stub on the return leg so the existing stitch below
+    // deduplicates it, records the shared corner, and keeps the full-face leg.
+    const hasCornerBase =
+      findFlipCornerBaseCabinet(wallA.items, wallA.lengthIn, connection.fromEnd) != null ||
+      findFlipCornerBaseCabinet(wallB.items, wallB.lengthIn, connection.toEnd) != null;
+    if (!hasCornerBase) {
+      const widthIn = cornerBaseWidthForJoint(wallA, connection.fromEnd, wallB, connection.toEnd);
+      const blind =
+        angleKind === "acute45" ||
+        blindCornerAtJoint(wallA, connection.fromEnd, wallB, connection.toEnd);
+      const returnClearanceIn = blind
+        ? CORNER_BLIND_RETURN_CLEARANCE_IN
+        : FLIP_EASY_REACH_CORNER_MIN_IN;
+      const canKeepA =
+        cornerZoneIsFree(wallA, connection.fromEnd, widthIn) &&
+        cornerZoneIsFree(wallB, connection.toEnd, returnClearanceIn);
+      const canKeepB =
+        cornerZoneIsFree(wallB, connection.toEnd, widthIn) &&
+        cornerZoneIsFree(wallA, connection.fromEnd, returnClearanceIn);
+      if (canKeepA || canKeepB) {
+        const prefersA =
+          KEEP_WALL_RANK[wallA.kind] < KEEP_WALL_RANK[wallB.kind] ||
+          (KEEP_WALL_RANK[wallA.kind] === KEEP_WALL_RANK[wallB.kind] && wallA.id <= wallB.id);
+        const keepWallId =
+          canKeepA && canKeepB ? (prefersA ? wallA.id : wallB.id) : canKeepA ? wallA.id : wallB.id;
+        const label = `${blind ? "BBC" : "LS"}${widthIn}`;
+        const injectedA = makeInjectedCornerBase(
+          wallA,
+          connection.fromEnd,
+          widthIn,
+          label,
+          angleKind,
+          baseHeightIn,
+        );
+        const injectedB = makeInjectedCornerBase(
+          wallB,
+          connection.toEnd,
+          widthIn,
+          label,
+          angleKind,
+          baseHeightIn,
+        );
+        addStitchItem(wallA, injectedA);
+        addStitchItem(wallB, injectedB);
+        injectedCornerItems.add(injectedA);
+        injectedCornerItems.add(injectedB);
+        injectedKeepWallId = keepWallId;
+      }
     }
 
     const candidatesA = wallA.items
@@ -249,7 +415,17 @@ export function stitchFlipWallLayout<TWall extends FlipStitchWall>(
 
       const rankA = KEEP_WALL_RANK[wallA.kind];
       const rankB = KEEP_WALL_RANK[wallB.kind];
-      const keepWall = rankA < rankB || (rankA === rankB && wallA.id <= wallB.id) ? wallA : wallB;
+      const forceKeep =
+        injectedKeepWallId != null &&
+        injectedCornerItems.has(candidateA.item) &&
+        injectedCornerItems.has(match.item);
+      const keepWall = forceKeep
+        ? wallA.id === injectedKeepWallId
+          ? wallA
+          : wallB
+        : rankA < rankB || (rankA === rankB && wallA.id <= wallB.id)
+          ? wallA
+          : wallB;
       const dropWall = keepWall === wallA ? wallB : wallA;
       const keepItem = keepWall === wallA ? candidateA.item : match.item;
       const dropItem = dropWall === wallA ? candidateA.item : match.item;

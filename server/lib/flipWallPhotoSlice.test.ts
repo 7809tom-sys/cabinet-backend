@@ -4,7 +4,9 @@ import type { FlipDetectionAiResult } from "./flipWallDetection";
 import {
   combineFlipSliceWallLengthIn,
   flipSliceDetectionsOverlap,
+  flipSliceOwnedLocalRange,
   flipWallSliceCount,
+  isFlipDetectionOwnedBySlice,
   mapSliceBboxToFullPhoto,
   planFlipWallPhotoSlices,
   shouldSliceFlipWallPhoto,
@@ -91,6 +93,31 @@ describe("Flip wide-photo slice planning", () => {
     expect(mapped[0]).toBeCloseTo(slice.startX, 5);
     expect(mapped[2]).toBeCloseTo(slice.width * 0.5, 5);
     expect(mapped[1]).toBeCloseTo(0.2, 5);
+  });
+
+  it("gives every slice an owned section of at most six feet inside its crop", () => {
+    const slices = planFlipWallPhotoSlices({ width: 2200, height: 900, wallLengthIn: 216 });
+    expect(slices).toHaveLength(3);
+    for (const slice of slices) {
+      expect(slice.ownedEndX - slice.ownedStartX).toBeCloseTo(1 / 3, 6);
+      expect(slice.startX).toBeLessThanOrEqual(slice.ownedStartX + 1e-9);
+      expect(slice.endX).toBeGreaterThanOrEqual(slice.ownedEndX - 1e-9);
+    }
+    const first = flipSliceOwnedLocalRange(slices[0]!);
+    const last = flipSliceOwnedLocalRange(slices[2]!);
+    expect(first.startX).toBeCloseTo(0, 6);
+    expect(last.endX).toBeCloseTo(1, 6);
+    expect(flipWallSliceCount({ width: 2200, height: 900, wallLengthIn: 300 })).toBe(5);
+  });
+
+  it("accepts owned boxes and rejects a local box whose center maps outside its owned section", () => {
+    const slices = planFlipWallPhotoSlices({ width: 2000, height: 1000, wallLengthIn: 144 });
+    const ownedLeft = item("base_cabinet", "Owned left", [0.1, 0.62, 0.2, 0.26]);
+    const ownedRight = item("base_cabinet", "Owned right", [0.55, 0.62, 0.2, 0.26]);
+    const bleedLocal = item("base_cabinet", "Bleed local", [0.82, 0.62, 0.16, 0.26]);
+    expect(isFlipDetectionOwnedBySlice(ownedLeft, slices[0]!)).toBe(true);
+    expect(isFlipDetectionOwnedBySlice(ownedRight, slices[1]!)).toBe(true);
+    expect(isFlipDetectionOwnedBySlice(bleedLocal, slices[0]!)).toBe(false);
   });
 });
 
@@ -207,6 +234,33 @@ describe("Flip wide-photo overlap deduplication and stitching", () => {
       ],
       144,
     )).toBe(144);
+  });
+
+  it("drops a detection whose center belongs to the neighboring six-foot segment", () => {
+    const slices = planFlipWallPhotoSlices({ width: 2000, height: 1000, wallLengthIn: 144 });
+    const left = detection({
+      wall: { estimatedWallLengthIn: 84 },
+      items: [
+        item("base_cabinet", "Owned left", [0.1, 0.62, 0.2, 0.26]),
+        item("base_cabinet", "Bleed to right", [0.82, 0.62, 0.16, 0.26]),
+      ],
+    });
+    const right = detection({
+      wall: { estimatedWallLengthIn: 84 },
+      items: [item("range", "Right range", [0.55, 0.62, 0.28, 0.26])],
+    });
+    const stitched = stitchFlipWallSegmentDetections(
+      [
+        { slice: slices[0]!, detection: left },
+        { slice: slices[1]!, detection: right },
+      ],
+      { wallLengthIn: 144 },
+    );
+    expect(stitched.items.map((entry) => entry.label)).not.toContain("Bleed to right");
+    expect(stitched.items.map((entry) => entry.label)).toContain("Owned left");
+    expect(stitched.wall.notes.some((note) => /outside their owned six-foot wall section/i.test(note))).toBe(
+      true,
+    );
   });
 
   it("physically crops a wide JPEG into overlapping segments", async () => {

@@ -8,6 +8,7 @@ import {
   clampFlipEstimatedWallLengthIn,
   detectFlipWallWithAi,
   extractFlipDetectionJsonText,
+  filterFlipItemsToWallQuad,
   flipWallDetectionJsonSchema,
   parseFlipDetectionAiContent,
   resolveFlipEstimatedWallLengthIn,
@@ -140,7 +141,7 @@ describe("Flip My Kitchen AI wall detection request", () => {
     expect(JSON.stringify(call.messages)).not.toContain("https://");
   });
 
-  it("auto-slices a wide long-wall photo and detects the segments in parallel", async () => {
+  it("auto-slices a wide long-wall photo and detects the segments sequentially", async () => {
     mockContent(JSON.stringify({ ...aiResponse, estimatedWallLengthIn: 72 }));
     const jpeg = await sharp({
       create: { width: 2000, height: 900, channels: 3, background: "#c8b89a" },
@@ -166,6 +167,62 @@ describe("Flip My Kitchen AI wall detection request", () => {
       (part) => typeof part === "object" && part.type === "text",
     ) as { type: "text"; text: string } | undefined;
     expect(text?.text).toContain("horizontal segment");
+  });
+
+  it("processes an 18-ft wall as three sequential 6-ft owned segments", async () => {
+    let inFlight = 0;
+    let maxInFlight = 0;
+    mockInvokeLLM.mockImplementation(async () => {
+      inFlight += 1;
+      maxInFlight = Math.max(maxInFlight, inFlight);
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      inFlight -= 1;
+      return {
+        id: "test",
+        created: 0,
+        model: "test-model",
+        choices: [
+          {
+            index: 0,
+            message: {
+              role: "assistant",
+              content: JSON.stringify({ ...aiResponse, wall: { ...aiResponse.wall, estimatedWallLengthIn: 72 } }),
+            },
+            finish_reason: "stop",
+          },
+        ],
+      };
+    });
+    const jpeg = await sharp({
+      create: { width: 2200, height: 900, channels: 3, background: "#c8b89a" },
+    })
+      .jpeg()
+      .toBuffer();
+    const result = await detectFlipWallWithAi({
+      imageDataUrl: `data:image/jpeg;base64,${jpeg.toString("base64")}`,
+      wallLabel: "Wall 1",
+      wallKind: "other",
+      wallLengthIn: undefined,
+      segmentationWallLengthIn: 216,
+      ceilingHeightIn: 96,
+      imageWidth: 2200,
+      imageHeight: 900,
+    });
+    expect(mockInvokeLLM).toHaveBeenCalledTimes(3);
+    expect(maxInFlight).toBe(1);
+    expect(result.wall.notes.some((note) => /auto-sliced/i.test(note))).toBe(true);
+    const firstCall = mockInvokeLLM.mock.calls[0]![0];
+    expect(String(firstCall.messages[0]?.content)).toContain("A wall corner is a hard stop");
+    const userContent = firstCall.messages[1]?.content;
+    expect(Array.isArray(userContent)).toBe(true);
+    if (!Array.isArray(userContent)) throw new Error("Expected multimodal content");
+    const text = userContent.find(
+      (part) => typeof part === "object" && part.type === "text",
+    ) as { type: "text"; text: string } | undefined;
+    expect(text?.text).toContain("horizontal segment 1 of 3");
+    expect(text?.text).toContain("owned wall section");
+    expect(text?.text).toContain("horizontal center");
+    expect(text?.text).not.toContain("216 inches");
   });
 
   it("accepts a fenced JSON response but rejects unreadable or incomplete layouts", async () => {
@@ -914,6 +971,20 @@ function lCornerItem(
   };
 }
 
+/** Return-wall items use boxes inside the adjacent wall plane, not the primary plane. */
+function lCornerReturnItem(
+  kind: string,
+  label: string,
+  leftIn: number,
+  widthIn: number,
+  extras: Record<string, unknown> = {},
+) {
+  return lCornerItem(kind, label, leftIn, widthIn, {
+    bbox: [0.64, 0.55, 0.18, 0.3],
+    ...extras,
+  });
+}
+
 describe("Flip My Kitchen L-corner 24 in return calibration", () => {
   const primaryVisibleRun = {
     wall: {
@@ -950,10 +1021,10 @@ describe("Flip My Kitchen L-corner 24 in return calibration", () => {
         estimatedWallLengthIn: 120,
         wallConfidence: 0.88,
         items: [
-          lCornerItem("range", "Left range", 0, 30),
-          lCornerItem("base_cabinet", "Left B36", 30, 36),
-          lCornerItem("dishwasher", "Left DW", 66, 24),
-          lCornerItem("base_cabinet", "Left B30", 90, 30),
+          lCornerReturnItem("range", "Left range", 0, 30),
+          lCornerReturnItem("base_cabinet", "Left B36", 30, 36),
+          lCornerReturnItem("dishwasher", "Left DW", 66, 24),
+          lCornerReturnItem("base_cabinet", "Left B30", 90, 30),
         ],
       },
     ],
@@ -994,11 +1065,11 @@ describe("Flip My Kitchen L-corner 24 in return calibration", () => {
             ...primaryVisibleRun.adjacentWalls[0]!,
             estimatedWallLengthIn: 144,
             items: [
-              lCornerItem("base_cabinet", "Left corner 36", 0, 36),
-              lCornerItem("dishwasher", "Left DW", 36, 24),
-              lCornerItem("base_cabinet", "Left B24", 60, 24),
-              lCornerItem("base_cabinet", "Left B36", 84, 36),
-              lCornerItem("base_cabinet", "Left B24b", 120, 24),
+              lCornerReturnItem("base_cabinet", "Left corner 36", 0, 36),
+              lCornerReturnItem("dishwasher", "Left DW", 36, 24),
+              lCornerReturnItem("base_cabinet", "Left B24", 60, 24),
+              lCornerReturnItem("base_cabinet", "Left B36", 84, 36),
+              lCornerReturnItem("base_cabinet", "Left B24b", 120, 24),
             ],
           },
         ],
@@ -1194,9 +1265,14 @@ function lCornerDetection(input: {
         estimatedWallLengthIn: 144,
         wallConfidence: 0.88,
         items: [
-          lCornerItem(applianceKind, input.applianceLabel ?? "DW 24", input.applianceLeftIn, applianceWidth),
-          lCornerItem("base_cabinet", "Return B30", input.applianceLeftIn + applianceWidth, 30),
-          lCornerItem(
+          lCornerReturnItem(
+            applianceKind,
+            input.applianceLabel ?? "DW 24",
+            input.applianceLeftIn,
+            applianceWidth,
+          ),
+          lCornerReturnItem("base_cabinet", "Return B30", input.applianceLeftIn + applianceWidth, 30),
+          lCornerReturnItem(
             "base_cabinet",
             "Return B36",
             input.applianceLeftIn + applianceWidth + 30,
@@ -1281,5 +1357,102 @@ describe("Flip My Kitchen geometric Blind-Corner deduction", () => {
     });
     const corner = layout.items.find((item) => item.leftIn === 0 && item.kind === "base_cabinet");
     expect(corner?.label).toBe("ERB36");
+  });
+});
+
+describe("Flip item confinement to its wall plane", () => {
+  it("removes items outside the wall quad while keeping hidden/needs-input items", () => {
+    const quad = [
+      [0.05, 0.05],
+      [0.55, 0.05],
+      [0.55, 0.95],
+      [0.05, 0.95],
+    ];
+    const filtered = filterFlipItemsToWallQuad(
+      [
+        { label: "primary", bbox: [0.12, 0.3, 0.12, 0.3], needsInput: false },
+        { label: "return", bbox: [0.62, 0.4, 0.1, 0.2], needsInput: false },
+        { label: "hidden", bbox: [0, 0, 0, 0], needsInput: true },
+      ],
+      quad,
+    );
+    expect(filtered.items.map((item) => item.label)).toEqual(["primary", "hidden"]);
+    expect(filtered.dropped).toBe(1);
+  });
+
+  it("drops cross-wall items before calibration and records the rejection", () => {
+    const primaryBase = aiResponse.items[0]!;
+    const primaryReturnRange = {
+      ...primaryBase,
+      kind: "range",
+      label: "Range on return",
+      bbox: [0.68, 0.55, 0.14, 0.28],
+    };
+    const returnBase = {
+      ...primaryBase,
+      kind: "base_cabinet",
+      label: "Return base",
+      bbox: [0.7, 0.55, 0.16, 0.3],
+      leftIn: 0,
+      widthIn: 30,
+      heightIn: 34.5,
+      bottomIn: 0,
+    };
+    const misplacedReturn = {
+      ...primaryBase,
+      label: "Primary item in return array",
+      bbox: [0.2, 0.6, 0.2, 0.25],
+      leftIn: 0,
+      widthIn: 30,
+      heightIn: 34.5,
+      bottomIn: 0,
+    };
+    const parsed = parseFlipDetectionAiContent(
+      JSON.stringify({
+        ...aiResponse,
+        wall: {
+          ...aiResponse.wall,
+          corners: [
+            [0.05, 0.05],
+            [0.55, 0.05],
+            [0.55, 0.95],
+            [0.05, 0.95],
+          ],
+          estimatedWallLengthIn: 144,
+        },
+        items: [primaryBase, primaryReturnRange],
+        adjacentWalls: [
+          {
+            side: "right",
+            cornerAngleDeg: 90,
+            label: "Right return wall",
+            corners: [
+              [0.6, 0.05],
+              [0.98, 0.05],
+              [0.98, 0.95],
+              [0.6, 0.95],
+            ],
+            estimatedWallLengthIn: 144,
+            wallConfidence: 0.88,
+            items: [returnBase, misplacedReturn],
+          },
+        ],
+      }),
+    );
+    const layout = buildFlipWallDetection(parsed, {
+      wallLengthIn: 144,
+      suppliedCeilingHeightIn: 96,
+      tapeConfirmed: true,
+    });
+    expect(layout.items.some((item) => item.label === "Range on return")).toBe(false);
+    expect(layout.items.some((item) => item.label === "Primary base" || item.label === "Base cabinet")).toBe(
+      true,
+    );
+    expect(layout.notes.join(" ")).toContain("outside the primary wall plane");
+    expect(
+      layout.adjacentWalls[0]?.items.some((item) => item.label === "Primary item in return array"),
+    ).toBe(false);
+    expect(layout.adjacentWalls[0]?.items.some((item) => item.kind === "base_cabinet")).toBe(true);
+    expect(layout.adjacentWalls[0]?.notes.join(" ")).toContain("outside the right return wall plane");
   });
 });

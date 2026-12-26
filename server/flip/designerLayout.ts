@@ -436,7 +436,11 @@ export function buildFlipDesignerLayout(input: {
       ...wall,
       label: wall.label ?? wall.kind,
     })),
-    { kitchenShape: input.kitchenShape, wallConnections: input.wallConnections },
+    {
+      kitchenShape: input.kitchenShape,
+      wallConnections: input.wallConnections,
+      baseHeightIn: baseHeight,
+    },
   ).walls;
   const sideByWallId = assignFlipDesignerWallSides({
     walls: stitchedWalls,

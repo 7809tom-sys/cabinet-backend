@@ -54,6 +54,13 @@ export type FlipBenchmarkPlanItem = {
 export type FlipBenchmarkWallPlan = {
   wallLengthIn: number;
   wallHeightIn: number;
+  /**
+   * Visible wall-frame length used only to place test bounding boxes in the
+   * photo. Defaults to wallLengthIn. Kept separate so a numeric length
+   * underestimate can be tested without making item boxes violate the wall
+   * plane they are supposed to sit on.
+   */
+  photoWallLengthIn?: number;
   items: FlipBenchmarkPlanItem[];
 };
 
@@ -333,10 +340,11 @@ function planToAiItems(
   plan: FlipBenchmarkWallPlan,
   frame?: { x: number; y: number; w: number; h: number },
 ): FlipDetectionAiResult["items"] {
+  const photoWallLengthIn = plan.photoWallLengthIn ?? plan.wallLengthIn;
   return plan.items.map((item) => ({
     kind: item.kind,
     label: item.label,
-    bbox: inchesToBbox(item, plan.wallLengthIn, plan.wallHeightIn, frame),
+    bbox: inchesToBbox(item, photoWallLengthIn, plan.wallHeightIn, frame),
     confidence: 0.9,
     needsInput: false,
     needsInputReason: "",
@@ -345,7 +353,7 @@ function planToAiItems(
         ? twoDoorFronts(item.widthIn, item.doorCount ?? (item.widthIn >= 24 ? 2 : 1)).map((front) => ({
             kind: front.kind,
             label: front.label,
-            bbox: inchesToBbox(item, plan.wallLengthIn, plan.wallHeightIn, frame),
+            bbox: inchesToBbox(item, photoWallLengthIn, plan.wallHeightIn, frame),
             confidence: 0.9,
             needsInput: false,
             needsInputReason: "",
@@ -1273,6 +1281,7 @@ function project60003LKitchen(): FlipBenchmarkCase {
   };
   const raw: FlipBenchmarkWallPlan = {
     wallLengthIn: 110,
+    photoWallLengthIn: 144,
     wallHeightIn: 96,
     items: [
       planItem("range", "Range 30", 24, 30),
