@@ -3216,6 +3216,154 @@ function alignBaseAndWallCabinetSeams(items: FlipPreparedItem[], notes: string[]
   }
 }
 
+const MATCHED_PAIR_MIN_RATIO = 0.6;
+const MATCHED_BASE_MIN_RATIO = 0.8;
+const MATCHED_PAIR_NOTE =
+  "Matching hutches at each end were set to the same size. The far one looks smaller in the photo because of the camera angle.";
+
+const MATCHED_RULER_NOTE =
+  "Matching middle cabinets were used as a ruler to cancel out the camera angle. Tape one cabinet to confirm the scale.";
+
+function frontSignature(item: FlipPreparedItem): string {
+  const doors = item.fronts.filter((front) => front.kind === "door").length;
+  return `${doors}/${item.fronts.length - doors}`;
+}
+
+function photoHeight(item: FlipPreparedItem): number {
+  return item.bbox?.[3] ?? 0;
+}
+
+const EQUAL_END_TOLERANCE = 0.15;
+
+/**
+ * Equal cabinets are a ruler. Two or more matching cabinets in the middle of a
+ * run show how fast widths shrink with distance, which fixes the camera angle
+ * along that run. Returns the end cabinet's true width as a share of a middle
+ * cabinet, or null when the two ends do not agree.
+ */
+export function flipEndToMiddleRatio(boxes: readonly (readonly [number, number])[]): number | null {
+  const middles = boxes.length - 2;
+  if (middles < 2) return null;
+  // Shared edges: the average of one box's right side and the next box's left side.
+  const edges = [boxes[0]![0]];
+  for (let index = 1; index < boxes.length; index += 1) edges.push((boxes[index - 1]![1] + boxes[index]![0]) / 2);
+  edges.push(boxes[boxes.length - 1]![1]);
+  if (edges.some((edge, index) => index > 0 && edge <= edges[index - 1]!)) return null;
+  // x(t) = (a t + b) / (c t + 1), with t = 0, half and all of the middle cabinets.
+  const b = edges[1]!;
+  const end = edges[1 + middles]!;
+  const inner = edges[2]!;
+  const n = middles;
+  // From t = 1: a = inner (c + 1) - b.  From t = n: a n + b = end (c n + 1).
+  const denominator = n * (inner - end);
+  if (Math.abs(denominator) < 1e-9) return null;
+  const c = (end - b - n * (inner - b)) / denominator;
+  const a = inner * (c + 1) - b;
+  const solve = (x: number) => (x - b) / (a - c * x);
+  const left = -solve(edges[0]!);
+  const right = solve(edges[edges.length - 1]!) - n;
+  if (!Number.isFinite(left) || !Number.isFinite(right) || left <= 0.2 || right <= 0.2) return null;
+  if (Math.abs(left - right) / Math.max(left, right) > EQUAL_END_TOLERANCE) return null;
+  return (left + right) / 2;
+}
+
+/**
+ * Tom's rule: hutches standing at the far left and far right of one run are a
+ * matched pair, so they and the bases under them are the same width. The member
+ * nearest the camera (tallest in the photo) is the better measurement, unless
+ * the other one was tape-confirmed. Matching bases between them share a width.
+ */
+function matchHutchPair(
+  items: FlipPreparedItem[],
+  wallLengthIn: number,
+  tapeConfirmed: boolean,
+  notes: string[],
+): void {
+  const uppers = items
+    .filter((item) => item.kind === "wall_cabinet" && hasSize(item))
+    .sort((a, b) => (a.leftIn ?? 0) - (b.leftIn ?? 0));
+  const left = uppers[0];
+  const right = uppers[uppers.length - 1];
+  if (!left || !right || left === right || !hasSize(left) || !hasSize(right)) return;
+  if (!isCounterStandingUpper(left, items) || !isCounterStandingUpper(right, items)) return;
+  if (frontSignature(left) !== frontSignature(right)) return;
+  if (Math.min(left.widthIn, right.widthIn) / Math.max(left.widthIn, right.widthIn) < MATCHED_PAIR_MIN_RATIO) return;
+
+  const row = items
+    .filter((item) => hasSize(item) && isBaseRowPackItem(item, items))
+    .sort((a, b) => (a.leftIn ?? 0) - (b.leftIn ?? 0));
+  // Only a plain furniture-style run: appliances and doorways set their own spacing.
+  if (row.some((item) => item.kind !== "base_cabinet")) return;
+  if (items.some((item) => item.kind === "door_opening")) return;
+  const leftBase = row[0];
+  const rightBase = row[row.length - 1];
+  if (!leftBase || !rightBase || leftBase === rightBase) return;
+  if (overlapWidth(left, leftBase) <= 0 || overlapWidth(right, rightBase) <= 0) return;
+
+  const pick = (a: FlipPreparedItem, b: FlipPreparedItem): FlipPreparedItem => {
+    if (isLocked(a) !== isLocked(b)) return isLocked(a) ? a : b;
+    return photoHeight(b) > photoHeight(a) ? b : a;
+  };
+  const source = pick(left, right);
+  let widthIn = nearestCatalogValue(source.widthIn ?? 0, FLIP_CATALOG_WALL_CABINET_WIDTHS_IN);
+
+  const targets = new Map<FlipPreparedItem, number>();
+  const middle = row.slice(1, -1);
+  const reference = middle.reduce<FlipPreparedItem | null>((best, item) => (best ? pick(best, item) : item), null);
+  const middleMatches =
+    middle.length > 1 &&
+    middle.every(
+      (item) =>
+        frontSignature(item) === frontSignature(middle[0]!) &&
+        Math.min(item.widthIn ?? 0, reference?.widthIn ?? 0) / Math.max(item.widthIn ?? 1, reference?.widthIn ?? 1) >=
+          MATCHED_BASE_MIN_RATIO,
+    );
+  if (middleMatches && reference?.widthIn) {
+    let shared = reference.widthIn;
+    const boxes = row.map((item) => item.bbox);
+    const ratio =
+      boxes.every((box) => box != null) && !row.some(isLocked) && !isLocked(left) && !isLocked(right)
+        ? flipEndToMiddleRatio(boxes.map((box) => [box![0], box![0] + box![2]] as const))
+        : null;
+    if (ratio != null) {
+      // Keep the run's overall length and share it out in the true proportions.
+      const seen = row.reduce((sum, item) => sum + (detectedWidthIn(item) ?? item.widthIn ?? 0), 0);
+      shared = seen / (middle.length + 2 * ratio);
+      widthIn = nearestCatalogValue(shared * ratio, FLIP_CATALOG_WALL_CABINET_WIDTHS_IN);
+      pushNote(notes, MATCHED_RULER_NOTE);
+    }
+    for (const item of middle) targets.set(item, nearestCatalogValue(shared, FLIP_STANDARD_CABINET_WIDTHS_IN));
+  }
+  for (const item of [left, right, leftBase, rightBase]) targets.set(item, widthIn);
+  const widthOf = (item: FlipPreparedItem) => (isLocked(item) ? item.widthIn ?? 0 : targets.get(item) ?? item.widthIn ?? 0);
+  const total = row.reduce((sum, item) => sum + widthOf(item), 0);
+  // A taped wall is a fact; never push the run past it to make a pair match.
+  if (tapeConfirmed && total > wallLengthIn + 0.05) return;
+
+  let changed = false;
+  targets.forEach((target, item) => {
+    if (isLocked(item) || Math.abs((item.widthIn ?? 0) - target) < 0.05) return;
+    setWidth(item, target);
+    changed = true;
+  });
+  for (const [item, other] of [[left, source], [right, source]] as const) {
+    if (item === other || isLocked(item) || item.heightIn === other.heightIn) continue;
+    item.heightIn = other.heightIn;
+    item.bottomIn = other.bottomIn;
+    changed = true;
+  }
+  if (!changed) return;
+  let cursor = leftBase.leftIn ?? 0;
+  if (tapeConfirmed) cursor = Math.max(0, Math.min(cursor, wallLengthIn - total));
+  for (const item of row) {
+    if (!isLocked(item)) item.leftIn = roundInches(cursor);
+    cursor = Math.max(cursor, itemRight(item));
+  }
+  if (!isLocked(left) && leftBase.leftIn != null) left.leftIn = leftBase.leftIn;
+  if (!isLocked(right)) right.leftIn = roundInches(itemRight(rightBase) - (right.widthIn ?? 0));
+  pushNote(notes, MATCHED_PAIR_NOTE);
+}
+
 const HAIRLINE_OVERLAP_MAX_IN = 0.5;
 const UNSURE_CONFIDENCE = 0.65;
 const WIDTH_CORRECTION_REVIEW_IN = 3;
@@ -3359,6 +3507,8 @@ export function calibrateFlipKitchenDetection(
   for (const item of items) {
     if (item.kind === "hood" || item.kind === "microwave" || isHoodOrMicrowave(item)) stackedUppers.add(item);
     if (isApplianceBridge(item, items) || isOverApplianceBridgeLabel(item)) stackedUppers.add(item);
+    // A hutch stands where the photo shows it; it is not part of a packed upper run.
+    if (isCounterStandingUpper(item, items)) stackedUppers.add(item);
   }
 
   packRun(
@@ -3390,7 +3540,12 @@ export function calibrateFlipKitchenDetection(
       refreshed.rangeBridge,
       refreshed.fridgeBridge,
       ...items.filter((item) => item.kind === "hood" || item.kind === "microwave" || isHoodOrMicrowave(item)),
-      ...items.filter((item) => isApplianceBridge(item, items) || isOverApplianceBridgeLabel(item)),
+      ...items.filter(
+        (item) =>
+          isApplianceBridge(item, items) ||
+          isOverApplianceBridgeLabel(item) ||
+          isCounterStandingUpper(item, items),
+      ),
       ...windowItems(items),
       ...items.filter((item) => item.kind === "door_opening"),
     ].filter((item): item is FlipPreparedItem => item != null),
@@ -3440,6 +3595,7 @@ export function calibrateFlipKitchenDetection(
   keepUppersClearOfWindows(items, notes, wallLengthIn);
   alignBaseAndWallCabinetSeams(items, notes);
   keepUppersClearOfWindows(items, notes, wallLengthIn);
+  matchHutchPair(items, wallLengthIn, tapeConfirmed, notes);
   wallLengthIn = expandPhotoEstimatedWallLength(items, wallLengthIn, tapeConfirmed, notes);
   wallLengthIn = applyFlipLCornerReturnDepth(items, wallLengthIn, tapeConfirmed, insideCorner90, notes);
 
