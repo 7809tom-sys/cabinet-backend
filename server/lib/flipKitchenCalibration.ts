@@ -3229,6 +3229,8 @@ function frontSignature(item: FlipPreparedItem): string {
   return `${doors}/${item.fronts.length - doors}`;
 }
 
+type FlipBox = NonNullable<FlipPreparedItem["bbox"]>;
+
 function photoHeight(item: FlipPreparedItem): number {
   return item.bbox?.[3] ?? 0;
 }
@@ -3267,6 +3269,60 @@ export function flipEndToMiddleRatio(boxes: readonly (readonly [number, number])
   return (left + right) / 2;
 }
 
+const SPLIT_HALF_MIN_RATIO = 0.75;
+const SPLIT_CABINET_NOTE =
+  "Two halves of one two-door cabinet were joined, because the run only lines up when they are one box.";
+
+/**
+ * The model sometimes cuts one two-door cabinet at the gap between its doors.
+ * In a matched run (equal ends, equal middles) the ruler proves it: joining the
+ * two halves is accepted only when that makes both ends of the run agree.
+ */
+function joinSplitMiddleCabinet(
+  items: FlipPreparedItem[],
+  row: FlipPreparedItem[],
+  notes: string[],
+): FlipPreparedItem[] {
+  if (row.length !== 5 || row.some((item) => !item.bbox || isLocked(item))) return items;
+  const doors = (item: FlipPreparedItem) => item.fronts.filter((front) => front.kind === "door");
+  const drawers = (item: FlipPreparedItem) => item.fronts.filter((front) => front.kind === "drawer_front");
+  for (const [halfAt, wholeAt] of [[1, 3], [2, 1]] as const) {
+    const first = row[halfAt]!;
+    const second = row[halfAt + 1]!;
+    const whole = row[wholeAt]!;
+    if (!hasSize(first) || !hasSize(second)) continue;
+    if (doors(whole).length !== 2 || drawers(whole).length !== 2) continue;
+    if (drawers(first).length !== 1 || drawers(second).length !== 1) continue;
+    if (doors(first).length === 0 || doors(second).length === 0) continue;
+    const [a, b] = [first.bbox!, second.bbox!];
+    if (Math.min(a[2], b[2]) / Math.max(a[2], b[2]) < SPLIT_HALF_MIN_RATIO) continue;
+    const joined: FlipBox = [
+      a[0],
+      Math.min(a[1], b[1]),
+      b[0] + b[2] - a[0],
+      Math.max(a[1] + a[3], b[1] + b[3]) - Math.min(a[1], b[1]),
+    ];
+    const boxes = row.flatMap((item) => (item === second ? [] : [item === first ? joined : item.bbox!]));
+    if (flipEndToMiddleRatio(boxes.map((box) => [box[0], box[0] + box[2]] as const)) == null) continue;
+
+    const oneDoor = (half: FlipPreparedItem): FlipPreparedFront => ({
+      ...doors(half)[0]!,
+      widthIn: half.widthIn,
+      aiWidthIn: half.aiWidthIn,
+      confidence: Math.min(...doors(half).map((front) => front.confidence)),
+    });
+    first.fronts = [...drawers(first), ...drawers(second), oneDoor(first), oneDoor(second)];
+    const widthIn = roundInches(first.widthIn + second.widthIn);
+    first.aiWidthIn = roundInches((first.aiWidthIn ?? first.widthIn) + (second.aiWidthIn ?? second.widthIn));
+    first.widthIn = widthIn;
+    first.bbox = joined;
+    first.confidence = Math.min(first.confidence, second.confidence);
+    pushNote(notes, SPLIT_CABINET_NOTE);
+    return items.filter((item) => item !== second);
+  }
+  return items;
+}
+
 /**
  * Tom's rule: hutches standing at the far left and far right of one run are a
  * matched pair, so they and the bases under them are the same width. The member
@@ -3278,27 +3334,31 @@ function matchHutchPair(
   wallLengthIn: number,
   tapeConfirmed: boolean,
   notes: string[],
-): void {
+): FlipPreparedItem[] {
   const uppers = items
     .filter((item) => item.kind === "wall_cabinet" && hasSize(item))
     .sort((a, b) => (a.leftIn ?? 0) - (b.leftIn ?? 0));
   const left = uppers[0];
   const right = uppers[uppers.length - 1];
-  if (!left || !right || left === right || !hasSize(left) || !hasSize(right)) return;
-  if (!isCounterStandingUpper(left, items) || !isCounterStandingUpper(right, items)) return;
-  if (frontSignature(left) !== frontSignature(right)) return;
-  if (Math.min(left.widthIn, right.widthIn) / Math.max(left.widthIn, right.widthIn) < MATCHED_PAIR_MIN_RATIO) return;
+  if (!left || !right || left === right || !hasSize(left) || !hasSize(right)) return items;
+  if (!isCounterStandingUpper(left, items) || !isCounterStandingUpper(right, items)) return items;
+  if (frontSignature(left) !== frontSignature(right)) return items;
+  if (Math.min(left.widthIn, right.widthIn) / Math.max(left.widthIn, right.widthIn) < MATCHED_PAIR_MIN_RATIO) return items;
 
-  const row = items
-    .filter((item) => hasSize(item) && isBaseRowPackItem(item, items))
-    .sort((a, b) => (a.leftIn ?? 0) - (b.leftIn ?? 0));
+  const baseRow = () =>
+    items
+      .filter((item) => hasSize(item) && isBaseRowPackItem(item, items))
+      .sort((a, b) => (a.leftIn ?? 0) - (b.leftIn ?? 0));
+  let row = baseRow();
   // Only a plain furniture-style run: appliances and doorways set their own spacing.
-  if (row.some((item) => item.kind !== "base_cabinet")) return;
-  if (items.some((item) => item.kind === "door_opening")) return;
+  if (row.some((item) => item.kind !== "base_cabinet")) return items;
+  if (items.some((item) => item.kind === "door_opening")) return items;
+  items = joinSplitMiddleCabinet(items, row, notes);
+  row = baseRow();
   const leftBase = row[0];
   const rightBase = row[row.length - 1];
-  if (!leftBase || !rightBase || leftBase === rightBase) return;
-  if (overlapWidth(left, leftBase) <= 0 || overlapWidth(right, rightBase) <= 0) return;
+  if (!leftBase || !rightBase || leftBase === rightBase) return items;
+  if (overlapWidth(left, leftBase) <= 0 || overlapWidth(right, rightBase) <= 0) return items;
 
   const pick = (a: FlipPreparedItem, b: FlipPreparedItem): FlipPreparedItem => {
     if (isLocked(a) !== isLocked(b)) return isLocked(a) ? a : b;
@@ -3332,17 +3392,19 @@ function matchHutchPair(
       widthIn = nearestCatalogValue(shared * ratio, FLIP_CATALOG_WALL_CABINET_WIDTHS_IN);
       pushNote(notes, MATCHED_RULER_NOTE);
     }
-    for (const item of middle) targets.set(item, nearestCatalogValue(shared, FLIP_STANDARD_CABINET_WIDTHS_IN));
+    // Far from any standard size, keep the measurement and let it be flagged for a tape check.
+    const middleWidth = snapFlipCabinetWidth(shared, OVERSIZE_BASE_SNAP_IN);
+    for (const item of middle) targets.set(item, roundInches(middleWidth));
   }
   for (const item of [left, right, leftBase, rightBase]) targets.set(item, widthIn);
   const widthOf = (item: FlipPreparedItem) => (isLocked(item) ? item.widthIn ?? 0 : targets.get(item) ?? item.widthIn ?? 0);
   const total = row.reduce((sum, item) => sum + widthOf(item), 0);
   // A taped wall is a fact; never push the run past it to make a pair match.
-  if (tapeConfirmed && total > wallLengthIn + 0.05) return;
+  if (tapeConfirmed && total > wallLengthIn + 0.05) return items;
 
   let changed = false;
   targets.forEach((target, item) => {
-    if (isLocked(item) || Math.abs((item.widthIn ?? 0) - target) < 0.05) return;
+    if (isLocked(item) || Math.abs((item.widthIn ?? 0) - target) < 0.05) return items;
     setWidth(item, target);
     changed = true;
   });
@@ -3352,7 +3414,7 @@ function matchHutchPair(
     item.bottomIn = other.bottomIn;
     changed = true;
   }
-  if (!changed) return;
+  if (!changed) return items;
   let cursor = leftBase.leftIn ?? 0;
   if (tapeConfirmed) cursor = Math.max(0, Math.min(cursor, wallLengthIn - total));
   for (const item of row) {
@@ -3362,6 +3424,7 @@ function matchHutchPair(
   if (!isLocked(left) && leftBase.leftIn != null) left.leftIn = leftBase.leftIn;
   if (!isLocked(right)) right.leftIn = roundInches(itemRight(rightBase) - (right.widthIn ?? 0));
   pushNote(notes, MATCHED_PAIR_NOTE);
+  return items;
 }
 
 const HAIRLINE_OVERLAP_MAX_IN = 0.5;
@@ -3595,7 +3658,7 @@ export function calibrateFlipKitchenDetection(
   keepUppersClearOfWindows(items, notes, wallLengthIn);
   alignBaseAndWallCabinetSeams(items, notes);
   keepUppersClearOfWindows(items, notes, wallLengthIn);
-  matchHutchPair(items, wallLengthIn, tapeConfirmed, notes);
+  items = matchHutchPair(items, wallLengthIn, tapeConfirmed, notes);
   wallLengthIn = expandPhotoEstimatedWallLength(items, wallLengthIn, tapeConfirmed, notes);
   wallLengthIn = applyFlipLCornerReturnDepth(items, wallLengthIn, tapeConfirmed, insideCorner90, notes);
 
