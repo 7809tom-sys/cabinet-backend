@@ -1151,6 +1151,29 @@ function spanInsideBox(bbox: FlipBoundingBox, homography: readonly number[]): { 
   return right > left ? { left, width: right - left } : null;
 }
 
+/** A sink bowl sits in one cabinet, so two halves under one sink are one sink base read as two. */
+function joinSinkBaseHalves(items: FlipPreparedItem[]): void {
+  for (const sink of items.filter((item) => item.kind === "sink" && item.bbox)) {
+    const [sinkX, , sinkWidth] = sink.bbox!;
+    const under = items
+      .filter((item) => item.kind === "base_cabinet" && item.bbox && !isFlipEasyReachItem(item) && !isFlipLazySusanItem(item) && !isFlipBlindCornerItem(item))
+      .filter((item) => Math.min(sinkX + sinkWidth, item.bbox![0] + item.bbox![2]) - Math.max(sinkX, item.bbox![0]) > 0.25 * sinkWidth)
+      .sort((a, b) => a.bbox![0] - b.bbox![0]);
+    if (under.length !== 2) continue;
+    const [left, right] = under as [FlipPreparedItem, FlipPreparedItem];
+    const a = left.bbox!;
+    const b = right.bbox!;
+    if (left.widthIn == null || right.widthIn == null || left.widthIn + right.widthIn > 42) continue;
+    if (Math.abs(a[0] + a[2] - b[0]) > 0.02 || Math.max(a[2], b[2]) > 1.35 * Math.min(a[2], b[2])) continue;
+    const top = Math.min(a[1], b[1]);
+    left.bbox = [a[0], top, b[0] + b[2] - a[0], Math.max(a[1] + a[3], b[1] + b[3]) - top];
+    left.widthIn = left.aiWidthIn = left.widthIn + right.widthIn;
+    left.fronts = [...left.fronts, ...right.fronts];
+    left.label = "Sink base";
+    items.splice(items.indexOf(right), 1);
+  }
+}
+
 /** Replace guessed inches with sizes measured from the photo boxes. Returns the wall length they show. */
 function applyBoxSizes(
   items: FlipPreparedItem[],
@@ -1163,7 +1186,7 @@ function applyBoxSizes(
     // Too narrow to be a cabinet; the stock-size rule deals with it.
     if (item.kind === "wall_cabinet" && item.widthIn != null && item.widthIn < 9) return [];
     const mapped = item.bbox ? spanInsideBox(item.bbox, homography) : null;
-    return mapped ? [{ key, kind: item.kind, label: item.label, left: mapped.left, width: mapped.width, saidLeftIn: item.leftIn, saidWidthIn: item.widthIn, bridge: item.kind === "wall_cabinet" && (item.bottomIn ?? 0) >= 66 }] : [];
+    return mapped ? [{ key, kind: item.kind, label: item.label, left: mapped.left, width: mapped.width, photo: item.bbox!, saidLeftIn: item.leftIn, saidWidthIn: item.widthIn, bridge: item.kind === "wall_cabinet" && (item.bottomIn ?? 0) >= 66 }] : [];
   });
   const sized = sizeFlipRunFromBoxes(boxes, cornerSides);
   if (!sized) return null;
@@ -1371,6 +1394,7 @@ function buildPreparedFlipWallPlane(
     );
   }
 
+  if (estimatedFromPhoto) joinSinkBaseHalves(items);
   const measuredLengthIn = estimatedFromPhoto && homography != null
     ? applyBoxSizes(items, homography, wallLengthIn, input.cornerSides ?? [], notes)
     : null;

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import readings from "./__fixtures__/flipBlindLiveReadings.json";
+import secondRun from "./__fixtures__/flipBlindLiveReadingsV11.json";
 import { replayFlipBlindReading } from "./flipBlindReplay";
 import { runFlipBlindPicture } from "./flipBlindTest";
 import { sizeFlipRunFromBoxes, type FlipRunBox } from "./flipBoxSizing";
@@ -34,6 +35,13 @@ describe("sizes measured from the photo boxes", () => {
     let right = 0;
     for (const reading of readings) right += (await replay(reading.index)).right;
     expect(right).toBeGreaterThanOrEqual(27);
+  });
+  it("joins two halves under one sink into one sink base", async () => {
+    for (const index of [0, 44]) {
+      const reading = secondRun.find((entry) => entry.index === index)!;
+      const result = await runFlipBlindPicture(index, false, async () => replayFlipBlindReading(reading as never));
+      expect(result.misses.filter((miss) => miss.startsWith("top"))).toEqual([]);
+    }
   });
   it("uses the range as the ruler and ignores guessed inches", () => {
     const sizes = sizeFlipRunFromBoxes(run([["base_cabinet", 24], ["range", 30], ["base_cabinet", 18], ["base_cabinet", 36]], 30), []);
