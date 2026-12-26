@@ -46,6 +46,8 @@ export type FlipMappedFiducial = {
 };
 
 export type FlipKitchenCalibrationInput = {
+  /** Floor run and uppers were already measured from the photo boxes; keep them. */
+  measuredFromBoxes?: boolean;
   items: FlipPreparedItem[];
   wallLengthIn: number;
   wallHeightIn: number;
@@ -3716,6 +3718,44 @@ function settleTrustedReading(items: readonly FlipPreparedItem[], solved: readon
   }
 }
 
+/** Two equal one-door boxes that together fill one base or appliance are one two-door cabinet. */
+function joinDoorsOverOnePiece(items: FlipPreparedItem[], notes: string[]): FlipPreparedItem[] {
+  const uppers = items.filter((item) => item.kind === "wall_cabinet" && hasSize(item)).sort((a, b) => (a.leftIn ?? 0) - (b.leftIn ?? 0));
+  const dropped = new Set<FlipPreparedItem>();
+  for (let index = 1; index < uppers.length; index += 1) {
+    const left = uppers[index - 1]!;
+    const right = uppers[index]!;
+    if (dropped.has(left) || !hasSize(left) || !hasSize(right) || !isSingleDoorUpper(left) || !isSingleDoorUpper(right)) continue;
+    if (left.widthIn !== right.widthIn || left.widthIn > 21 || Math.abs(itemRight(left) - right.leftIn) > 0.5) continue;
+    const below = items.some((item) => TRUSTED_FLOOR_KINDS.has(item.kind) && hasSize(item) && Math.abs(item.leftIn - left.leftIn) <= 0.5 && Math.abs(itemRight(item) - itemRight(right)) <= 0.5);
+    if (!below) continue;
+    left.fronts = mergeFronts(left, right);
+    left.widthIn = roundInches(left.widthIn + right.widthIn);
+    left.label = "2-door wall cabinet";
+    dropped.add(right);
+    pushNote(notes, `Two doors over one ${left.widthIn} in space were read as one 2-door wall cabinet.`);
+  }
+  return items.filter((item) => !dropped.has(item));
+}
+
+/** A window cannot sit behind an upper; trim its guessed width to the open space. */
+function fitWindowsBetweenUppers(items: FlipPreparedItem[]): void {
+  for (const window of items) {
+    if (window.kind !== "window" || !hasSize(window) || isLocked(window)) continue;
+    const middle = window.leftIn + window.widthIn / 2;
+    let from = window.leftIn;
+    let to = itemRight(window);
+    for (const item of items) {
+      if (!hasSize(item) || (item.kind !== "wall_cabinet" && item.kind !== "hood") || verticalOverlap(window, item) <= 0.25) continue;
+      if (item.leftIn + item.widthIn / 2 < middle) from = Math.max(from, itemRight(item) + WINDOW_TRIM_CLEARANCE_IN);
+      else to = Math.min(to, item.leftIn - WINDOW_TRIM_CLEARANCE_IN);
+    }
+    if (to - from < 12) continue;
+    window.leftIn = roundInches(from);
+    window.widthIn = roundInches(to - from);
+  }
+}
+
 export function calibrateFlipKitchenDetection(
   input: FlipKitchenCalibrationInput,
 ): FlipKitchenCalibrationResult {
@@ -3724,6 +3764,20 @@ export function calibrateFlipKitchenDetection(
   let wallLengthIn = input.wallLengthIn;
   if (!Number.isFinite(wallLengthIn) || wallLengthIn <= 0) {
     return { items, notes, wallLengthIn: input.wallLengthIn };
+  }
+  if (input.measuredFromBoxes) {
+    items = joinDoorsOverOnePiece(items, notes);
+    items = recoverMissingLeftCornerRun(items, notes, input.insideCorner90 === true);
+    items = recoverMissingMicrowaveBridge(items, notes, input.wallHeightIn);
+    items = recoverMissingUppersOverNarrowBases(items, notes, input.wallHeightIn, true);
+    items = enforceFlipCatalogWallCabinetSizes(items, notes, wallLengthIn, input.wallHeightIn);
+    // A filler goes between cabinets; one lying on top of a cabinet is a misread edge.
+    items = items.filter((item) => item.kind !== "wall_filler" || !hasSize(item) || !items.some((other) => other.kind === "wall_cabinet" && hasSize(other) && overlapWidth(item, other) > item.widthIn / 2 && verticalOverlap(item, other) > 0.25));
+    anchorStandardBaseHeights(items, [], input.isAda === true);
+    fitWindowsBetweenUppers(items);
+    healHairlineOverlaps(items);
+    fitFrontsToCabinets(items);
+    return { items, notes, wallLengthIn };
   }
   const tapeConfirmed = input.tapeConfirmed !== false;
   const insideCorner90 = input.insideCorner90 === true;

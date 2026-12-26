@@ -1,3 +1,4 @@
+import { sizeFlipRunFromBoxes } from "./flipBoxSizing";
 import { randomUUID } from "crypto";
 import { z } from "zod";
 import { invokeLLM } from "../_core/llm";
@@ -62,7 +63,7 @@ import {
 
 export const FLIP_WALL_DETECTION_MODEL =
   process.env.FLIP_DETECTION_MODEL?.trim() || "gemini-3-flash-preview";
-export const FLIP_WALL_DETECTION_PROMPT_VERSION = "flip-wall-detection-v10";
+export const FLIP_WALL_DETECTION_PROMPT_VERSION = "flip-wall-detection-v11";
 export const FLIP_CAMERA_ANGLES = ["straight_on", "slight_angle", "angled"] as const;
 export type FlipCameraAngle = (typeof FLIP_CAMERA_ANGLES)[number];
 export const FLIP_ANGLE_SHOT_WARNING =
@@ -1017,6 +1018,8 @@ export type FlipPreparedDetection = {
 } & FlipAngleShotFields;
 
 export type BuildFlipDetectionInput = {
+  /** Ends of this wall that turn into another wall in the same photo. */
+  cornerSides?: readonly ("left" | "right")[];
   wallLengthIn: number | null | undefined;
   suppliedCeilingHeightIn: number | null;
   isAda?: boolean;
@@ -1133,6 +1136,68 @@ function adjacentWallAsPrimaryAi(
     fiducials: [],
     adjacentWalls: [],
   };
+}
+
+/**
+ * Left and right of an item on the wall plane. A tilted camera makes cabinet sides lean,
+ * and the upright photo box reaches the outermost end of each side. The side itself is the
+ * innermost of the two places where the box edge meets the item's top and bottom.
+ */
+function spanInsideBox(bbox: FlipBoundingBox, homography: readonly number[]): { left: number; width: number } | null {
+  const [x, y, width, height] = bbox;
+  const at = (px: number, py: number) => applyHomography(homography, [px, py])?.[0] ?? NaN;
+  const left = Math.max(at(x, y), at(x, y + height));
+  const right = Math.min(at(x + width, y), at(x + width, y + height));
+  return right > left ? { left, width: right - left } : null;
+}
+
+/** Replace guessed inches with sizes measured from the photo boxes. Returns the wall length they show. */
+function applyBoxSizes(
+  items: FlipPreparedItem[],
+  homography: readonly number[],
+  wallLengthIn: number,
+  cornerSides: readonly ("left" | "right")[],
+  notes: string[],
+): number | null {
+  const boxes = items.flatMap((item, key) => {
+    // Too narrow to be a cabinet; the stock-size rule deals with it.
+    if (item.kind === "wall_cabinet" && item.widthIn != null && item.widthIn < 9) return [];
+    const mapped = item.bbox ? spanInsideBox(item.bbox, homography) : null;
+    return mapped ? [{ key, kind: item.kind, label: item.label, left: mapped.left, width: mapped.width, saidLeftIn: item.leftIn, saidWidthIn: item.widthIn, bridge: item.kind === "wall_cabinet" && (item.bottomIn ?? 0) >= 66 }] : [];
+  });
+  const sized = sizeFlipRunFromBoxes(boxes, cornerSides);
+  if (!sized) return null;
+  // A two-door pantry is never under 24 in; boxes that say so were misread.
+  if (sized.some((size) => items[size.key]!.kind === "tall_cabinet" && size.widthIn < 24 && items[size.key]!.fronts.filter((front) => front.kind === "door").length >= 2)) return null;
+  let endIn = 0;
+  for (const size of sized) {
+    const item = items[size.key]!;
+    item.leftIn = size.leftIn;
+    item.widthIn = size.widthIn;
+    if (size.corner && !isFlipEasyReachItem(item) && !isFlipLazySusanItem(item) && !isFlipBlindCornerItem(item)) item.label = `Easy Reach ${size.widthIn}`;
+    endIn = Math.max(endIn, size.leftIn + size.widthIn);
+  }
+  // Sinks and windows follow the pieces they sit with.
+  for (let index = 0; index < items.length; index += 1) {
+    const item = items[index]!;
+    if (sized.some((size) => size.key === index)) continue;
+    const box = boxes.find((entry) => entry.key === index);
+    const under = box && sized.find((size) => {
+      const base = boxes.find((entry) => entry.key === size.key)!;
+      const middle = box.left + box.width / 2;
+      return base.kind === "base_cabinet" && middle >= base.left && middle <= base.left + base.width;
+    });
+    if (under && item.widthIn != null) item.leftIn = Math.max(0, roundInches(under.leftIn + (under.widthIn - item.widthIn) / 2));
+  }
+  notes.push("Cabinet sizes were measured from the photo, using an appliance of known width as the ruler.");
+  // Bare wall past the last piece still counts, unless the run ends in a corner.
+  const last = sized.filter((size) => items[size.key]!.kind !== "wall_cabinet" && items[size.key]!.kind !== "hood" && items[size.key]!.kind !== "microwave").sort((a, b) => b.leftIn - a.leftIn)[0]!;
+  const lastBox = boxes.find((box) => box.key === last.key)!;
+  const bareIn = ((wallLengthIn - lastBox.left - lastBox.width) * last.widthIn) / lastBox.width;
+  // The space left at a corner is the 33 or 36 in cabinet standing on the other wall.
+  const cornerIn = bareIn > 29 && bareIn < 40 ? (bareIn < 33.7 ? 33 : 36) : Math.round(bareIn);
+  if (!last.corner && !cornerSides.includes("right") && bareIn > 15) endIn = Math.max(endIn, last.leftIn + last.widthIn + cornerIn);
+  return Math.min(MAX_FLIP_WALL_LENGTH_IN, endIn);
 }
 
 function buildPreparedFlipWallPlane(
@@ -1306,6 +1371,10 @@ function buildPreparedFlipWallPlane(
     );
   }
 
+  const measuredLengthIn = estimatedFromPhoto && homography != null
+    ? applyBoxSizes(items, homography, wallLengthIn, input.cornerSides ?? [], notes)
+    : null;
+
   const fiducials: FlipMappedFiducial[] = [];
   for (const raw of ai.fiducials ?? []) {
     const kind = raw.kind === "outlet_plate" ? "outlet_plate" : raw.kind === "switch_plate" ? "switch_plate" : null;
@@ -1323,7 +1392,8 @@ function buildPreparedFlipWallPlane(
   const photoEstimated = estimatedFromPhoto || input.tapeConfirmed === false;
   const calibrated = calibrateFlipKitchenDetection({
     items,
-    wallLengthIn,
+    wallLengthIn: measuredLengthIn ?? wallLengthIn,
+    measuredFromBoxes: measuredLengthIn != null,
     wallHeightIn,
     fiducials,
     isAda: input.isAda === true,
@@ -1363,6 +1433,23 @@ export function buildFlipWallDetection(
   const adjacentAiWalls = (ai.adjacentWalls ?? []).slice(0, 2);
   const primaryPlane = sanitizeWallQuad(ai.wall.corners);
   const primaryItems = filterFlipItemsToWallQuad(ai.items, primaryPlane);
+  const kept = new Set(primaryItems.items);
+  // Cabinets stand in front of the wall, so at an open end they can show past its outline.
+  if (primaryPlane && kept.size > 0 && kept.size < ai.items.length) {
+    const outline = primaryPlane.map(([x]) => x);
+    const turns = (side: string) => adjacentAiWalls.some((adjacent) => adjacent.side === side);
+    const touches = (a: readonly number[], b: readonly number[]) =>
+      Math.max(a[0]!, b[0]!) - Math.min(a[0]! + a[2]!, b[0]! + b[2]!) <= 0.02 &&
+      Math.min(a[1]! + a[3]!, b[1]! + b[3]!) - Math.max(a[1]!, b[1]!) > 0.4 * Math.min(a[3]!, b[3]!);
+    for (let pass = 0; pass < 2; pass += 1) for (const item of ai.items) {
+      if (kept.has(item)) continue;
+      const middle = item.bbox[0]! + item.bbox[2]! / 2;
+      const side = middle < (Math.min(...outline) + Math.max(...outline)) / 2 ? "left" : "right";
+      if (!turns(side) && ai.items.some((other) => kept.has(other) && touches(item.bbox, other.bbox))) kept.add(item);
+    }
+    primaryItems.items = ai.items.filter((item) => kept.has(item));
+    primaryItems.dropped = ai.items.length - kept.size;
+  }
   const primaryAi: FlipDetectionAiResult = {
     ...ai,
     items: primaryItems.items,
@@ -1387,6 +1474,7 @@ export function buildFlipWallDetection(
   const primary = buildPreparedFlipWallPlane(primaryAi, {
     ...input,
     insideCorner90: primaryInsideCorner90,
+    cornerSides: adjacentAiWalls.map((adjacent) => (adjacent.side === "left" ? "left" : "right")),
   });
   const adjacentWalls: FlipPreparedAdjacentWall[] = [];
   for (const adjacent of adjacentAiWalls) {
@@ -1899,6 +1987,14 @@ async function invokeFlipWallDetection(input: DetectFlipWallInput, extraReminder
     "Return the wall corners, estimatedWallLengthIn, wall confidence, notes, all visible items with their front subdivisions and inch estimates, any clearly visible standard single-gang switch or outlet plates in fiducials, adjacentWalls (empty when no return wall is clearly visible), cameraAngle (straight_on, slight_angle or angled), isAngleShot, and angleShotReason.",
     "Evaluate camera perspective: straight_on when the camera faces the primary wall perpendicularly and horizontal cabinet tops, bottoms and the countertop run nearly level with the image frame; angled only when the primary wall itself is shot from the side with converging vanishing lines, foreshortened cabinet widths, or slanted top and bottom cabinet edges. A multi-wall or 3D designer screenshot is still measurable: detect every visible wall and return adjacentWalls with cornerAngleDeg.",
   ];
+  if (!hasWallLength) {
+    userLines.push(
+      "Boxes matter most: cabinet sizes are calculated from the boxes, so place every left and right edge exactly on the visible seam, to four decimals (0.4137, never 0.41). Box the front face only, not the side of a cabinet or appliance, and do not include the countertop. Neighbors in a run share the same edge value.",
+      "Work along each wall from one end to the other and leave no unexplained space in a run: every stretch of floor cabinets is a cabinet, an appliance, a filler or a real opening. A narrow door panel right where two walls meet is the visible face of the corner cabinet; return it as its own item labeled Easy Reach.",
+      "Decide where one cabinet ends before boxing it. Two doors under one wide drawer front, or two doors meeting with only a thin gap, are one cabinet. A break in the toe kick, a face-frame joint or a change in height marks the end of a cabinet.",
+      "On each return wall list every cabinet that shows, base and upper, even when it is steeply angled or partly cut off by the edge of the photo.",
+    );
+  }
   if (input.segmentHint) userLines.push(input.segmentHint);
   if (extraReminder) userLines.push(extraReminder);
   return invokeLLM({
