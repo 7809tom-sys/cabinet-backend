@@ -284,6 +284,8 @@ export type FlipWallDetection = {
   angleWarning: string | null;
   detectionSummary: FlipDetectionSummary;
   designSuggestions: FlipDesignSuggestion[];
+  adjacentWalls?: Array<{ side: "left" | "right"; cornerAngleDeg: number; label: string }>;
+  cornerAngles?: number[];
   error: string | null;
   stale: boolean;
   staleReasons: string[];

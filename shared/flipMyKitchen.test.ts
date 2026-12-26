@@ -11,6 +11,7 @@ import {
   resolveFlipAccess,
   resolveFlipDesignerRoom,
   resolveFlipWallKind,
+  FLIP_DEFAULT_WALLS,
 } from "./flipMyKitchen";
 
 describe("Flip My Kitchen switch access", () => {
@@ -74,6 +75,13 @@ describe("Flip My Kitchen inch entry", () => {
     expect(formatInches(70.25)).toBe("70 1/4");
     expect(formatInches(14.999)).toBe("15");
     expect(formatInches(0.125)).toBe("1/8");
+  });
+});
+
+describe("Flip My Kitchen default wall labels", () => {
+  it("creates neutral Wall 1–4 labels so the first uploaded wall is not forced to Back wall", () => {
+    expect(FLIP_DEFAULT_WALLS.map((wall) => wall.label)).toEqual(["Wall 1", "Wall 2", "Wall 3", "Wall 4"]);
+    expect(FLIP_DEFAULT_WALLS.some((wall) => wall.label === "Back wall")).toBe(false);
   });
 });
 

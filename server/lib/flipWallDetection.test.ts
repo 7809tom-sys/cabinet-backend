@@ -1,7 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import sharp from "sharp";
 import { invokeLLM } from "../_core/llm";
 import {
   FLIP_WALL_DETECTION_MAX_TOKENS,
+  FLIP_WALL_DETECTION_TIMEOUT_MS,
   buildFlipWallDetection,
   clampFlipEstimatedWallLengthIn,
   detectFlipWallWithAi,
@@ -86,6 +88,8 @@ describe("Flip My Kitchen AI wall detection request", () => {
     const call = mockInvokeLLM.mock.calls[0]![0];
     expect(call.model).toBeTruthy();
     expect(call.maxTokens).toBe(FLIP_WALL_DETECTION_MAX_TOKENS);
+    expect(call.timeoutMs).toBe(FLIP_WALL_DETECTION_TIMEOUT_MS);
+    expect(FLIP_WALL_DETECTION_TIMEOUT_MS).toBe(90_000);
     expect(FLIP_WALL_DETECTION_MAX_TOKENS).toBeGreaterThanOrEqual(16_000);
     expect(call.responseFormat?.type).toBe("json_schema");
     if (call.responseFormat?.type !== "json_schema") {
@@ -134,6 +138,34 @@ describe("Flip My Kitchen AI wall detection request", () => {
     expect(String(call.messages[0]?.content)).not.toContain("Adjacent walls, an island, and reflections are out of scope.");
     expect(JSON.stringify(call.messages)).not.toContain("http://");
     expect(JSON.stringify(call.messages)).not.toContain("https://");
+  });
+
+  it("auto-slices a wide long-wall photo and detects the segments in parallel", async () => {
+    mockContent(JSON.stringify({ ...aiResponse, estimatedWallLengthIn: 72 }));
+    const jpeg = await sharp({
+      create: { width: 2000, height: 900, channels: 3, background: "#c8b89a" },
+    })
+      .jpeg()
+      .toBuffer();
+    const result = await detectFlipWallWithAi({
+      imageDataUrl: `data:image/jpeg;base64,${jpeg.toString("base64")}`,
+      wallLabel: "Wall 1",
+      wallKind: "other",
+      wallLengthIn: 180,
+      ceilingHeightIn: 96,
+      imageWidth: 2000,
+      imageHeight: 900,
+    });
+    expect(mockInvokeLLM.mock.calls.length).toBeGreaterThan(1);
+    expect(result.wall.notes.some((note) => /auto-sliced/i.test(note))).toBe(true);
+    const firstCall = mockInvokeLLM.mock.calls[0]![0];
+    const userContent = firstCall.messages[1]?.content;
+    expect(Array.isArray(userContent)).toBe(true);
+    if (!Array.isArray(userContent)) throw new Error("Expected multimodal content");
+    const text = userContent.find(
+      (part) => typeof part === "object" && part.type === "text",
+    ) as { type: "text"; text: string } | undefined;
+    expect(text?.text).toContain("horizontal segment");
   });
 
   it("accepts a fenced JSON response but rejects unreadable or incomplete layouts", async () => {
@@ -1050,7 +1082,7 @@ describe("Flip My Kitchen angle-shot perspective detection", () => {
     expect(layout.tapeLengthIn).toBe(120);
   });
 
-  it("triggers the angle-shot fallback for a multi-wall corner shot even if isAngleShot was omitted", () => {
+  it("keeps a multi-wall corner shot measurable and preserves the detected corner angle", () => {
     const parsed = parseFlipDetectionAiContent(
       JSON.stringify({
         ...aiResponse,
@@ -1094,10 +1126,12 @@ describe("Flip My Kitchen angle-shot perspective detection", () => {
       suppliedCeilingHeightIn: 96,
     });
     expect(layout.adjacentWalls.length).toBeGreaterThan(0);
-    expect(layout.isAngleShot).toBe(true);
-    expect(layout.cameraAngle).toBe("angled");
-    expect(layout.angleWarning).toBe(angleWarning);
-    expect(layout.warnings[0]).toBe(angleWarning);
+    expect(layout.adjacentWalls[0]!.cornerAngleDeg).toBe(90);
+    expect(layout.isAngleShot).toBe(false);
+    expect(layout.cameraAngle).toBe("straight_on");
+    expect(layout.angleWarning).toBeNull();
+    expect(layout.warnings).toEqual([]);
+    expect(layout.notes.some((note) => note.includes("Detected right corner at 90°"))).toBe(true);
     expect(layout.items).toHaveLength(1);
     expect(layout.tapeLengthIn).toBe(120);
   });

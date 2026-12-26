@@ -2,6 +2,14 @@ import { randomUUID } from "crypto";
 import { z } from "zod";
 import { invokeLLM } from "../_core/llm";
 import {
+  planFlipWallPhotoSlices,
+  readFlipImageSize,
+  segmentWallLengthIn,
+  shouldSliceFlipWallPhoto,
+  sliceFlipWallPhoto,
+  stitchFlipWallSegmentDetections,
+} from "./flipWallPhotoSlice";
+import {
   FLIP_CABINET_KINDS,
   FLIP_FRONT_KINDS,
   FLIP_ITEM_KINDS,
@@ -53,12 +61,17 @@ import {
 
 export const FLIP_WALL_DETECTION_MODEL =
   process.env.FLIP_DETECTION_MODEL?.trim() || "gemini-3-flash-preview";
-export const FLIP_WALL_DETECTION_PROMPT_VERSION = "flip-wall-detection-v8";
+export const FLIP_WALL_DETECTION_PROMPT_VERSION = "flip-wall-detection-v9";
 export const FLIP_CAMERA_ANGLES = ["straight_on", "slight_angle", "angled"] as const;
 export type FlipCameraAngle = (typeof FLIP_CAMERA_ANGLES)[number];
 export const FLIP_ANGLE_SHOT_WARNING =
   "Angle shot cannot give accurate measurement — shoot straight-on for best results";
 export const FLIP_ANGLE_NOTE_PREFIX = "__flipAngle:";
+export const FLIP_CORNER_NOTE_PREFIX = "__flipCorners:";
+/** Gemini 3 Flash thinking on wide multi-wall photos regularly exceeds 25s. */
+export const FLIP_WALL_DETECTION_TIMEOUT_MS = 90_000;
+/** Retry fast transient 429/503s; timeouts themselves are not retried. */
+export const FLIP_WALL_DETECTION_MAX_RETRIES = 1;
 /** Ample completion budget so multi-cabinet walls do not truncate mid-JSON. */
 export const FLIP_WALL_DETECTION_MAX_TOKENS = 16_000;
 
@@ -321,14 +334,14 @@ Rules:
 - A cabinet box covers the whole cabinet body. Return a sink base as base_cabinet and the sink itself as sink. Do not return a base cabinet for a range, refrigerator, dishwasher, hood or microwave; return the appliance.
 - Do not include countertops, backsplash, floor, ceiling, decor, people, or loose objects on a counter.
 - Keep every primary-wall cabinet, appliance and opening in items. Never mix adjacent-wall cabinets into the primary wall's items.
-- If an adjacent perpendicular or angled return wall is clearly visible in the same wide photo, such as an L-shaped 144 in × 144 in kitchen corner, detect the corner seam and return that second wall in adjacentWalls. Each adjacent wall needs its own 4-corner wall plane (corners), side (left or right relative to the primary wall), cornerAngleDeg (typically 90 or 45), label, estimatedWallLengthIn, wallConfidence, and its own items.
+- If an adjacent perpendicular or angled return wall is clearly visible in the same wide photo, such as an L-shaped 144 in × 144 in kitchen corner, detect the corner seam and return that second wall in adjacentWalls. Each adjacent wall needs its own 4-corner wall plane (corners), side (left or right relative to the primary wall), cornerAngleDeg (typically 90, 45 or 135), label, estimatedWallLengthIn, wallConfidence, and its own items. Find every clearly visible wall from any camera angle, including 3D designer screenshots.
 - For an L-shaped 90° corner, measure each wall inside-corner-to-end. Include the 24 in depth of the perpendicular wall's base cabinets at the inside corner in estimatedWallLengthIn for BOTH walls. A 144 in × 144 in L-kitchen whose visible run past the perpendicular cabinet face is about 120 in is still 144 in on each wall.
 - If no adjacent return wall is clearly visible, return an empty adjacentWalls array.
 - Evaluate camera perspective and return cameraAngle, isAngleShot and angleShotReason.
 - Straight-on (cameraAngle "straight_on", isAngleShot false): the camera faces the primary wall perpendicularly. Horizontal cabinet tops, bottoms and the countertop run nearly level and parallel to the image frame. Wall and cabinet edges stay nearly perpendicular. Leave angleShotReason empty.
 - Slight angle (cameraAngle "slight_angle"): the camera is a little off-axis, but horizontal runs are still mostly level and perspective distortion is minor. Set isAngleShot false unless the distortion is noticeable.
 - Angled (cameraAngle "angled", isAngleShot true): the camera is positioned off to the side or shooting diagonally into an L-corner, creating converging vanishing lines, foreshortened cabinet widths, or slanted top/bottom cabinet edges. Wall or cabinet edges are not perpendicular to the camera. Set angleShotReason to a short explanation such as "Oblique corner angle with converging horizontal cabinet lines".
-- A multi-wall corner photo with a visible adjacent return wall is an angle shot: set cameraAngle to "angled" and isAngleShot true.
+- A multi-wall, corner, or 3D designer photo can still be measured. Detect every clearly visible wall and keep adjacentWalls with the observed cornerAngleDeg. Set isAngleShot true only when the primary wall itself is so oblique that cabinet edges are strongly foreshortened.
 - Still exclude loose counter clutter, reflections, and islands that are not attached walls. Do not include anything that is not on the primary wall or a clearly visible attached return wall.
 - Do not invent hidden cabinets or measurements. If something is present but occluded or unreadable, use unknown, set needsInput true and say why. Do not return a hidden item unless part of it is visible.
 - Use 'unknown' rather than guessing the type of an object. If you can see a cabinet but cannot determine its type or full extent, return your best box and kind, set needsInput true and explain.
@@ -439,13 +452,6 @@ export function resolveFlipCameraPerspective(ai: {
   let cameraAngle = reportedAngle;
   let isAngleShot = reportedAngleShot;
   let angleShotReason = sanitizeText(typeof ai.angleShotReason === "string" ? ai.angleShotReason : "", 240) || null;
-  const adjacentWalls = Array.isArray(ai.adjacentWalls) ? ai.adjacentWalls : [];
-  if (adjacentWalls.length > 0) {
-    isAngleShot = true;
-    cameraAngle = "angled";
-    angleShotReason =
-      angleShotReason || "Multi-wall corner angle shot with a visible adjacent return wall";
-  }
   const distortion = flipWallQuadPerspectiveDistortion(ai.wall?.corners);
   if (distortion.angled) {
     isAngleShot = true;
@@ -531,6 +537,86 @@ export function defaultFlipAngleShotFields(): FlipAngleShotFields {
     angleWarning: null,
     warnings: [],
   };
+}
+
+export type FlipDetectedCorner = {
+  side: "left" | "right";
+  cornerAngleDeg: number;
+  label: string;
+};
+
+export function encodeFlipCornerNote(corners: readonly FlipDetectedCorner[]): string {
+  return `${FLIP_CORNER_NOTE_PREFIX}${JSON.stringify(corners)}`;
+}
+
+export function decodeFlipCornerNote(note: string | null | undefined): FlipDetectedCorner[] | null {
+  if (!note || !note.startsWith(FLIP_CORNER_NOTE_PREFIX)) return null;
+  try {
+    const parsed = JSON.parse(note.slice(FLIP_CORNER_NOTE_PREFIX.length)) as unknown;
+    if (!Array.isArray(parsed)) return null;
+    return parsed
+      .map((entry) => {
+        if (!entry || typeof entry !== "object") return null;
+        const row = entry as Partial<FlipDetectedCorner>;
+        const side = row.side === "left" ? "left" : row.side === "right" ? "right" : null;
+        const cornerAngleDeg =
+          typeof row.cornerAngleDeg === "number" && Number.isFinite(row.cornerAngleDeg)
+            ? row.cornerAngleDeg
+            : null;
+        if (!side || cornerAngleDeg == null) return null;
+        return {
+          side,
+          cornerAngleDeg,
+          label: typeof row.label === "string" && row.label.trim() ? row.label.trim() : `${side} return wall`,
+        };
+      })
+      .filter((entry): entry is FlipDetectedCorner => entry != null);
+  } catch {
+    return null;
+  }
+}
+
+export function stripFlipCornerNotes(notes: readonly string[] | null | undefined): string[] {
+  return (notes ?? []).filter((note) => !note.startsWith(FLIP_CORNER_NOTE_PREFIX));
+}
+
+export function readFlipCornersFromNotes(
+  notes: readonly string[] | null | undefined,
+): FlipDetectedCorner[] {
+  for (const note of notes ?? []) {
+    const decoded = decodeFlipCornerNote(note);
+    if (decoded) return decoded;
+  }
+  return [];
+}
+
+export function withFlipCornerDetectionNotes(
+  notes: readonly string[] | null | undefined,
+  adjacentWalls: ReadonlyArray<{ side: "left" | "right"; cornerAngleDeg: number; label: string }>,
+): string[] {
+  const visible = stripFlipCornerNotes(notes).filter(
+    (note) => !/^Detected (left|right) corner at /i.test(note),
+  );
+  if (adjacentWalls.length === 0) return visible;
+  const corners = adjacentWalls.map((adjacent) => ({
+    side: adjacent.side,
+    cornerAngleDeg: Number.isFinite(adjacent.cornerAngleDeg) ? adjacent.cornerAngleDeg : 90,
+    label: adjacent.label,
+  }));
+  const readable = corners.map(
+    (corner) => `Detected ${corner.side} corner at ${corner.cornerAngleDeg}°.`,
+  );
+  return [...visible, ...readable, encodeFlipCornerNote(corners)];
+}
+
+export function isFlipDetectionTimeoutError(error: unknown): boolean {
+  const name = error && typeof error === "object" && "name" in error ? String(error.name) : "";
+  const message = error instanceof Error ? error.message : String(error ?? "");
+  return (
+    name === "TimeoutError" ||
+    name === "AbortError" ||
+    /timed out|timeout|aborted due to timeout|operation was aborted/i.test(message)
+  );
 }
 
 function clamp01(value: number): number {
@@ -1159,7 +1245,10 @@ export function buildFlipWallDetection(
     ...ai,
     adjacentWalls: adjacentWalls.length > 0 ? adjacentWalls : ai.adjacentWalls,
   });
-  const notes = withFlipAngleDetectionNotes(primary.notes, perspective);
+  const notes = withFlipCornerDetectionNotes(
+    withFlipAngleDetectionNotes(primary.notes, perspective),
+    adjacentWalls,
+  );
   return {
     ...primary,
     notes,
@@ -1232,6 +1321,9 @@ export type DetectFlipWallInput = {
   wallKind: string;
   wallLengthIn: number | null | undefined;
   ceilingHeightIn: number | null;
+  imageWidth?: number | null;
+  imageHeight?: number | null;
+  segmentHint?: string;
 };
 
 const KIND_ALIASES: Record<string, FlipItemKind> = {
@@ -1598,8 +1690,9 @@ async function invokeFlipWallDetection(input: DetectFlipWallInput, extraReminder
     scaleLine,
     ceilingLine,
     "Return the wall corners, estimatedWallLengthIn, wall confidence, notes, all visible items with their front subdivisions and inch estimates, any clearly visible standard single-gang switch or outlet plates in fiducials, adjacentWalls (empty when no return wall is clearly visible), cameraAngle (straight_on, slight_angle or angled), isAngleShot, and angleShotReason.",
-    "Evaluate camera perspective: straight_on when the camera faces the primary wall perpendicularly and horizontal cabinet tops, bottoms and the countertop run nearly level with the image frame; angled when the camera is off to the side or shooting diagonally into an L-corner with converging vanishing lines, foreshortened cabinet widths, or slanted top and bottom cabinet edges.",
+    "Evaluate camera perspective: straight_on when the camera faces the primary wall perpendicularly and horizontal cabinet tops, bottoms and the countertop run nearly level with the image frame; angled only when the primary wall itself is shot from the side with converging vanishing lines, foreshortened cabinet widths, or slanted top and bottom cabinet edges. A multi-wall or 3D designer screenshot is still measurable: detect every visible wall and return adjacentWalls with cornerAngleDeg.",
   ];
+  if (input.segmentHint) userLines.push(input.segmentHint);
   if (extraReminder) userLines.push(extraReminder);
   return invokeLLM({
     model: FLIP_WALL_DETECTION_MODEL,
@@ -1618,21 +1711,17 @@ async function invokeFlipWallDetection(input: DetectFlipWallInput, extraReminder
       json_schema: flipWallDetectionJsonSchema,
     },
     maxTokens: FLIP_WALL_DETECTION_MAX_TOKENS,
-    timeoutMs: 25_000,
-    maxRetries: 1,
+    timeoutMs: FLIP_WALL_DETECTION_TIMEOUT_MS,
+    maxRetries: FLIP_WALL_DETECTION_MAX_RETRIES,
   });
 }
 
-/**
- * Send the private wall photo to the vision model. The caller fetches the
- * private storage object server-side and passes only a data URL; no public URL
- * is ever created for the photo.
- */
-export async function detectFlipWallWithAi(input: DetectFlipWallInput): Promise<FlipDetectionAiResult> {
+async function detectFlipWallSegmentWithAi(input: DetectFlipWallInput): Promise<FlipDetectionAiResult> {
   const first = await invokeFlipWallDetection(input);
   try {
     return parseAiContent(first.choices?.[0]?.message?.content, first.choices?.[0]?.finish_reason);
   } catch (error) {
+    if (isFlipDetectionTimeoutError(error)) throw error;
     console.error("Flip wall detection parse failed; retrying once with a JSON-only reminder", {
       reason: error instanceof Error ? error.message : String(error),
       finishReason: first.choices?.[0]?.finish_reason ?? null,
@@ -1648,4 +1737,64 @@ export async function detectFlipWallWithAi(input: DetectFlipWallInput): Promise<
     });
     throw error;
   }
+}
+
+/**
+ * Send the private wall photo to the vision model. The caller fetches the
+ * private storage object server-side and passes only a data URL; no public URL
+ * is ever created for the photo.
+ *
+ * Wide or panoramic photos are sliced into overlapping horizontal segments,
+ * detected in parallel, then stitched back into one continuous wall.
+ */
+export async function detectFlipWallWithAi(input: DetectFlipWallInput): Promise<FlipDetectionAiResult> {
+  const sized =
+    input.imageWidth && input.imageHeight
+      ? {
+          width: input.imageWidth,
+          height: input.imageHeight,
+          buffer: null as Buffer | null,
+        }
+      : await readFlipImageSize(input.imageDataUrl);
+  if (
+    sized &&
+    shouldSliceFlipWallPhoto({
+      width: sized.width,
+      height: sized.height,
+      wallLengthIn: input.wallLengthIn,
+    })
+  ) {
+    const image =
+      sized.buffer != null
+        ? sized
+        : await readFlipImageSize(input.imageDataUrl);
+    if (image?.buffer) {
+      const slices = planFlipWallPhotoSlices({
+        width: image.width,
+        height: image.height,
+        wallLengthIn: input.wallLengthIn,
+      });
+      if (slices.length > 1) {
+        const cropped = await sliceFlipWallPhoto(image.buffer, slices);
+        const detections = await Promise.all(
+          cropped.map((slice) =>
+            detectFlipWallSegmentWithAi({
+              ...input,
+              imageDataUrl: slice.dataUrl,
+              wallLengthIn: segmentWallLengthIn(input.wallLengthIn, slice),
+              segmentHint: `This image is horizontal segment ${slice.index + 1} of ${slice.count} from a wider wall photo. Detect only cabinets, appliances, windows, fillers and wall corners visible in THIS crop. Coordinates are normalized 0..1 over this crop, not the original full photo.`,
+            }),
+          ),
+        );
+        return stitchFlipWallSegmentDetections(
+          detections.map((detection, index) => ({
+            slice: cropped[index]!,
+            detection,
+          })),
+          { wallLengthIn: input.wallLengthIn },
+        );
+      }
+    }
+  }
+  return detectFlipWallSegmentWithAi(input);
 }
