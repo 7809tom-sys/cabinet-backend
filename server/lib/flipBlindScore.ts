@@ -47,6 +47,7 @@ export function scoreFlipBlindPicture(answers: readonly FlipBlindAnswer[], readW
   const reads = readWalls.map((items) => items.filter((item) => readGroup(item) && item.widthIn != null).sort((a, b) => (a.leftIn ?? 0) - (b.leftIn ?? 0)));
   const compare = (row: readonly FlipBlindAnswer[], read: readonly FlipBlindRead[]) => {
     const good = new Set<FlipBlindAnswer>();
+    const readAs = new Map<FlipBlindAnswer, FlipBlindRead>();
     let used = 0;
     for (const upper of [true, false]) {
       const a = row.filter((answer) => isUpper(group(answer.code)) === upper);
@@ -54,12 +55,24 @@ export function scoreFlipBlindPicture(answers: readonly FlipBlindAnswer[], readW
       const pairs = matches(a, b, (x, y) => group(x.code) === readGroup(y) && Math.abs(x.width - (y.widthIn ?? 0)) <= 0.5);
       used += pairs.length;
       for (const [index] of pairs) good.add(a[index]!);
+      // Between two right answers, line up what is left so a miss can say what was read.
+      const stops: Array<[number, number]> = [[-1, -1], ...pairs, [a.length, b.length]];
+      for (let stop = 1; stop < stops.length; stop += 1) {
+        const missed = a.slice(stops[stop - 1]![0] + 1, stops[stop]![0]);
+        const wrong = b.slice(stops[stop - 1]![1] + 1, stops[stop]![1]);
+        for (const answer of missed) {
+          const at = wrong.findIndex((item) => readGroup(item) === group(answer.code));
+          const [taken] = at >= 0 ? wrong.splice(at, 1) : missed.length === wrong.length ? wrong.splice(0, 1) : [];
+          if (taken) readAs.set(answer, taken);
+        }
+      }
     }
-    return { good, used };
+    return { good, used, readAs };
   };
   // Give each real wall the read wall that fits it best; no read wall counts twice.
   const free = new Set(reads.map((_, index) => index));
   const right = new Set<FlipBlindAnswer>();
+  const readAs = new Map<FlipBlindAnswer, FlipBlindRead>();
   let used = 0;
   for (const row of [...rows].sort((a, b) => b.length - a.length)) {
     let best: { index: number; result: ReturnType<typeof compare> } | null = null;
@@ -71,6 +84,7 @@ export function scoreFlipBlindPicture(answers: readonly FlipBlindAnswer[], readW
     free.delete(best.index);
     used += best.result.used;
     best.result.good.forEach((answer) => right.add(answer));
+    best.result.readAs.forEach((item, answer) => readAs.set(answer, item));
   }
   // A cabinet that is only partly in the picture may be read too; that is not an error.
   const partlyShown = answers.filter((answer) => !answer.visible).length;
@@ -79,6 +93,10 @@ export function scoreFlipBlindPicture(answers: readonly FlipBlindAnswer[], readW
     right: right.size,
     total: visible.length,
     extra: Math.max(0, readCount - used - partlyShown - (visible.length - right.size)),
-    misses: visible.filter((answer) => !right.has(answer)).map((answer) => `${answer.wall} wall ${answer.code} (${answer.width} in)`),
+    misses: visible.filter((answer) => !right.has(answer)).map((answer) => {
+      const seen = readAs.get(answer);
+      const said = seen ? `read as ${readGroup(seen)} ${Math.round((seen.widthIn ?? 0) * 8) / 8} in` : "not seen";
+      return `${answer.wall} wall ${answer.code} (${answer.width} in), ${said}`;
+    }),
   };
 }

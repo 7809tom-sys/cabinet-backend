@@ -14,14 +14,14 @@ describe("blind picture score", () => {
   });
   it("marks a 12 read as 15 wrong without failing its neighbours", () => {
     const wrong = [back[0]!, back[1]!, read("wall_cabinet", 0, 15)];
-    expect(scoreFlipBlindPicture(answers, [wrong, side])).toMatchObject({ right: 4, total: 5, misses: ["top wall W12 (12 in)"] });
+    expect(scoreFlipBlindPicture(answers, [wrong, side])).toMatchObject({ right: 4, total: 5, misses: ["top wall W12 (12 in), read as upper 15 in"] });
   });
   it("marks an L read as one long wall wrong", () => {
     const long = [...back, ...side.map((item) => ({ ...item, leftIn: item.leftIn! + 54 }))];
     expect(scoreFlipBlindPicture(answers, [long]).right).toBe(3);
   });
   it("marks a plain base in the corner wrong, and counts invented cabinets", () => {
-    expect(scoreFlipBlindPicture(answers, [back, [read("base_cabinet", 0, 36), side[1]!]]).misses).toEqual(["right wall ERB36 (36 in)"]);
+    expect(scoreFlipBlindPicture(answers, [back, [read("base_cabinet", 0, 36), side[1]!]]).misses).toEqual(["right wall ERB36 (36 in), read as base 36 in"]);
     expect(scoreFlipBlindPicture(answers, [[...back, read("base_cabinet", 60, 18), read("base_cabinet", 80, 18)], side]).extra).toBe(1);
   });
   it("draws no names or sizes on the picture the AI is given", () => {
