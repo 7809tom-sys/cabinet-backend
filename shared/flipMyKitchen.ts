@@ -203,6 +203,33 @@ export function flipRoomDimensionWalls<T extends FlipWallLike>(
   return { widthWall, depthWall };
 }
 
+/**
+ * Room size for the designer. Facing walls are often different lengths, so each
+ * side uses the longer one; otherwise cabinets on the longer wall do not fit.
+ * Neutral walls fill back, right, front, left in order, so 1 faces 3 and 2 faces 4.
+ */
+export function flipDesignerRoomSize(
+  walls: readonly (FlipWallLike & { lengthIn: number | null })[],
+): { width: number | null; depth: number | null } {
+  const { widthWall, depthWall } = flipRoomDimensionWalls(walls);
+  const kinds = walls.map((wall) => resolveFlipWallKind(wall.kind, wall.label));
+  const usable = (length: number | null | undefined): length is number =>
+    length != null && Number.isFinite(length) && length > 0;
+  const longest = (base: number | null | undefined, sides: readonly string[], offset: number): number | null => {
+    const neutral = kinds.every((kind) => kind === "other");
+    const lengths = walls
+      .filter((_, index) => (neutral ? index < 4 && index % 2 === offset : sides.includes(kinds[index]!)))
+      .map((wall) => wall.lengthIn)
+      .concat(base ?? null)
+      .filter(usable);
+    return lengths.length > 0 ? Math.max(...lengths) : null;
+  };
+  return {
+    width: longest(widthWall?.lengthIn, ["back", "front"], 0),
+    depth: longest(depthWall?.lengthIn, ["left", "right"], 1),
+  };
+}
+
 /** Fallback room width or depth when only one photographed wall has a length. */
 export const FLIP_DEFAULT_ROOM_DIMENSION_IN = 120;
 
@@ -254,8 +281,9 @@ export function resolveFlipDesignerRoom<T extends FlipDesignerReadyWall>(
     };
   }
   const { widthWall, depthWall } = flipRoomDimensionWalls(readyWalls);
-  const width = positiveLengthIn(widthWall?.lengthIn) ?? FLIP_DEFAULT_ROOM_DIMENSION_IN;
-  const depth = positiveLengthIn(depthWall?.lengthIn) ?? FLIP_DEFAULT_ROOM_DIMENSION_IN;
+  const size = flipDesignerRoomSize(readyWalls);
+  const width = size.width ?? FLIP_DEFAULT_ROOM_DIMENSION_IN;
+  const depth = size.depth ?? FLIP_DEFAULT_ROOM_DIMENSION_IN;
   return {
     ok: true,
     photographedWalls,
