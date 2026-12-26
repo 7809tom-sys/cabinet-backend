@@ -95,6 +95,8 @@ export const FLIP_CATALOG_WALL_CABINET_HEIGHTS_IN = [12, 15, 18, 24, 30, 36, 42]
 export const FLIP_CATALOG_BRIDGE_HEIGHTS_IN = [12, 15, 18] as const;
 export const FLIP_CATALOG_WALL_CABINET_WIDTHS_IN = [9, 12, 15, 18, 21, 24, 27, 30, 33, 36] as const;
 const MIN_CATALOG_WALL_CABINET_WIDTH_IN = 9;
+const MAX_STANDARD_BASE_WIDTH_IN = 42;
+const OVERSIZE_BASE_SNAP_IN = 3;
 const APPLIANCE_STANDARD_MATCH_TOLERANCE_IN = 2;
 const WINDOW_TRIM_CLEARANCE_IN = 2.5;
 const NARROW_UPPER_MIN_WIDTH_IN = 12;
@@ -332,8 +334,46 @@ function looksLikeUpperCabinetLabel(item: FlipPreparedItem): boolean {
   return /\b(upper|over|above|bridge)\b/i.test(`${item.label} ${item.notes ?? ""}`);
 }
 
+const APPLIANCE_WORDS = "range|stove|cook\\s?top|hood|oven|microwave|fridge|refrigerator|appliance";
+const OVER_APPLIANCE_TEXT = new RegExp(
+  `\\b(?:over|above)\\b(?:[\\s_-]+[a-z0-9]+){0,3}?[\\s_-]+(?:${APPLIANCE_WORDS})s?\\b`,
+);
+
+/**
+ * True only when the wording ties the upper to an appliance. "Above the
+ * counter" or "over base 1" describes every ordinary upper, and treating those
+ * as bridges capped full-height uppers and hutches at 18 in.
+ */
 function isOverApplianceBridgeLabel(item: FlipPreparedItem): boolean {
-  return /bridge|\bover\b|over[-_ ]|over[- ]the[- ]range|\babove\b|\botr\b/.test(itemText(item));
+  if (/\bbridge\b|\botr\b/.test(itemText(item).replace(/_/g, " "))) return true;
+  const label = item.label.toLowerCase().replace(/[_-]+/g, " ");
+  if (OVER_APPLIANCE_TEXT.test(label)) return true;
+  // A bare "Over" / "Above" label (no object) has always meant an over-appliance box.
+  if (/^\s*(?:over|above)\s*(?:cabinet|upper|wall cabinet)?\s*\d*\s*$/.test(label)) return true;
+  return OVER_APPLIANCE_TEXT.test((item.notes ?? "").toLowerCase().replace(/[_-]+/g, " "));
+}
+
+const COUNTER_STANDING_BOTTOM_MIN_IN = 32;
+const COUNTER_STANDING_MIN_TOP_IN = 66;
+const COUNTER_STANDING_BOTTOM_IN = 36;
+const COUNTER_STANDING_HEIGHTS_IN = [30, 36, 42, 48, 54, 60] as const;
+const COUNTER_STANDING_NOTE =
+  "An upper that stands on the countertop (hutch) kept its position on the counter.";
+
+/** A hutch: its box starts at the counter, reaches upper height and has a base under it. */
+function isCounterStandingUpper(item: FlipPreparedItem, items: readonly FlipPreparedItem[]): boolean {
+  if (item.kind !== "wall_cabinet" || !hasSize(item)) return false;
+  const bottom = item.aiBottomIn ?? item.bottomIn;
+  const height = item.aiHeightIn ?? item.heightIn;
+  if (typeof bottom !== "number" || typeof height !== "number") return false;
+  if (bottom < COUNTER_STANDING_BOTTOM_MIN_IN || bottom >= UPPER_FLOOR_LIFT_BOTTOM_IN) return false;
+  if (bottom + height < COUNTER_STANDING_MIN_TOP_IN) return false;
+  return items.some(
+    (other) =>
+      other.kind === "base_cabinet" &&
+      hasSize(other) &&
+      overlapWidth(item, other) >= Math.min(item.widthIn, other.widthIn) * 0.5,
+  );
 }
 
 function isOvenHousingTower(item: FlipPreparedItem): boolean {
@@ -1159,6 +1199,14 @@ function snapCabinetsAndPanels(items: FlipPreparedItem[], notes: string[]): void
         next = CORNER_UPPER_WIDTH_IN;
         pushNote(notes, CORNER_UPPER_WIDTH_NOTE);
       }
+      if (
+        item.kind === "base_cabinet" &&
+        next > MAX_STANDARD_BASE_WIDTH_IN &&
+        next <= MAX_STANDARD_BASE_WIDTH_IN + OVERSIZE_BASE_SNAP_IN
+      ) {
+        // The catalog stops at 42 in. A box a hair wider is a 42, not a "B45".
+        next = MAX_STANDARD_BASE_WIDTH_IN;
+      }
       if (next !== item.widthIn) {
         notes.push(`Cabinet width ${roundInches(item.widthIn)} in snapped to ${next} in.`);
         setWidth(item, next);
@@ -1753,6 +1801,13 @@ function reclassifyAndLiftUpperCabinets(
     if (item.kind !== "wall_cabinet") continue;
     const bottom = item.bottomIn ?? 0;
     if (bottom >= UPPER_FLOOR_LIFT_BOTTOM_IN) continue;
+    if (isCounterStandingUpper(item, items)) {
+      const top = bottom + height;
+      item.bottomIn = COUNTER_STANDING_BOTTOM_IN;
+      item.heightIn = roundInches(Math.max(12, Math.min(top, ceiling) - COUNTER_STANDING_BOTTOM_IN));
+      pushNote(notes, COUNTER_STANDING_NOTE);
+      continue;
+    }
     const appliance = matchingApplianceForUpper(item, items);
     const target =
       appliance && typeof appliance.bottomIn === "number" && typeof appliance.heightIn === "number"
@@ -2741,13 +2796,19 @@ export function enforceFlipCatalogWallCabinetSizes(
     }
     const height = item.heightIn ?? 0;
     if (height > 0) {
-      const bridge = isApplianceBridge(item, items) || isOverApplianceBridgeLabel(item);
-      const standards = bridge ? FLIP_CATALOG_BRIDGE_HEIGHTS_IN : FLIP_CATALOG_WALL_CABINET_HEIGHTS_IN;
+      const counterStanding = isCounterStandingUpper(item, items);
+      const bridge =
+        !counterStanding && (isApplianceBridge(item, items) || isOverApplianceBridgeLabel(item));
+      const standards: readonly number[] = bridge
+        ? FLIP_CATALOG_BRIDGE_HEIGHTS_IN
+        : counterStanding
+          ? COUNTER_STANDING_HEIGHTS_IN
+          : FLIP_CATALOG_WALL_CABINET_HEIGHTS_IN;
       const snappedHeight = nearestCatalogValue(height, standards);
       if (Math.abs(snappedHeight - height) > 0.05) {
         item.heightIn = snappedHeight;
         pushNote(notes, CATALOG_HEIGHT_NOTE);
-      } else if (!(FLIP_CATALOG_WALL_CABINET_HEIGHTS_IN as readonly number[]).includes(height)) {
+      } else if (!standards.includes(height)) {
         item.heightIn = snappedHeight;
         pushNote(notes, CATALOG_HEIGHT_NOTE);
       }
@@ -2755,7 +2816,9 @@ export function enforceFlipCatalogWallCabinetSizes(
       if (bottom + (item.heightIn ?? 0) > ceiling + 0.05) {
         item.heightIn = nearestCatalogValue(
           Math.max(12, ceiling - bottom),
-          bridge ? FLIP_CATALOG_BRIDGE_HEIGHTS_IN : FLIP_CATALOG_WALL_CABINET_HEIGHTS_IN,
+          standards.filter((standard) => bottom + standard <= ceiling + 0.05).length > 0
+            ? standards.filter((standard) => bottom + standard <= ceiling + 0.05)
+            : standards,
         );
       }
     }
@@ -3153,6 +3216,74 @@ function alignBaseAndWallCabinetSeams(items: FlipPreparedItem[], notes: string[]
   }
 }
 
+const HAIRLINE_OVERLAP_MAX_IN = 0.5;
+const UNSURE_CONFIDENCE = 0.65;
+const WIDTH_CORRECTION_REVIEW_IN = 3;
+const OVERSIZE_BASE_REASON =
+  "This box is wider than any standard base cabinet. Check whether it is two cabinets.";
+
+/**
+ * Close hairline overlaps left between neighbours. The 3D designer refuses an
+ * item that overlaps the one before it by even 1/16 in, so an unhealed seam
+ * silently deleted a whole cabinet at the handoff.
+ */
+function healHairlineOverlaps(items: FlipPreparedItem[]): void {
+  const heal = (row: FlipPreparedItem[]) => {
+    row.sort((a, b) => (a.leftIn ?? 0) - (b.leftIn ?? 0));
+    for (let index = 1; index < row.length; index += 1) {
+      const left = row[index - 1]!;
+      const right = row[index]!;
+      if (!hasSize(left) || !hasSize(right) || isLocked(right)) continue;
+      const overlap = itemRight(left) - right.leftIn;
+      if (overlap > 0.0005 && overlap <= HAIRLINE_OVERLAP_MAX_IN) right.leftIn = roundInches(itemRight(left));
+    }
+  };
+  heal(items.filter((item) => hasSize(item) && isBaseRowPackItem(item, items)));
+  heal(items.filter((item) => item.kind === "wall_cabinet" && hasSize(item) && (item.bottomIn ?? 0) >= 0));
+}
+
+/** Doors and drawer fronts can never be larger than the box they hang on. */
+function fitFrontsToCabinets(items: FlipPreparedItem[]): void {
+  for (const item of items) {
+    if (!hasSize(item) || isLocked(item) || item.fronts.length === 0) continue;
+    const editable = item.fronts.filter((front) => !front.tapeConfirmed && front.source !== "customer");
+    const boxHeight = typeof item.heightIn === "number" && item.heightIn > 0 ? item.heightIn : null;
+    for (const front of editable) {
+      if (typeof front.widthIn === "number" && front.widthIn > item.widthIn) {
+        front.widthIn = roundInches(item.widthIn);
+      }
+      if (boxHeight != null && typeof front.heightIn === "number" && front.heightIn > boxHeight) {
+        front.heightIn = roundInches(boxHeight);
+      }
+    }
+    // Doors on a base or wall box sit side by side, so together they fit its width.
+    if (item.kind === "tall_cabinet") continue;
+    const doors = editable.filter((front) => front.kind === "door" && typeof front.widthIn === "number");
+    const total = doors.reduce((sum, front) => sum + (front.widthIn ?? 0), 0);
+    if (doors.length > 1 && total > item.widthIn) {
+      const scale = item.widthIn / total;
+      for (const front of doors) front.widthIn = roundInches((front.widthIn ?? 0) * scale);
+    }
+  }
+}
+
+/** Sizes the calibration had to change a lot are not "98% sure"; ask for a check. */
+function flagUncertainCabinetSizes(items: FlipPreparedItem[]): void {
+  for (const item of items) {
+    if (!hasSize(item) || isLocked(item)) continue;
+    if (item.kind !== "base_cabinet" && item.kind !== "wall_cabinet") continue;
+    if (item.kind === "base_cabinet" && item.widthIn > MAX_STANDARD_BASE_WIDTH_IN + 0.05) {
+      appendNeedsInputReason(item, OVERSIZE_BASE_REASON);
+      item.confidence = Math.min(item.confidence, UNSURE_CONFIDENCE);
+      continue;
+    }
+    const seen = detectedWidthIn(item);
+    if (seen != null && Math.abs(seen - item.widthIn) > WIDTH_CORRECTION_REVIEW_IN) {
+      item.confidence = Math.min(item.confidence, UNSURE_CONFIDENCE);
+    }
+  }
+}
+
 /**
  * Calibrate AI-detected kitchen items after perspective correction.
  * Original `ai*` measurements stay on each item; live widths and left edges
@@ -3311,6 +3442,10 @@ export function calibrateFlipKitchenDetection(
   keepUppersClearOfWindows(items, notes, wallLengthIn);
   wallLengthIn = expandPhotoEstimatedWallLength(items, wallLengthIn, tapeConfirmed, notes);
   wallLengthIn = applyFlipLCornerReturnDepth(items, wallLengthIn, tapeConfirmed, insideCorner90, notes);
+
+  healHairlineOverlaps(items);
+  fitFrontsToCabinets(items);
+  flagUncertainCabinetSizes(items);
 
   if (notes.length > 0) {
     notes.unshift("Kitchen-logic calibration adjusted the AI estimates; original photo measurements are kept.");
