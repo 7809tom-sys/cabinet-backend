@@ -43,10 +43,10 @@ export const FLIP_WALL_KIND_LABELS: Record<FlipWallKind, string> = {
 };
 
 export const FLIP_DEFAULT_WALLS: ReadonlyArray<{ label: string; kind: FlipWallKind }> = [
-  { label: "Back wall", kind: "back" },
-  { label: "Right wall", kind: "right" },
-  { label: "Front wall", kind: "front" },
-  { label: "Left wall", kind: "left" },
+  { label: "Wall 1", kind: "other" },
+  { label: "Wall 2", kind: "other" },
+  { label: "Wall 3", kind: "other" },
+  { label: "Wall 4", kind: "other" },
 ];
 
 export type FlipWallLike = { kind: FlipWallKind; label?: string | null };

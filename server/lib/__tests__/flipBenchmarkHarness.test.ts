@@ -140,7 +140,7 @@ describe("Flip benchmark harness tracks and rule checks", () => {
     const report = await runFlipBenchmark("calibration_regression");
     expect(report.mode).toBe("calibration_regression");
     expect(report.promptVersion).toBe(FLIP_WALL_DETECTION_PROMPT_VERSION);
-    expect(report.promptVersion).toBe("flip-wall-detection-v8");
+    expect(report.promptVersion).toBe("flip-wall-detection-v9");
     expect(report.tracks.refacing.casesCount).toBeGreaterThanOrEqual(4);
     expect(report.tracks.newConstruction.casesCount).toBeGreaterThanOrEqual(6);
     expect(report.tracks.refacing.cases.every((entry) => entry.photoSvgDataUrl?.startsWith("data:image/svg+xml"))).toBe(
@@ -323,7 +323,7 @@ describe("Flip admin price compare and router wiring", () => {
       isTest: false,
       updatedAt: new Date("2026-01-02T00:00:00.000Z"),
       ceilingHeightIn: 96,
-      promptVersion: "flip-wall-detection-v8",
+      promptVersion: "flip-wall-detection-v9",
       walls,
     });
     const quoteWalls = walls.map((wall) => ({
@@ -346,7 +346,10 @@ describe("Flip admin price compare and router wiring", () => {
     expect(router).toContain("populateAdjacentFlipWallsFromWidePhoto");
     expect(router).toContain("adjacentWalls: prepared.adjacentWalls");
     expect(app).toContain("flip: flipMyKitchenRouter");
-    expect(read("server/lib/flipWallDetection.ts")).toContain('FLIP_WALL_DETECTION_PROMPT_VERSION = "flip-wall-detection-v8"');
+    expect(read("server/lib/flipWallDetection.ts")).toContain('FLIP_WALL_DETECTION_PROMPT_VERSION = "flip-wall-detection-v9"');
+    expect(read("server/lib/flipWallDetection.ts")).toContain("FLIP_WALL_DETECTION_TIMEOUT_MS = 90_000");
+    expect(read("server/lib/flipBenchmarkHarness.ts")).toContain("FLIP_LIVE_VISION_CASE_TIMEOUT_MS = 180_000");
+    expect(read("server/lib/flipBenchmarkHarness.ts")).toContain("FLIP_LIVE_VISION_TOTAL_BUDGET_MS = 780_000");
     expect(read("drizzle/schema.ts")).not.toContain("adjacentWalls");
   });
 });

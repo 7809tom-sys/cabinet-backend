@@ -97,9 +97,13 @@ import {
   FLIP_WALL_DETECTION_PROMPT_VERSION,
   MAX_FLIP_FRONTS_PER_CABINET,
   MAX_FLIP_ITEMS_PER_WALL,
+  isFlipDetectionTimeoutError,
   readFlipAngleFromNotes,
+  readFlipCornersFromNotes,
   stripFlipAngleNotes,
+  stripFlipCornerNotes,
   withFlipAngleDetectionNotes,
+  withFlipCornerDetectionNotes,
   type FlipAngleShotFields,
   type FlipPreparedAdjacentWall,
   type FlipPreparedDetection,
@@ -426,7 +430,7 @@ function flipDetectionSummary(
 }
 
 function visibleDetectionNotes(notes: readonly string[] | null | undefined): string[] {
-  return stripFlipAngleNotes(stripFlipIntakeNotes(Array.isArray(notes) ? notes : []));
+  return stripFlipCornerNotes(stripFlipAngleNotes(stripFlipIntakeNotes(Array.isArray(notes) ? notes : [])));
 }
 
 function flipDetectionView(
@@ -443,6 +447,7 @@ function flipDetectionView(
   const designSuggestions =
     row.status === "complete" ? buildFlipDesignSuggestions(items) : [];
   const summary = flipDetectionSummary(angle, designSuggestions);
+  const adjacentWalls = readFlipCornersFromNotes(storedNotes);
   return {
     id: row.id,
     status: row.status,
@@ -461,6 +466,8 @@ function flipDetectionView(
     angleWarning: summary.angleWarning,
     detectionSummary: summary,
     designSuggestions,
+    adjacentWalls,
+    cornerAngles: adjacentWalls.map((corner) => corner.cornerAngleDeg),
     error: row.error,
     stale: staleReasons.length > 0,
     staleReasons,
@@ -518,7 +525,10 @@ async function replaceWallDetection(
           ceilingSource: prepared.ceilingSource,
           wallConfidence: confidenceString(prepared.wallConfidence),
           wallQuad: prepared.wallQuad,
-          notes: withFlipAngleDetectionNotes(prepared.notes, prepared),
+          notes: withFlipCornerDetectionNotes(
+            withFlipAngleDetectionNotes(prepared.notes, prepared),
+            prepared.adjacentWalls,
+          ),
           model: FLIP_WALL_DETECTION_MODEL,
           promptVersion: FLIP_WALL_DETECTION_PROMPT_VERSION,
           error: null,
@@ -539,7 +549,10 @@ async function replaceWallDetection(
         ceilingSource: prepared.ceilingSource,
         wallConfidence: confidenceString(prepared.wallConfidence),
         wallQuad: prepared.wallQuad,
-        notes: withFlipAngleDetectionNotes(prepared.notes, prepared),
+        notes: withFlipCornerDetectionNotes(
+          withFlipAngleDetectionNotes(prepared.notes, prepared),
+          prepared.adjacentWalls,
+        ),
         model: FLIP_WALL_DETECTION_MODEL,
         promptVersion: FLIP_WALL_DETECTION_PROMPT_VERSION,
         error: null,
@@ -648,6 +661,7 @@ async function populateAdjacentFlipWallsFromWidePhoto(
   occupiedWallIds.add(input.primaryWallId);
   for (const adjacent of input.adjacentWalls) {
     const slot = matchAdjacentWallSlot(walls, occupiedWallIds, input.primaryWallId, adjacent);
+    // Keep the detected corner even when the matching slot already has its own photo.
     if (!slot) continue;
     await replaceWallDetection(db, {
       projectId: input.projectId,
@@ -730,10 +744,13 @@ async function recordDetectionFailure(
   }
 }
 
-function userFacingDetectionError(error: unknown): string {
+export function userFacingDetectionError(error: unknown): string {
   const raw = error instanceof Error ? error.message : String(error);
   if (/GEMINI_API_KEY|not configured/i.test(raw)) {
     return "AI layout detection is not configured yet. Ask the owner to add the AI key.";
+  }
+  if (isFlipDetectionTimeoutError(error) || /timed out|timeout/i.test(raw)) {
+    return "Wall detection timed out before the AI finished reading this photo. Try again.";
   }
   if (/invalid layout|incomplete layout|empty layout/i.test(raw)) {
     return "The AI returned an unreadable layout. Try a clearer, straight-on photo.";
@@ -1558,6 +1575,8 @@ export const flipMyKitchenRouter = router({
             wallKind: resolveFlipWallKind(wall.kind, wall.label),
             wallLengthIn: suppliedWallLength ?? undefined,
             ceilingHeightIn: projectCeiling,
+            imageWidth: photo.width,
+            imageHeight: photo.height,
           });
           prepared = buildFlipWallDetection(ai, {
             wallLengthIn: suppliedWallLength ?? undefined,
@@ -1619,6 +1638,7 @@ export const flipMyKitchenRouter = router({
         return {
           ...view,
           adjacentWalls: prepared.adjacentWalls,
+          cornerAngles: prepared.adjacentWalls.map((adjacent) => adjacent.cornerAngleDeg),
           isAngleShot: prepared.isAngleShot,
           cameraAngle: prepared.cameraAngle,
           angleWarning: prepared.angleWarning,

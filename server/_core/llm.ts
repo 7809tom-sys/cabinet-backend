@@ -308,6 +308,16 @@ const computeBackoffDelay = (
 // returns the final Response so callers keep their existing error handling.
 const DEFAULT_LLM_TIMEOUT_MS = 45_000;
 
+const isTimeoutOrAbortError = (error: unknown): boolean => {
+  const name = error && typeof error === "object" && "name" in error ? String(error.name) : "";
+  const message = error instanceof Error ? error.message : String(error ?? "");
+  return (
+    name === "TimeoutError" ||
+    name === "AbortError" ||
+    /aborted due to timeout|operation was aborted|timed out/i.test(message)
+  );
+};
+
 const fetchWithBackoff = async (
   url: string,
   init: FetchInit,
@@ -339,7 +349,8 @@ const fetchWithBackoff = async (
       await sleep(computeBackoffDelay(attempt, retryAfterMs));
     } catch (error) {
       lastError = error;
-      if (attempt === maxRetries) throw error;
+      // A timeout already consumed the full budget; retrying would double the wait.
+      if (isTimeoutOrAbortError(error) || attempt === maxRetries) throw error;
       console.warn(
         `LLM request retry ${attempt + 1}/${maxRetries} after network error`
       );

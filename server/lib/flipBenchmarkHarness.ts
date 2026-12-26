@@ -1388,9 +1388,9 @@ function rawPlanToAi(benchmarkCase: FlipBenchmarkCase): FlipDetectionAiResult {
   return ai;
 }
 
-export const FLIP_LIVE_VISION_CASE_TIMEOUT_MS = 35_000;
+export const FLIP_LIVE_VISION_CASE_TIMEOUT_MS = 180_000;
 export const FLIP_LIVE_VISION_CONCURRENCY = 3;
-export const FLIP_LIVE_VISION_TOTAL_BUDGET_MS = 100_000;
+export const FLIP_LIVE_VISION_TOTAL_BUDGET_MS = 780_000;
 
 export type FlipLiveVisionDetect = (benchmarkCase: FlipBenchmarkCase) => Promise<{
   items: DetectedLike[];

@@ -123,7 +123,10 @@ describe("Flip My Kitchen photo-only wall detection", () => {
     expect(source).toContain("warnings: prepared.warnings");
     expect(source).toContain("detectionSummary: flipDetectionSummary(prepared, prepared.designSuggestions)");
     expect(source).toContain("withFlipAngleDetectionNotes(prepared.notes, prepared)");
+    expect(source).toContain("withFlipCornerDetectionNotes");
     expect(source).toContain("readFlipAngleFromNotes");
+    expect(source).toContain("cornerAngles: prepared.adjacentWalls.map((adjacent) => adjacent.cornerAngleDeg)");
+    expect(source).toContain("Wall detection timed out before the AI finished reading this photo. Try again.");
     expect(layout).toContain("angleWarning: string | null");
     expect(layout).toContain("isAngleShot: boolean");
     expect(layout).toContain("detectionSummary: FlipDetectionSummary");
