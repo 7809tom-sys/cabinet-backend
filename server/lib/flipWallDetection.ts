@@ -1,4 +1,4 @@
-import { sizeFlipRunFromBoxes } from "./flipBoxSizing";
+import { FLIP_ADDED_CORNER_KEY, sizeFlipRunFromBoxes } from "./flipBoxSizing";
 import { randomUUID } from "crypto";
 import { z } from "zod";
 import { invokeLLM } from "../_core/llm";
@@ -63,7 +63,7 @@ import {
 
 export const FLIP_WALL_DETECTION_MODEL =
   process.env.FLIP_DETECTION_MODEL?.trim() || "gemini-3-flash-preview";
-export const FLIP_WALL_DETECTION_PROMPT_VERSION = "flip-wall-detection-v11";
+export const FLIP_WALL_DETECTION_PROMPT_VERSION = "flip-wall-detection-v12";
 export const FLIP_CAMERA_ANGLES = ["straight_on", "slight_angle", "angled"] as const;
 export type FlipCameraAngle = (typeof FLIP_CAMERA_ANGLES)[number];
 export const FLIP_ANGLE_SHOT_WARNING =
@@ -1020,6 +1020,8 @@ export type FlipPreparedDetection = {
 export type BuildFlipDetectionInput = {
   /** Ends of this wall that turn into another wall in the same photo. */
   cornerSides?: readonly ("left" | "right")[];
+  /** Where the base run on each of those walls ends in the photo, 0 to 1. */
+  cornerX?: { left?: number; right?: number };
   wallLengthIn: number | null | undefined;
   suppliedCeilingHeightIn: number | null;
   isAda?: boolean;
@@ -1174,6 +1176,71 @@ function joinSinkBaseHalves(items: FlipPreparedItem[]): void {
   }
 }
 
+export const FLIP_TWO_EIGHTEENS_REASON = "This could be one 36 in cabinet or two 18s. We used one 36 because it costs less. Please confirm.";
+
+/**
+ * From the front a B36 (two drawers over two doors) looks just like two B18s. One B36 is the
+ * better buy, so it is the default, and the customer is asked to confirm it.
+ * Returns the joined boxes so they can be flagged after sizing.
+ */
+function joinMatchingEighteens(items: FlipPreparedItem[]): FlipBoundingBox[] {
+  const joined: FlipBoundingBox[] = [];
+  const isEighteen = (item: FlipPreparedItem) =>
+    item.kind === "base_cabinet" &&
+    item.bbox != null &&
+    item.widthIn != null &&
+    Math.abs(item.widthIn - 18) <= 0.5 &&
+    !isFlipEasyReachItem(item) && !isFlipLazySusanItem(item) && !isFlipBlindCornerItem(item) &&
+    !/drawer|sink|pull.?out|waste|trash|spice/i.test(item.label) &&
+    !(item.fronts.length > 0 && item.fronts.every((front) => front.kind === "drawer_front"));
+  const bases = items.filter((item) => item.kind === "base_cabinet" && item.bbox).sort((a, b) => a.bbox![0] - b.bbox![0]);
+  for (let index = 1; index < bases.length; index += 1) {
+    const left = bases[index - 1]!;
+    const right = bases[index]!;
+    if (!isEighteen(left) || !isEighteen(right)) continue;
+    const a = left.bbox!;
+    const b = right.bbox!;
+    // Side by side with nothing between, and alike apart from the camera angle.
+    if (Math.abs(a[0] + a[2] - b[0]) > 0.015 || Math.max(a[2], b[2]) > 1.35 * Math.min(a[2], b[2])) continue;
+    const top = Math.min(a[1], b[1]);
+    left.bbox = [a[0], top, b[0] + b[2] - a[0], Math.max(a[1] + a[3], b[1] + b[3]) - top];
+    left.widthIn = left.aiWidthIn = 36;
+    left.fronts = [...left.fronts, ...right.fronts];
+    left.label = "Base cabinet 36";
+    joined.push(left.bbox);
+    items.splice(items.indexOf(right), 1);
+    index += 1;
+  }
+  return joined;
+}
+
+/**
+ * The short space over a range, microwave or refrigerator holds one bridge cabinet as wide as
+ * the appliance. Two doors there are one W3612, never two W1812s.
+ */
+function joinBridgeDoors(items: FlipPreparedItem[]): void {
+  for (const appliance of items.filter((item) => (item.kind === "range" || item.kind === "refrigerator") && item.bbox && item.widthIn != null)) {
+    const [x, y, width] = appliance.bbox!;
+    const doors = items
+      .filter((item) => item.kind === "wall_cabinet" && item.bbox && item.widthIn != null)
+      .filter((item) => (item.heightIn ?? 99) <= 24 && (item.bottomIn ?? 0) >= 60 && item.bbox![1] < y)
+      .filter((item) => { const middle = item.bbox![0] + item.bbox![2] / 2; return middle > x && middle < x + width; })
+      .sort((a, b) => a.bbox![0] - b.bbox![0]);
+    if (doors.length !== 2) continue;
+    const [left, right] = doors as [FlipPreparedItem, FlipPreparedItem];
+    const a = left.bbox!;
+    const b = right.bbox!;
+    if (Math.abs(a[0] + a[2] - b[0]) > 0.02) continue;
+    const top = Math.min(a[1], b[1]);
+    left.bbox = [a[0], top, b[0] + b[2] - a[0], Math.max(a[1] + a[3], b[1] + b[3]) - top];
+    left.leftIn = appliance.leftIn;
+    left.widthIn = left.aiWidthIn = appliance.widthIn;
+    left.fronts = [...left.fronts, ...right.fronts];
+    left.label = `Bridge cabinet over ${appliance.kind}`;
+    items.splice(items.indexOf(right), 1);
+  }
+}
+
 /** Replace guessed inches with sizes measured from the photo boxes. Returns the wall length they show. */
 function applyBoxSizes(
   items: FlipPreparedItem[],
@@ -1181,6 +1248,7 @@ function applyBoxSizes(
   wallLengthIn: number,
   cornerSides: readonly ("left" | "right")[],
   notes: string[],
+  hints: { plates: readonly FlipBoundingBox[]; cornerX?: { left?: number; right?: number } },
 ): number | null {
   const boxes = items.flatMap((item, key) => {
     // Too narrow to be a cabinet; the stock-size rule deals with it.
@@ -1188,8 +1256,16 @@ function applyBoxSizes(
     const mapped = item.bbox ? spanInsideBox(item.bbox, homography) : null;
     return mapped ? [{ key, kind: item.kind, label: item.label, left: mapped.left, width: mapped.width, photo: item.bbox!, saidLeftIn: item.leftIn, saidWidthIn: item.widthIn, bridge: item.kind === "wall_cabinet" && (item.bottomIn ?? 0) >= 66 }] : [];
   });
-  const sized = sizeFlipRunFromBoxes(boxes, cornerSides);
+  const sized = sizeFlipRunFromBoxes(boxes, cornerSides, {
+    plateWidths: hints.plates.flatMap((plate) => spanInsideBox(plate, homography)?.width ?? []),
+    cornerX: hints.cornerX,
+  });
   if (!sized) return null;
+  for (const size of sized.filter((entry) => entry.key < 0)) {
+    const beside = [...sized].filter((entry) => entry.key >= 0 && items[entry.key]!.kind === "base_cabinet").sort((a, b) => (size.key === FLIP_ADDED_CORNER_KEY.left ? a.leftIn - b.leftIn : b.leftIn - a.leftIn))[0]!;
+    size.key = items.length;
+    items.push({ ...items[beside.key]!, label: `Easy Reach ${size.widthIn}`, fronts: [], bbox: null, notes: "The corner strip was read as part of the cabinet beside it. Every corner needs a corner cabinet." });
+  }
   // A two-door pantry is never under 24 in; boxes that say so were misread.
   if (sized.some((size) => items[size.key]!.kind === "tall_cabinet" && size.widthIn < 24 && items[size.key]!.fronts.filter((front) => front.kind === "door").length >= 2)) return null;
   let endIn = 0;
@@ -1206,7 +1282,8 @@ function applyBoxSizes(
     if (sized.some((size) => size.key === index)) continue;
     const box = boxes.find((entry) => entry.key === index);
     const under = box && sized.find((size) => {
-      const base = boxes.find((entry) => entry.key === size.key)!;
+      const base = boxes.find((entry) => entry.key === size.key);
+      if (!base) return false;
       const middle = box.left + box.width / 2;
       return base.kind === "base_cabinet" && middle >= base.left && middle <= base.left + base.width;
     });
@@ -1215,7 +1292,8 @@ function applyBoxSizes(
   notes.push("Cabinet sizes were measured from the photo, using an appliance of known width as the ruler.");
   // Bare wall past the last piece still counts, unless the run ends in a corner.
   const last = sized.filter((size) => items[size.key]!.kind !== "wall_cabinet" && items[size.key]!.kind !== "hood" && items[size.key]!.kind !== "microwave").sort((a, b) => b.leftIn - a.leftIn)[0]!;
-  const lastBox = boxes.find((box) => box.key === last.key)!;
+  const lastBox = boxes.find((box) => box.key === last.key);
+  if (!lastBox) return Math.min(MAX_FLIP_WALL_LENGTH_IN, endIn);
   const bareIn = ((wallLengthIn - lastBox.left - lastBox.width) * last.widthIn) / lastBox.width;
   // The space left at a corner is the 33 or 36 in cabinet standing on the other wall.
   const cornerIn = bareIn > 29 && bareIn < 40 ? (bareIn < 33.7 ? 33 : 36) : Math.round(bareIn);
@@ -1395,8 +1473,13 @@ function buildPreparedFlipWallPlane(
   }
 
   if (estimatedFromPhoto) joinSinkBaseHalves(items);
+  joinBridgeDoors(items);
+  const joinedEighteens = joinMatchingEighteens(items);
   const measuredLengthIn = estimatedFromPhoto && homography != null
-    ? applyBoxSizes(items, homography, wallLengthIn, input.cornerSides ?? [], notes)
+    ? applyBoxSizes(items, homography, wallLengthIn, input.cornerSides ?? [], notes, {
+      plates: (ai.fiducials ?? []).map((plate) => sanitizeBbox(plate.bbox)).filter((box): box is FlipBoundingBox => box != null),
+      cornerX: input.cornerX,
+    })
     : null;
 
   const fiducials: FlipMappedFiducial[] = [];
@@ -1425,6 +1508,11 @@ function buildPreparedFlipWallPlane(
     insideCorner90: input.insideCorner90 === true,
   });
   notes.push(...calibrated.notes);
+  for (const item of calibrated.items) {
+    if (!item.bbox || item.kind !== "base_cabinet" || !joinedEighteens.some((box) => box.every((value, index) => value === item.bbox![index]))) continue;
+    item.needsInput = true;
+    item.needsInputReason = FLIP_TWO_EIGHTEENS_REASON;
+  }
   if (input.isAda === true && !notes.includes(FLIP_ADA_NOTICE)) {
     notes.push(FLIP_ADA_NOTICE);
   }
@@ -1498,6 +1586,10 @@ export function buildFlipWallDetection(
   const primary = buildPreparedFlipWallPlane(primaryAi, {
     ...input,
     insideCorner90: primaryInsideCorner90,
+    cornerX: Object.fromEntries(adjacentAiWalls.flatMap((adjacent) => {
+      const edges = adjacent.items.filter((item) => FLOOR_STANDING_KINDS.has(sanitizeKind(item.kind)) && item.bbox.length >= 4).map((item) => (adjacent.side === "left" ? item.bbox[0]! + item.bbox[2]! : item.bbox[0]!));
+      return edges.length > 0 ? [[adjacent.side, adjacent.side === "left" ? Math.max(...edges) : Math.min(...edges)]] : [];
+    })),
     cornerSides: adjacentAiWalls.map((adjacent) => (adjacent.side === "left" ? "left" : "right")),
   });
   const adjacentWalls: FlipPreparedAdjacentWall[] = [];
@@ -2016,6 +2108,9 @@ async function invokeFlipWallDetection(input: DetectFlipWallInput, extraReminder
       "Boxes matter most: cabinet sizes are calculated from the boxes, so place every left and right edge exactly on the visible seam, to four decimals (0.4137, never 0.41). Box the front face only, not the side of a cabinet or appliance, and do not include the countertop. Neighbors in a run share the same edge value.",
       "Work along each wall from one end to the other and leave no unexplained space in a run: every stretch of floor cabinets is a cabinet, an appliance, a filler or a real opening. A narrow door panel right where two walls meet is the visible face of the corner cabinet; return it as its own item labeled Easy Reach.",
       "Decide where one cabinet ends before boxing it. Two doors under one wide drawer front, or two doors meeting with only a thin gap, are one cabinet. A break in the toe kick, a face-frame joint or a change in height marks the end of a cabinet.",
+      "Also return every outlet and switch plate you can see in fiducials, boxed exactly on the plate edge. A plate is 2.75 in wide and 4.5 in high in every kitchen, and counter outlets are at most 48 in apart, so use them to check your scale.",
+      "Count the knobs on the range before choosing its width: four burner knobs, with or without an oven knob, is a 30 in range; six burner knobs is a 36 in range.",
+      "A short cabinet over a range or refrigerator is one bridge cabinet the width of the appliance, such as W3612 with two doors, never two W1812s. Every inside corner has a corner cabinet.",
       "On each return wall list every cabinet that shows, base and upper, even when it is steeply angled or partly cut off by the edge of the photo.",
     );
   }
