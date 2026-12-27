@@ -62,7 +62,7 @@ export async function runFlipBlindPicture(index: number, measured: boolean, dete
     length: round(wall.estimatedWallLengthIn),
     corners: wall.corners.map((corner) => corner.map((value) => round(value, 4))),
     items: items.map((item) => ({
-      kind: item.kind, label: item.label, box: item.bbox.map((value) => round(value, 4)),
+      kind: item.kind, label: item.label, box: ((item as { aiBbox?: number[] }).aiBbox ?? item.bbox).map((value) => round(value, 4)),
       left: round(item.leftIn), width: round(item.widthIn), height: round(item.heightIn), bottom: round(item.bottomIn),
     })),
   });

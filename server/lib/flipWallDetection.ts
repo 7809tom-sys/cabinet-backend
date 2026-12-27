@@ -1,3 +1,4 @@
+import { loadFlipGrayPhoto, snapFlipBoxesToSeams } from "./flipSeamFinder";
 import { FLIP_ADDED_CORNER_KEY, sizeFlipRunFromBoxes } from "./flipBoxSizing";
 import { randomUUID } from "crypto";
 import { z } from "zod";
@@ -171,6 +172,8 @@ const flipDetectionAiSchema = z.object({
 });
 
 export type FlipDetectionAiResult = z.infer<typeof flipDetectionAiSchema>;
+/** Added after the reply by the seam finder; the AI never sends it. */
+type WithSeam = { seam?: readonly [number, number, number] };
 
 const jsonNumberArray = { type: "array", items: { type: "number" } } as const;
 const jsonBbox = { type: "array", items: { type: "number" } } as const;
@@ -975,7 +978,10 @@ function resolveCeiling(
 }
 
 export type FlipPreparedFront = Omit<FlipFront, "uid"> & { uid: string };
-export type FlipPreparedItem = Omit<FlipDetectedItem, "id">;
+export type FlipPreparedItem = Omit<FlipDetectedItem, "id"> & {
+  /** Left and right side of the front, read on one level row of the photo: [left, right, row]. */
+  seam?: readonly [number, number, number];
+};
 
 export type FlipAdjacentWallAi = NonNullable<FlipDetectionAiResult["adjacentWalls"]>[number];
 
@@ -1153,6 +1159,15 @@ function spanInsideBox(bbox: FlipBoundingBox, homography: readonly number[]): { 
   return right > left ? { left, width: right - left } : null;
 }
 
+function spanOnRow([left, right, row]: readonly [number, number, number], homography: readonly number[]): { left: number; width: number } | null {
+  const from = applyHomography(homography, [left, row])?.[0] ?? NaN;
+  const to = applyHomography(homography, [right, row])?.[0] ?? NaN;
+  return to > from ? { left: from, width: to - from } : null;
+}
+
+const joinSeams = (left: FlipPreparedItem, right: FlipPreparedItem): FlipPreparedItem["seam"] =>
+  left.seam && right.seam ? [left.seam[0], right.seam[1], left.seam[2]] : undefined;
+
 /** A sink bowl sits in one cabinet, so two halves under one sink are one sink base read as two. */
 function joinSinkBaseHalves(items: FlipPreparedItem[]): void {
   for (const sink of items.filter((item) => item.kind === "sink" && item.bbox)) {
@@ -1168,6 +1183,7 @@ function joinSinkBaseHalves(items: FlipPreparedItem[]): void {
     if (left.widthIn == null || right.widthIn == null || left.widthIn + right.widthIn > 42) continue;
     if (Math.abs(a[0] + a[2] - b[0]) > 0.02 || Math.max(a[2], b[2]) > 1.35 * Math.min(a[2], b[2])) continue;
     const top = Math.min(a[1], b[1]);
+    left.seam = joinSeams(left, right);
     left.bbox = [a[0], top, b[0] + b[2] - a[0], Math.max(a[1] + a[3], b[1] + b[3]) - top];
     left.widthIn = left.aiWidthIn = left.widthIn + right.widthIn;
     left.fronts = [...left.fronts, ...right.fronts];
@@ -1203,6 +1219,7 @@ function joinMatchingEighteens(items: FlipPreparedItem[]): FlipBoundingBox[] {
     // Side by side with nothing between, and alike apart from the camera angle.
     if (Math.abs(a[0] + a[2] - b[0]) > 0.015 || Math.max(a[2], b[2]) > 1.35 * Math.min(a[2], b[2])) continue;
     const top = Math.min(a[1], b[1]);
+    left.seam = joinSeams(left, right);
     left.bbox = [a[0], top, b[0] + b[2] - a[0], Math.max(a[1] + a[3], b[1] + b[3]) - top];
     left.widthIn = left.aiWidthIn = 36;
     left.fronts = [...left.fronts, ...right.fronts];
@@ -1232,6 +1249,7 @@ function joinBridgeDoors(items: FlipPreparedItem[]): void {
     const b = right.bbox!;
     if (Math.abs(a[0] + a[2] - b[0]) > 0.02) continue;
     const top = Math.min(a[1], b[1]);
+    left.seam = joinSeams(left, right);
     left.bbox = [a[0], top, b[0] + b[2] - a[0], Math.max(a[1] + a[3], b[1] + b[3]) - top];
     left.leftIn = appliance.leftIn;
     left.widthIn = left.aiWidthIn = appliance.widthIn;
@@ -1253,8 +1271,8 @@ function applyBoxSizes(
   const boxes = items.flatMap((item, key) => {
     // Too narrow to be a cabinet; the stock-size rule deals with it.
     if (item.kind === "wall_cabinet" && item.widthIn != null && item.widthIn < 9) return [];
-    const mapped = item.bbox ? spanInsideBox(item.bbox, homography) : null;
-    return mapped ? [{ key, kind: item.kind, label: item.label, left: mapped.left, width: mapped.width, photo: item.bbox!, saidLeftIn: item.leftIn, saidWidthIn: item.widthIn, bridge: item.kind === "wall_cabinet" && (item.bottomIn ?? 0) >= 66 }] : [];
+    const mapped = item.seam ? spanOnRow(item.seam, homography) : item.bbox ? spanInsideBox(item.bbox, homography) : null;
+    return mapped ? [{ key, kind: item.kind, label: item.label, left: mapped.left, width: mapped.width, photo: item.seam ? [item.seam[0], item.bbox![1], item.seam[1] - item.seam[0], item.bbox![3]] : item.bbox!, saidLeftIn: item.leftIn, saidWidthIn: item.widthIn, bridge: item.kind === "wall_cabinet" && (item.bottomIn ?? 0) >= 66 }] : [];
   });
   const sized = sizeFlipRunFromBoxes(boxes, cornerSides, {
     plateWidths: hints.plates.flatMap((plate) => spanInsideBox(plate, homography)?.width ?? []),
@@ -1463,6 +1481,7 @@ function buildPreparedFlipWallPlane(
       fronts,
       notes: sanitizeText(raw.notes, 500) || null,
       bbox,
+      ...((raw as WithSeam).seam ? { seam: (raw as WithSeam).seam } : {}),
     });
   }
 
@@ -2170,6 +2189,13 @@ async function detectFlipWallSegmentWithAi(input: DetectFlipWallInput): Promise<
  * detected one at a time, then stitched back into one continuous wall.
  */
 export async function detectFlipWallWithAi(input: DetectFlipWallInput): Promise<FlipDetectionAiResult> {
+  const reading = await readFlipWallWithAi(input);
+  // The AI says what each piece is; the photo itself says exactly where its seams are.
+  const photo = await loadFlipGrayPhoto(input.imageDataUrl);
+  return photo ? snapFlipBoxesToSeams(reading, photo) : reading;
+}
+
+async function readFlipWallWithAi(input: DetectFlipWallInput): Promise<FlipDetectionAiResult> {
   const sized =
     input.imageWidth && input.imageHeight
       ? {
