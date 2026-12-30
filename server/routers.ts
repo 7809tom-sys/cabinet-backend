@@ -97,6 +97,7 @@ import { backupsRouter } from "./routers/backups";
 import { operationsProvidersRouter } from "./routers/operationsProviders";
 import { affiliateLiteratureRouter } from "./routers/affiliateLiterature";
 import { affiliateResourcesRouter } from "./routers/affiliateResources";
+import { socialPostsRouter } from "./routers/socialPosts";
 import { affiliateLegalRouter } from "./routers/affiliateLegal";
 import { affiliateSocialRouter } from "./routers/affiliateSocialLinks";
 import { affiliateGeneratedImagesRouter } from "./routers/affiliateGeneratedImages";
@@ -282,6 +283,7 @@ export const appRouter = router({
   operationsProviders: operationsProvidersRouter,
   affiliateLiterature: affiliateLiteratureRouter,
   affiliateResources: affiliateResourcesRouter,
+  socialPosts: socialPostsRouter,
   affiliateLegal: affiliateLegalRouter,
   affiliateSocial: affiliateSocialRouter,
   affiliateGeneratedImages: affiliateGeneratedImagesRouter,
