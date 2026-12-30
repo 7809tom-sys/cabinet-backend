@@ -1,3 +1,5 @@
+import { flipShapePrompt } from "../../shared/flipShapeWalls";
+import type { FlipKitchenShape } from "../../shared/flipWallGraph";
 import { loadFlipGrayPhoto, snapFlipBoxesToSeams } from "./flipSeamFinder";
 import { FLIP_ADDED_CORNER_KEY, sizeFlipRunFromBoxes } from "./flipBoxSizing";
 import { randomUUID } from "crypto";
@@ -1770,6 +1772,8 @@ function applyFlipDetectionBlindCornerRule(
 }
 
 export type DetectFlipWallInput = {
+  /** What the customer picked. The AI is told, so it does not look for walls that are not there. */
+  kitchenShape?: FlipKitchenShape | null;
   imageDataUrl: string;
   wallLabel: string;
   wallKind: string;
@@ -2152,6 +2156,8 @@ async function invokeFlipWallDetection(input: DetectFlipWallInput, extraReminder
     "Return the wall corners, estimatedWallLengthIn, wall confidence, notes, all visible items with their front subdivisions and inch estimates, any clearly visible standard single-gang switch or outlet plates in fiducials, adjacentWalls (empty when no return wall is clearly visible), cameraAngle (straight_on, slight_angle or angled), isAngleShot, and angleShotReason.",
     "Evaluate camera perspective: straight_on when the camera faces the primary wall perpendicularly and horizontal cabinet tops, bottoms and the countertop run nearly level with the image frame; angled only when the primary wall itself is shot from the side with converging vanishing lines, foreshortened cabinet widths, or slanted top and bottom cabinet edges. A multi-wall or 3D designer screenshot is still measurable: detect every visible wall and return adjacentWalls with cornerAngleDeg.",
   ];
+  const shapeLine = flipShapePrompt(input.kitchenShape);
+  if (shapeLine) userLines.push(shapeLine);
   if (!hasWallLength) {
     userLines.push(
       "Boxes matter most: cabinet sizes are calculated from the boxes, so place every left and right edge exactly on the visible seam, to four decimals (0.4137, never 0.41). Box the front face only, not the side of a cabinet or appliance, and do not include the countertop. Neighbors in a run share the same edge value.",

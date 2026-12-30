@@ -8,12 +8,12 @@
  *    screen sees the notes.
  */
 import {
-  isFlipKitchenShape,
   normalizeFlipWallConnections,
   readFlipLayoutFromNotes,
   type FlipKitchenShape,
   type FlipWallConnection,
 } from "../../shared/flipWallGraph";
+import { toFlipKitchenShape } from "../../shared/flipShapeWalls";
 import { storageFetchObject, storageUploadExact } from "../storage";
 
 export type FlipStoredLayout = {
@@ -37,7 +37,7 @@ export function readFlipLayoutFromRoomData(roomData: unknown): FlipStoredLayout 
     record.flipLayout && typeof record.flipLayout === "object"
       ? (record.flipLayout as { kitchenShape?: unknown; wallConnections?: unknown })
       : record;
-  const kitchenShape = isFlipKitchenShape(source.kitchenShape) ? source.kitchenShape : null;
+  const kitchenShape = toFlipKitchenShape(source.kitchenShape);
   const wallConnections = normalizeFlipWallConnections(
     Array.isArray(source.wallConnections) ? source.wallConnections : [],
   );
@@ -59,7 +59,7 @@ export async function loadStoredFlipLayout(input: {
         wallConnections?: unknown;
       };
       return {
-        kitchenShape: isFlipKitchenShape(parsed.kitchenShape) ? parsed.kitchenShape : null,
+        kitchenShape: toFlipKitchenShape(parsed.kitchenShape),
         wallConnections: normalizeFlipWallConnections(
           Array.isArray(parsed.wallConnections) ? parsed.wallConnections : [],
         ),
@@ -106,9 +106,7 @@ export function resolveFlipStoredLayout(
     kitchenShape:
       patch?.kitchenShape === undefined
         ? stored.kitchenShape
-        : isFlipKitchenShape(patch.kitchenShape)
-          ? patch.kitchenShape
-          : stored.kitchenShape,
+        : toFlipKitchenShape(patch.kitchenShape) ?? stored.kitchenShape,
     wallConnections:
       patch?.wallConnections === undefined
         ? stored.wallConnections
