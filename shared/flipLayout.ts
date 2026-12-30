@@ -210,6 +210,8 @@ export type FlipFront = {
   needsInput: boolean;
   needsInputReason: string | null;
   tapeConfirmed: boolean;
+  /** Where the photo shows this front, 0 to 1. */
+  bbox?: readonly number[] | null;
 };
 
 export type FlipDetectedItem = {

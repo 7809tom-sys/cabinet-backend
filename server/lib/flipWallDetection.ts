@@ -64,7 +64,7 @@ import {
 
 export const FLIP_WALL_DETECTION_MODEL =
   process.env.FLIP_DETECTION_MODEL?.trim() || "gemini-3-flash-preview";
-export const FLIP_WALL_DETECTION_PROMPT_VERSION = "flip-wall-detection-v12";
+export const FLIP_WALL_DETECTION_PROMPT_VERSION = "flip-wall-detection-v13";
 export const FLIP_CAMERA_ANGLES = ["straight_on", "slight_angle", "angled"] as const;
 export type FlipCameraAngle = (typeof FLIP_CAMERA_ANGLES)[number];
 export const FLIP_ANGLE_SHOT_WARNING =
@@ -338,7 +338,7 @@ Rules:
 - Window trim clearance: leave 2 to 3 in of trim or sill clearance on each side of a window opening between the window and the adjacent upper cabinets. Never cram an upper cabinet flush against window trim.
 - Upper-run continuity: inspect the full upper run between the refrigerator, window and range. Do not miss a narrow 12 to 18 in wall cabinet over a narrow base between a dishwasher or window and a refrigerator or range.
 - Appliance widths stay standard: range 30, 36 or 48 in; refrigerator 30, 33, 36, 42 or 48 in; dishwasher 24 or 18 in. Never squeeze a range, refrigerator or dishwasher narrower than its standard width to make room for adjacent cabinets.
-- For every base, wall and tall cabinet, return each visible door and drawer front in its 'fronts' array, each with its own box and confidence. A front box is only the front panel.
+- For every base, wall and tall cabinet, return each visible door and drawer front in its 'fronts' array, each with its own box and confidence. A front box is only the front panel, placed exactly on that panel's own edges: these sizes are used to order new doors. Count them on every cabinet; never leave 'fronts' empty when panels show. A 36 in base may have one wide drawer or two drawers side by side over its two doors: look at the gap and count the pulls. A false drawer front over a sink is a drawer front too.
 - If a standard US single-gang light switch or outlet wall plate is clearly visible and flush on this wall's backsplash, optionally return it in fiducials as switch_plate or outlet_plate. A standard single-gang plate is about 2.75 by 4.5 inches. Do not return double-gang, mid-size, oversized or decorative plates, and do not return a plate that is not on this wall. If none are clearly visible, return an empty fiducials array. Fiducials are not cabinets or appliances.
 - A cabinet box covers the whole cabinet body. Return a sink base as base_cabinet and the sink itself as sink. Do not return a base cabinet for a range, refrigerator, dishwasher, hood or microwave; return the appliance.
 - Do not include countertops, backsplash, floor, ceiling, decor, people, or loose objects on a counter.
@@ -1259,6 +1259,34 @@ function joinBridgeDoors(items: FlipPreparedItem[]): void {
   }
 }
 
+const BASE_TOE_KICK_IN = 4.5;
+
+/**
+ * Refacing orders every door and drawer by its own size. Each front takes the same share of its
+ * cabinet that it takes in the photo, so when the cabinet's size is corrected its fronts follow.
+ */
+export function sizeFrontsFromCabinets(items: FlipPreparedItem[]): void {
+  const eighth = (value: number) => Math.round(value * 8) / 8;
+  for (const item of items) {
+    const box = item.bbox;
+    if (!box || item.tapeConfirmed || !(item.widthIn! > 0) || !(item.heightIn! > 0) || !(box[2] > 0) || !(box[3] > 0)) continue;
+    const fronts = item.fronts.filter((front) => front.bbox && !front.tapeConfirmed && front.source !== "customer");
+    if (fronts.length === 0) continue;
+    // Some base boxes stop at the bottom of the doors and leave out the toe kick.
+    const lowest = Math.max(...fronts.map((front) => front.bbox![1]! + front.bbox![3]!));
+    const noToeKick = item.kind === "base_cabinet" && box[1] + box[3] - lowest < 0.05 * box[3];
+    const heightIn = item.heightIn! - (noToeKick ? BASE_TOE_KICK_IN : 0);
+    for (const front of fronts) {
+      const [x, y, width, height] = front.bbox as [number, number, number, number];
+      const across = (Math.min(x + width, box[0] + box[2]) - Math.max(x, box[0])) / box[2];
+      const up = (Math.min(y + height, box[1] + box[3]) - Math.max(y, box[1])) / box[3];
+      if (across < 0.1 || up < 0.05) continue;
+      front.widthIn = eighth(across * item.widthIn!);
+      front.heightIn = eighth(up * heightIn);
+    }
+  }
+}
+
 /** Replace guessed inches with sizes measured from the photo boxes. Returns the wall length they show. */
 function applyBoxSizes(
   items: FlipPreparedItem[],
@@ -1449,6 +1477,7 @@ function buildPreparedFlipWallPlane(
           needsInput: frontNeedsInput,
           needsInputReason: frontReason || null,
           tapeConfirmed: false,
+          bbox: frontBbox,
         });
       }
     }
@@ -1527,6 +1556,7 @@ function buildPreparedFlipWallPlane(
     insideCorner90: input.insideCorner90 === true,
   });
   notes.push(...calibrated.notes);
+  sizeFrontsFromCabinets(calibrated.items);
   for (const item of calibrated.items) {
     if (!item.bbox || item.kind !== "base_cabinet" || !joinedEighteens.some((box) => box.every((value, index) => value === item.bbox![index]))) continue;
     item.needsInput = true;

@@ -118,7 +118,8 @@ describe("Flip My Kitchen Phase 2 geometry and layout", () => {
     expect(base.fronts).toHaveLength(1);
     expect(base.fronts[0]!.aiWidthIn).toBeCloseTo(15.125, 3);
     expect(base.fronts[0]!.widthIn).toBeCloseTo(15, 3);
-    expect(base.fronts[0]!.heightIn).toBeCloseTo(31.2, 3);
+    // The box leaves out the toe kick, so a full-height door is the 30 in above it.
+    expect(base.fronts[0]!.heightIn).toBeCloseTo(30, 3);
     expect(base.fronts[0]!.source).toBe("ai");
     expect(base.fronts[0]!.tapeConfirmed).toBe(false);
   });

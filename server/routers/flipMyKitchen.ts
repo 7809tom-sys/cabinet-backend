@@ -1798,6 +1798,7 @@ export const flipMyKitchenRouter = router({
                   needsInput,
                   needsInputReason: reason,
                   tapeConfirmed: front.tapeConfirmed,
+                  bbox: prior?.bbox ?? null,
                 };
               })
             : [];
