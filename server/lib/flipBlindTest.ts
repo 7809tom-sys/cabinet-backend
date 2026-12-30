@@ -66,8 +66,8 @@ export async function runFlipBlindPicture(index: number, measured: boolean, dete
       left: round(item.leftIn), width: round(item.widthIn), height: round(item.heightIn), bottom: round(item.bottomIn),
     })),
   });
-  const line = (item: { kind: string; label: string; leftIn: number | null; widthIn: number | null }) =>
-    `${item.kind} ${item.label} ${round(item.widthIn)}@${round(item.leftIn)}`;
+  const line = (item: { kind: string; label: string; leftIn: number | null; widthIn: number | null; fronts: readonly { kind: string; widthIn: number | null; heightIn: number | null }[] }) =>
+    `${item.kind} ${item.label} ${round(item.widthIn)}@${round(item.leftIn)}${item.fronts.length > 0 ? ` [${item.fronts.map((front) => `${front.kind === "door" ? "door" : "drawer"} ${round(front.widthIn, 3)}x${round(front.heightIn, 3)}`).join(", ")}]` : ""}`;
   const detail: FlipBlindDetail = {
     answers: picture.answers.map((answer) => `${answer.wall} ${answer.code}@${round(answer.offset)}${answer.visible ? "" : " (partly shown)"}`),
     gemini: {
