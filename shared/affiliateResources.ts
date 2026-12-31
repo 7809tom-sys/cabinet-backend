@@ -1,3 +1,5 @@
+import type { SocialPostPlan, SocialQuestionInfo, SocialSettings } from "./socialPosts";
+
 export const AFFILIATE_RESOURCE_TYPES = ["script", "guide", "video", "pdf", "social", "link"] as const;
 export type AffiliateResourceType = (typeof AFFILIATE_RESOURCE_TYPES)[number];
 
@@ -10,6 +12,14 @@ export type AffiliateResourceMeta = {
   durationSeconds?: number | null;
   hashtags?: string[];
   placeholder?: boolean;
+  /** Where and when a social post goes out. Set only by the Social Media tab. */
+  socialPost?: SocialPostPlan;
+  /** A customer question on the Social Media tab. The row body is the answer. */
+  socialQuestion?: SocialQuestionInfo;
+  /** Whose Social Media tab this belongs to. */
+  socialOwner?: string;
+  /** The Old Guys page links and posting pace, on one hidden settings row. */
+  socialSettings?: Partial<SocialSettings>;
 };
 
 export const SCRIPT_SITUATIONS = [

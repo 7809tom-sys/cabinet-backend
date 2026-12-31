@@ -14,6 +14,7 @@ import {
   AFFILIATE_RESOURCE_TYPES,
   type AffiliateResourceMeta,
 } from "@shared/affiliateResources";
+import { isHiddenSocialCategory, readSocialPostPlan } from "@shared/socialPosts";
 
 const MAX_FILE_BYTES = 24 * 1024 * 1024;
 const FILE_MIME_TYPES = new Set([
@@ -83,6 +84,13 @@ function safeResourceUrl(value: string | null | undefined) {
 
 type ResourceRow = typeof affiliateResources.$inferSelect;
 
+/** The posting plan is for the admin only. Affiliates get the words and picture. */
+function publicMeta(meta: AffiliateResourceMeta | null): AffiliateResourceMeta | null {
+  if (!meta) return null;
+  const { socialPost: _plan, socialSettings: _settings, socialQuestion: _question, socialOwner: _owner, ...rest } = meta;
+  return rest;
+}
+
 function toResource(row: ResourceRow, includeKeys: boolean) {
   return {
     id: row.id,
@@ -91,7 +99,7 @@ function toResource(row: ResourceRow, includeKeys: boolean) {
     body: row.body,
     url: row.url,
     category: row.category,
-    meta: (row.metaJson ?? null) as AffiliateResourceMeta | null,
+    meta: includeKeys ? ((row.metaJson ?? null) as AffiliateResourceMeta | null) : publicMeta(row.metaJson ?? null),
     sortOrder: row.sortOrder,
     isPublished: row.isPublished,
     featured: row.featured,
@@ -115,7 +123,7 @@ async function requireAffiliateReader(user: { id: number; email: string | null; 
   if (!access) throw new TRPCError({ code: "FORBIDDEN", message: "Affiliate access required." });
 }
 
-async function storeResourceFile(filename: string, mimeType: string, dataBase64: string, folder: string) {
+export async function storeResourceFile(filename: string, mimeType: string, dataBase64: string, folder: string) {
   if (!FILE_MIME_TYPES.has(mimeType)) {
     throw new TRPCError({ code: "BAD_REQUEST", message: "Upload a PDF, image, text file, or short MP4/WebM video." });
   }
@@ -132,7 +140,7 @@ export const affiliateResourcesRouter = router({
     const db = await getDb();
     if (!db) return [];
     const rows = await db.select().from(affiliateResources).orderBy(asc(affiliateResources.sortOrder), asc(affiliateResources.id));
-    return rows.map((row) => toResource(row, true));
+    return rows.filter((row) => !isHiddenSocialCategory(row.category)).map((row) => toResource(row, true));
   }),
 
   adminSave: adminProcedure
@@ -169,7 +177,7 @@ export const affiliateResourcesRouter = router({
         body: input.body?.trim() || null,
         url: safeResourceUrl(input.url),
         category: input.category,
-        metaJson: input.meta ?? null,
+        metaJson: (input.meta ?? null) as AffiliateResourceMeta | null,
         featured: input.featured ?? false,
         isPublished: input.isPublished ?? false,
         ...(input.sortOrder !== undefined ? { sortOrder: input.sortOrder } : {}),
@@ -178,6 +186,12 @@ export const affiliateResourcesRouter = router({
         uploadedBy: ctx.user.id,
       };
       if (input.id) {
+        const [before] = await db.select().from(affiliateResources).where(eq(affiliateResources.id, input.id)).limit(1);
+        if (before?.metaJson?.socialPost) {
+          // Keep the Social Media tab's plan. The words may have changed, so it needs approving again.
+          const plan = readSocialPostPlan(before.metaJson.socialPost);
+          values.metaJson = { ...values.metaJson, socialOwner: before.metaJson.socialOwner, socialPost: { ...plan, approvedAt: null } };
+        }
         await db.update(affiliateResources).set(values).where(eq(affiliateResources.id, input.id));
         return { id: input.id };
       }
@@ -220,7 +234,7 @@ export const affiliateResourcesRouter = router({
     const db = await getDb();
     if (!db) return [];
     const rows = await db.select().from(affiliateResources).orderBy(asc(affiliateResources.sortOrder), asc(affiliateResources.id));
-    return rows.filter((row) => row.isPublished).map((row) => toResource(row, false));
+    return rows.filter((row) => row.isPublished && !isHiddenSocialCategory(row.category)).map((row) => toResource(row, false));
   }),
 
   publishedLiterature: protectedProcedure.query(async ({ ctx }) => {
