@@ -150,6 +150,53 @@ export function resolveStorefrontTier(user: PricingViewer): PricingTier {
   return resolvePricingFor(user).tier;
 }
 
+export type OrderPricingTier = "Wholesale" | "Contractor" | "Homeowner";
+
+/** Title-case label stored on order rows and accepted by checkout inputs. */
+export function pricingTierToOrderTier(tier: PricingTier): OrderPricingTier {
+  switch (tier) {
+    case "wholesale":
+      return "Wholesale";
+    case "contractor":
+      return "Contractor";
+    case "homeowner":
+    default:
+      return "Homeowner";
+  }
+}
+
+/**
+ * Sell tier for a pricing request.
+ *
+ * Guests and every non-admin account stay on the tier `resolvePricingFor`
+ * assigns from role + the owner-set `pricingTier`. A client-supplied trade
+ * tier is ignored, which clamps a higher request down to the entitled tier
+ * instead of erroring. Admins may still name a quote tier, matching order
+ * creation and Flip My Kitchen previews.
+ */
+export function effectivePricingTier(
+  user: PricingViewer,
+  requested?: unknown,
+): PricingTier {
+  if (user?.role === "admin") {
+    if (requested != null && requested !== "") return normalizeTier(requested);
+    return resolveStorefrontTier(user);
+  }
+  return resolveStorefrontTier(user);
+}
+
+/** Redact trade columns the current viewer is not entitled to receive. */
+export function gatedPricesForViewer<T extends FullPriceRow>(
+  row: T,
+  user: PricingViewer,
+): T {
+  return visiblePricesForViewer(
+    row,
+    resolveStorefrontTier(user),
+    user?.role === "admin",
+  );
+}
+
 /**
  * The struck-through "Compare at" reference price for the homeowner sale
  * display: the prior list price (adjustedListPrice/listPrice), shown only when

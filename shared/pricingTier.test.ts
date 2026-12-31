@@ -9,6 +9,9 @@ import {
   PRICING_TIERS,
   ownerCostBreakdown,
   visiblePricesForViewer,
+  effectivePricingTier,
+  pricingTierToOrderTier,
+  gatedPricesForViewer,
 } from "./pricingTier";
 
 describe("normalizeTier", () => {
@@ -202,5 +205,70 @@ describe("visiblePricesForViewer (server-side column gating)", () => {
   it("does not mutate the input row", () => {
     visiblePricesForViewer(row, "homeowner", false);
     expect(row.wholesalePrice).toBe(100);
+  });
+});
+
+describe("effectivePricingTier clamps client-requested trade tiers", () => {
+  const requested = ["Homeowner", "Contractor", "Wholesale", "homeowner", "contractor", "wholesale"] as const;
+
+  it("keeps guests on Homeowner no matter which tier they request", () => {
+    for (const tier of requested) {
+      expect(effectivePricingTier(null, tier)).toBe("homeowner");
+      expect(effectivePricingTier(undefined, tier)).toBe("homeowner");
+    }
+  });
+
+  it("keeps Homeowner accounts on Homeowner for every requested tier", () => {
+    const homeowner = { role: "user", pricingTier: "homeowner" };
+    for (const tier of requested) {
+      expect(effectivePricingTier(homeowner, tier)).toBe("homeowner");
+    }
+  });
+
+  it("gives approved contractors Contractor prices and clamps Wholesale down", () => {
+    const contractor = { role: "contractor", pricingTier: "homeowner" };
+    expect(effectivePricingTier(contractor, "Wholesale")).toBe("contractor");
+    expect(effectivePricingTier(contractor, "Contractor")).toBe("contractor");
+    expect(effectivePricingTier(contractor, "Homeowner")).toBe("contractor");
+  });
+
+  it("gives wholesale-assigned trade accounts Wholesale and keeps affiliates on their assigned tier", () => {
+    expect(effectivePricingTier({ role: "contractor", pricingTier: "wholesale" }, "Homeowner")).toBe("wholesale");
+    expect(effectivePricingTier({ role: "user", pricingTier: "wholesale" }, "Contractor")).toBe("wholesale");
+    expect(effectivePricingTier({ role: "partner", pricingTier: "contractor" }, "Wholesale")).toBe("contractor");
+    expect(effectivePricingTier({ role: "dealer", pricingTier: "homeowner" }, "Wholesale")).toBe("homeowner");
+    expect(effectivePricingTier({ role: "partner", pricingTier: "wholesale" }, "Homeowner")).toBe("wholesale");
+  });
+
+  it("lets admins keep quoting any requested tier", () => {
+    const admin = { role: "admin", pricingTier: "homeowner" };
+    expect(effectivePricingTier(admin, "Wholesale")).toBe("wholesale");
+    expect(effectivePricingTier(admin, "Contractor")).toBe("contractor");
+    expect(effectivePricingTier(admin, "Homeowner")).toBe("homeowner");
+    expect(effectivePricingTier(admin)).toBe("homeowner");
+    expect(pricingTierToOrderTier("wholesale")).toBe("Wholesale");
+  });
+});
+
+describe("gatedPricesForViewer", () => {
+  const row = {
+    listPrice: 220,
+    adjustedListPrice: 200,
+    wholesalePrice: 100,
+    contractorPrice: 120,
+    homeownerPrice: 160,
+  };
+
+  it("hides trade columns from guests and Homeowner accounts", () => {
+    expect(gatedPricesForViewer(row, null).wholesalePrice).toBeNull();
+    expect(gatedPricesForViewer(row, null).contractorPrice).toBeNull();
+    expect(gatedPricesForViewer(row, { role: "user", pricingTier: "homeowner" }).contractorPrice).toBeNull();
+  });
+
+  it("lets entitled trade accounts and admins keep the columns they already receive", () => {
+    expect(gatedPricesForViewer(row, { role: "contractor", pricingTier: "contractor" }).contractorPrice).toBe(120);
+    expect(gatedPricesForViewer(row, { role: "contractor", pricingTier: "contractor" }).wholesalePrice).toBeNull();
+    expect(gatedPricesForViewer(row, { role: "partner", pricingTier: "wholesale" }).wholesalePrice).toBe(100);
+    expect(gatedPricesForViewer(row, { role: "admin", pricingTier: "homeowner" }).wholesalePrice).toBe(100);
   });
 });

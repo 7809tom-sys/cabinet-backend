@@ -16,8 +16,8 @@ describe("Designer trim SKU pricing", () => {
       description: 'Toe Kick - 96"',
       listPrice: "200.00",
       homeownerPrice: "77.77",
-      contractorPrice: "63.49",
-      wholesalePrice: "61.53",
+      contractorPrice: null,
+      wholesalePrice: null,
     }));
   });
 });

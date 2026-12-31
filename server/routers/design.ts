@@ -21,7 +21,7 @@ import { loadAffiliateStorefrontPricing, loadAffiliatePricingById } from "../lib
 import { affiliateStorefrontSale, dollarsToCents } from "../lib/affiliateTierPricing";
 import { getPricingSettings } from "../db";
 import { getPricingSettingsForViewer } from "../lib/affiliateContractorPricing";
-import { resolveStorefrontTier, visiblePricesForViewer } from "../../shared/pricingTier";
+import { effectivePricingTier, gatedPricesForViewer, resolveStorefrontTier, visiblePricesForViewer } from "../../shared/pricingTier";
 import { resolveAffiliateAccess } from "../lib/affiliateAccess";
 import {
   assertFreeUsageAvailable,
@@ -1024,11 +1024,17 @@ export const designRouter = router({
           cabinetId: distributorSkus.cabinetId,
           platformSku: distributorSkus.platformSku,
           listPrice: distributorSkus.listPrice,
+          adjustedListPrice: distributorSkus.adjustedListPrice,
           wholesalePrice: distributorSkus.wholesalePrice,
           contractorPrice: distributorSkus.contractorPrice,
+          homeownerPrice: distributorSkus.homeownerPrice,
+          yourCost: distributorSkus.yourCost,
+          category: cabinets.category,
+          retailPriceBasis: distributors.retailPriceBasis,
         })
         .from(distributorSkus)
         .innerJoin(distributors, eq(distributors.id, distributorSkus.distributorId))
+        .innerJoin(cabinets, eq(cabinets.id, distributorSkus.cabinetId))
         .where(and(...conditions));
 
       // Collapse to one priced row per cabinet (cheapest contractor price).
@@ -1041,7 +1047,21 @@ export const designRouter = router({
         const b = Number(cur.contractorPrice ?? cur.wholesalePrice ?? Infinity);
         if (a < b) best.set(r.cabinetId, r);
       }
-      return Array.from(best.values());
+      const ps = await getPricingSettingsForViewer(ctx.user);
+      return Array.from(best.values()).map((r) => ({
+        cabinetId: r.cabinetId,
+        platformSku: r.platformSku,
+        ...gatedPricesForViewer(
+          {
+            listPrice: r.listPrice,
+            adjustedListPrice: r.adjustedListPrice,
+            wholesalePrice: sellPriceForTier(r, ps, "wholesale")?.toFixed(2) ?? null,
+            contractorPrice: sellPriceForTier(r, ps, "contractor")?.toFixed(2) ?? null,
+            homeownerPrice: sellPriceForTier(r, ps, "homeowner")?.toFixed(2) ?? null,
+          },
+          ctx.user,
+        ),
+      }));
     }),
 
   // Multi-style pricing for TWO-TONE designs: price a set of (cabinetId,
@@ -1298,6 +1318,16 @@ export const designRouter = router({
             }).retailCents / 100
           : null;
         const saleText = affiliateSale != null ? affiliateSale.toFixed(2) : null;
+        const prices = gatedPricesForViewer(
+          {
+            listPrice: affiliatePricing ? null : row.listPrice,
+            adjustedListPrice: affiliatePricing ? null : row.adjustedListPrice,
+            wholesalePrice: saleText ?? sellPriceForTier(row, ps, "wholesale")?.toFixed(2) ?? null,
+            contractorPrice: saleText ?? sellPriceForTier(row, ps, "contractor")?.toFixed(2) ?? null,
+            homeownerPrice: saleText ?? sellPriceForTier(row, ps, "homeowner")?.toFixed(2) ?? null,
+          },
+          ctx.user,
+        );
         return {
           cabinetId: requestedCabinetId,
           styleId: Number(row.styleId),
@@ -1305,11 +1335,7 @@ export const designRouter = router({
           resolvedMasterCode: masterCodeByCabinetId.get(Number(row.cabinetId)) ?? masterCodeByRequestedId.get(requestedCabinetId) ?? null,
           resolvedCabinetId: Number(row.cabinetId),
           aliasSwapped: !exact,
-          listPrice: affiliatePricing ? null : row.listPrice,
-          adjustedListPrice: affiliatePricing ? null : row.adjustedListPrice,
-          wholesalePrice: saleText ?? sellPriceForTier(row, ps, "wholesale")?.toFixed(2) ?? null,
-          contractorPrice: saleText ?? sellPriceForTier(row, ps, "contractor")?.toFixed(2) ?? null,
-          homeownerPrice: saleText ?? sellPriceForTier(row, ps, "homeowner")?.toFixed(2) ?? null,
+          ...prices,
         };
       });
     }),
@@ -1380,6 +1406,7 @@ export const designRouter = router({
         .where(and(...conditions));
 
       const pricingSettings = await getPricingSettingsForViewer(ctx.user);
+      const sellTier = effectivePricingTier(ctx.user, input.tier);
       const affiliatePricing = await loadAffiliateStorefrontPricing(input.affiliateSlug);
       const bestCandidateByCabinetId = new Map<number, PricedPlanSwitchCandidate>();
       for (const row of rows) {
@@ -1391,7 +1418,7 @@ export const designRouter = router({
               listPriceCents: dollarsToCents(row.listPrice),
             }).retailCents / 100
           : null;
-        const customerPrice = affiliateSale ?? sellPriceForTier(row, pricingSettings, input.tier);
+        const customerPrice = affiliateSale ?? sellPriceForTier(row, pricingSettings, sellTier);
         if (customerPrice == null || customerPrice <= 0) continue;
         const candidate: PricedPlanSwitchCandidate = {
           cabinetId: row.cabinetId,
@@ -1539,11 +1566,16 @@ export const designRouter = router({
         masterCode: r.masterCode,
         description: r.description,
         width: Number(r.width ?? 0),
-        listPrice: r.listPrice,
-        wholesalePrice: sellPriceForTier(r, ps, "wholesale")?.toFixed(2) ?? null,
-        contractorPrice: sellPriceForTier(r, ps, "contractor")?.toFixed(2) ?? null,
-        homeownerPrice: sellPriceForTier(r, ps, "homeowner")?.toFixed(2) ?? null,
-        adjustedListPrice: r.adjustedListPrice,
+        ...gatedPricesForViewer(
+          {
+            listPrice: r.listPrice,
+            adjustedListPrice: r.adjustedListPrice,
+            wholesalePrice: sellPriceForTier(r, ps, "wholesale")?.toFixed(2) ?? null,
+            contractorPrice: sellPriceForTier(r, ps, "contractor")?.toFixed(2) ?? null,
+            homeownerPrice: sellPriceForTier(r, ps, "homeowner")?.toFixed(2) ?? null,
+          },
+          ctx.user,
+        ),
       }));
     }),
 
@@ -1645,11 +1677,16 @@ export const designRouter = router({
         cabinetId: r.cabinetId,
         masterCode: r.masterCode,
         description: r.description,
-        listPrice: r.listPrice,
-        wholesalePrice: sellPriceForTier(r, psTrim, "wholesale")?.toFixed(2) ?? null,
-        contractorPrice: sellPriceForTier(r, psTrim, "contractor")?.toFixed(2) ?? null,
-        homeownerPrice: sellPriceForTier(r, psTrim, "homeowner")?.toFixed(2) ?? null,
-        adjustedListPrice: r.adjustedListPrice,
+        ...gatedPricesForViewer(
+          {
+            listPrice: r.listPrice,
+            adjustedListPrice: r.adjustedListPrice,
+            wholesalePrice: sellPriceForTier(r, psTrim, "wholesale")?.toFixed(2) ?? null,
+            contractorPrice: sellPriceForTier(r, psTrim, "contractor")?.toFixed(2) ?? null,
+            homeownerPrice: sellPriceForTier(r, psTrim, "homeowner")?.toFixed(2) ?? null,
+          },
+          ctx.user,
+        ),
       }));
     }),
 
@@ -1754,9 +1791,16 @@ export const designRouter = router({
 	      const { category: _category, ...pricedShelf } = best;
 	      return {
 	        ...pricedShelf,
-	        wholesalePrice: sellPriceForTier(best, psRollout, "wholesale")?.toFixed(2) ?? null,
-	        contractorPrice: sellPriceForTier(best, psRollout, "contractor")?.toFixed(2) ?? null,
-	        homeownerPrice: sellPriceForTier(best, psRollout, "homeowner")?.toFixed(2) ?? null,
+	        ...gatedPricesForViewer(
+	          {
+	            listPrice: pricedShelf.listPrice,
+	            adjustedListPrice: pricedShelf.adjustedListPrice,
+	            wholesalePrice: sellPriceForTier(best, psRollout, "wholesale")?.toFixed(2) ?? null,
+	            contractorPrice: sellPriceForTier(best, psRollout, "contractor")?.toFixed(2) ?? null,
+	            homeownerPrice: sellPriceForTier(best, psRollout, "homeowner")?.toFixed(2) ?? null,
+	          },
+	          ctx.user,
+	        ),
 	      };
 	    }),
 
@@ -3430,7 +3474,7 @@ Return an empty actions array ONLY if the user asked a pure question with no wal
       for (const r of rows) {
         const cls = classify(r.subCategory, r.masterCode);
         if (!cls) continue;
-        const unitPrice = sellPriceForTier(r, csPs, input.tier);
+        const unitPrice = sellPriceForTier(r, csPs, effectivePricingTier(ctx.user, input.tier));
         candidates.push({
           category: cls.category,
           masterCode: r.masterCode,
@@ -3471,7 +3515,7 @@ Return an empty actions array ONLY if the user asked a pure question with no wal
           .max(200),
       }),
     )
-    .query(async ({ input }) => {
+    .query(async ({ input, ctx }) => {
       const db = await getDb();
       if (!db || input.items.length === 0) {
         return { mandatory: false, styleCode: null as string | null, lines: [] };
@@ -3521,21 +3565,34 @@ Return an empty actions array ONLY if the user asked a pure question with no wal
       });
 
       // Buyable skin SKUs for the required codes in this style.
-      const buyable = new Map<string, { wholesalePrice: string | null; homeownerPrice: string | null }>();
+      const buyable = new Map<string, {
+        listPrice: string | null;
+        adjustedListPrice: string | null;
+        wholesalePrice: string | null;
+        contractorPrice: string | null;
+        homeownerPrice: string | null;
+      }>();
       if (requiredSkinCodes.size > 0) {
         const skinCabs = await db
-          .select({ id: cabinets.id, masterCode: cabinets.masterCode })
+          .select({ id: cabinets.id, masterCode: cabinets.masterCode, category: cabinets.category })
           .from(cabinets)
           .where(inArray(cabinets.masterCode, Array.from(requiredSkinCodes)));
         const skinCabIdToCode = new Map(skinCabs.map((c) => [c.id, c.masterCode]));
+        const skinCabCategory = new Map(skinCabs.map((c) => [c.id, c.category]));
         if (skinCabs.length > 0) {
           const skuRows = await db
             .select({
               cabinetId: distributorSkus.cabinetId,
+              listPrice: distributorSkus.listPrice,
+              adjustedListPrice: distributorSkus.adjustedListPrice,
               wholesalePrice: distributorSkus.wholesalePrice,
+              contractorPrice: distributorSkus.contractorPrice,
               homeownerPrice: distributorSkus.homeownerPrice,
+              yourCost: distributorSkus.yourCost,
+              retailPriceBasis: distributors.retailPriceBasis,
             })
             .from(distributorSkus)
+            .innerJoin(distributors, eq(distributors.id, distributorSkus.distributorId))
             .where(
               and(
                 inArray(distributorSkus.cabinetId, skinCabs.map((c) => c.id)),
@@ -3543,11 +3600,22 @@ Return an empty actions array ONLY if the user asked a pure question with no wal
                 eq(distributorSkus.isPublished, true),
               ),
             );
+          const skinPs = await getPricingSettingsForViewer(ctx.user);
           for (const s of skuRows) {
             if (s.cabinetId == null) continue;
             const code = skinCabIdToCode.get(s.cabinetId);
             if (code && !buyable.has(code)) {
-              buyable.set(code, { wholesalePrice: s.wholesalePrice, homeownerPrice: s.homeownerPrice });
+              const costRow = { ...s, category: skinCabCategory.get(s.cabinetId) ?? null };
+              buyable.set(code, gatedPricesForViewer(
+                {
+                  listPrice: s.listPrice,
+                  adjustedListPrice: s.adjustedListPrice,
+                  wholesalePrice: sellPriceForTier(costRow, skinPs, "wholesale")?.toFixed(2) ?? null,
+                  contractorPrice: sellPriceForTier(costRow, skinPs, "contractor")?.toFixed(2) ?? null,
+                  homeownerPrice: sellPriceForTier(costRow, skinPs, "homeowner")?.toFixed(2) ?? null,
+                },
+                ctx.user,
+              ));
             }
           }
         }
@@ -3564,6 +3632,7 @@ Return an empty actions array ONLY if the user asked a pure question with no wal
             reason: r.reason,
             available: buyable.has(r.skinCode),
             wholesalePrice: buyable.get(r.skinCode)?.wholesalePrice ?? null,
+            contractorPrice: buyable.get(r.skinCode)?.contractorPrice ?? null,
             homeownerPrice: buyable.get(r.skinCode)?.homeownerPrice ?? null,
           })),
         }));

@@ -85,8 +85,8 @@ describe("BEC-24 Ashford designer availability", () => {
         listPrice: "583.66",
         adjustedListPrice: "739.30",
         homeownerPrice: "365.95",
-        wholesalePrice: "277.24",
-        contractorPrice: "286.11",
+        wholesalePrice: null,
+        contractorPrice: null,
       }),
     ]);
   });

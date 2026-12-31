@@ -21,8 +21,8 @@ describe("Designer legacy alias price resolution", () => {
       styleId: 390019,
       listPrice: "864.00",
       homeownerPrice: "477.79",
-      contractorPrice: "390.10",
-      wholesalePrice: "378.00",
+      contractorPrice: null,
+      wholesalePrice: null,
     })]);
   });
 

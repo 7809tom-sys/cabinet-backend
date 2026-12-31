@@ -4,6 +4,7 @@ import { adminProcedure, publicProcedure, router } from "../_core/trpc";
 import { getDb, getPricingSettings } from "../db";
 import { cabinets, designMissingPriceEvents, distributorSkus, distributors, cabinetCodeEquivalences, affiliates } from "../../drizzle/schema";
 import { sellPriceForTier } from "@shared/margins";
+import { effectivePricingTier } from "@shared/pricingTier";
 import { loadCodeEquivalenceGroups } from "../lib/codeEquivalenceLoader";
 import { resolveRequestStoreScope, type ResolvedHostScope } from "../lib/affiliateHostScope";
 import { nomenclatureFamilyFor, rankFamilyAlternatives, type FamilyCandidate, type FamilySource } from "../../shared/nomenclatureFamily";
@@ -151,7 +152,7 @@ export const designMissingPriceRouter = router({
       tier: tierEnum.default("homeowner"),
       limit: z.number().int().min(1).max(5).default(3),
     }))
-    .query(async ({ input }) => {
+    .query(async ({ input, ctx }) => {
       const db = await getDb();
       if (!db) return { family: null, source: null, alternatives: [] as Array<FamilyCandidate & { customerPrice: number; differences: string[]; score: number }> };
       const sourceRows = input.cabinetId
@@ -221,7 +222,7 @@ export const designMissingPriceRouter = router({
       const seen = new Set<number>();
       for (const row of rows) {
         if (seen.has(row.id)) continue;
-        const price = sellPriceForTier(row, ps, input.tier);
+        const price = sellPriceForTier(row, ps, effectivePricingTier(ctx.user, input.tier));
         if (price == null || !(price > 0)) continue;
         // The flagged code's own equivalence group is not an "alternative" — if it
         // were priced here the Part 2 resolver would already have used it.

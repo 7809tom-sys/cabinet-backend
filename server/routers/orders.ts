@@ -49,7 +49,7 @@ import {
 } from "@shared/codeMatch";
 import { invokeLLM } from "../_core/llm";
 import { sellPriceForTier } from "@shared/margins";
-import { resolvePricingFor } from "@shared/pricingTier";
+import { effectivePricingTier, pricingTierToOrderTier } from "@shared/pricingTier";
 import { getPricingSettings } from "../db";
 import { affiliateContractorCostContextForContractorUser, getPricingSettingsForViewer, withAffiliateContractorUnitPrice } from "../lib/affiliateContractorPricing";
 import { affiliateStyleBranding } from "../../drizzle/schema";
@@ -836,6 +836,7 @@ export const ordersRouter = router({
       };
       if (!db) return empty;
 
+      const sellTier = effectivePricingTier(ctx.user, input.tier);
       const ps = await getPricingSettingsForViewer(ctx.user);
       const cols = {
         id: cabinets.id,
@@ -883,7 +884,7 @@ export const ordersRouter = router({
         for (const r of rows) {
           if (onOrder.has(r.id)) continue;
           // Sell price = cost base × per-tier markup (matches the admin tab).
-          const unitPrice = sellPriceForTier(r, ps, orderTier(input.tier));
+          const unitPrice = sellPriceForTier(r, ps, sellTier);
           const existing = best.get(r.id);
           if (
             !existing ||
@@ -971,6 +972,8 @@ export const ordersRouter = router({
       if (!db || input.cabinetIds.length === 0) {
         return { prices: [] as { cabinetId: number; unitPrice: number | null; originalUnitPrice: number | null; promoName: string | null; myCost: number | null; freeShipping: boolean }[] };
       }
+      // Sell price follows the signed-in account, never a client-requested trade tier.
+      const sellTier = effectivePricingTier(ctx.user, input.tier);
       const ps = await getPricingSettingsForViewer(ctx.user);
       const rows = await db
         .select({
@@ -1029,7 +1032,7 @@ export const ordersRouter = router({
             }).retailCents / 100
           : requestedAffiliateScope
             ? null
-            : sellPriceForTier(r, ps, orderTier(input.tier));
+            : sellPriceForTier(r, ps, sellTier);
         if (price !== null && Number.isFinite(price)) {
           if (applyVendorPromo) {
             const current = candidates.get(r.cabinetId) ?? [];
@@ -1229,15 +1232,7 @@ export const ordersRouter = router({
       }
       // Server-side tier enforcement: non-admin users always get their assigned pricingTier.
       // Admins may pass any tier (for quoting on behalf of a customer).
-      const isAdmin = (ctx as { user?: { role?: string } }).user?.role === "admin";
-      const pricing = resolvePricingFor(ctx.user);
-      const resolvedTier: "Wholesale" | "Contractor" | "Homeowner" = isAdmin
-        ? input.tier
-        : pricing.tier === "wholesale"
-          ? "Wholesale"
-          : pricing.tier === "contractor"
-            ? "Contractor"
-            : "Homeowner";
+      const resolvedTier = pricingTierToOrderTier(effectivePricingTier(ctx.user, input.tier));
       const scopeSlug = input.storeScope.trim().toLowerCase();
       const affiliatePricing = await loadAffiliateStorefrontPricing(scopeSlug);
       if (scopeSlug !== "owner" && !affiliatePricing) {
@@ -1266,7 +1261,7 @@ export const ordersRouter = router({
           valuePackId: l.valuePackId ?? null,
           valuePackTemplate: l.valuePackTemplate ?? null,
           valuePackRole: l.valuePackRole ?? null,
-          tier: l.tier ?? input.tier,
+          tier: resolvedTier,
           matched: l.matched,
         };
       });
@@ -2180,7 +2175,7 @@ export const ordersRouter = router({
             requestNumber,
             source: input.source,
             kitchenDesignId,
-            tier: input.tier,
+            tier: resolvedTier,
             styleName: persistedStyleName,
             itemCount,
             totalAmount: netMerchandise > 0 ? Number(netMerchandise.toFixed(2)) : null,

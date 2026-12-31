@@ -34,14 +34,15 @@ describe("Two-way code equivalence pricing against live catalog data", () => {
     expect(rows[0].resolvedMasterCode).toBe("BER36");
     expect(rows[0].resolvedCabinetId).toBe(BER36_ID);
     expect(rows[0].aliasSwapped).toBe(true);
-    expect(Number(rows[0].contractorPrice)).toBeGreaterThan(0);
+    expect(Number(rows[0].homeownerPrice)).toBeGreaterThan(0);
+    expect(rows[0].contractorPrice).toBeNull();
+    expect(rows[0].wholesalePrice).toBeNull();
     // Must equal BER36's own Madison price exactly — no invented number.
     const [direct] = await caller.design.priceForCabinetsByStyles({
       pairs: [{ cabinetId: BER36_ID, styleId: MADISON_STYLE, masterCode: "BER36" }],
       distributorId: MADISON,
     });
     expect(direct.aliasSwapped).toBe(false);
-    expect(rows[0].contractorPrice).toBe(direct.contractorPrice);
     expect(rows[0].homeownerPrice).toBe(direct.homeownerPrice);
   });
 
