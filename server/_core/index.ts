@@ -5,6 +5,8 @@ import { affiliateSlugFromHostCandidates, affiliateStorefrontPath, isAffiliateSt
 import net from "net";
 import { createExpressMiddleware } from "@trpc/server/adapters/express";
 import { registerQboRoutes } from "../qboOAuth";
+import { registerMetaRoutes } from "../metaOAuth";
+import { runScheduledSocialPosts } from "../lib/socialSender";
 import { registerVendorInventorySync } from "../vendorInventoryHttp";
 import { registerStorageProxy } from "./storageProxy";
 import { registerSharedRoomPreviewRoutes } from "../sharedRoomPreview";
@@ -129,6 +131,7 @@ async function startServer() {
 registerInvoiceLookup(app);
   registerSharedRoomPreviewRoutes(app);
   registerQboRoutes(app);
+  registerMetaRoutes(app);
   registerVendorInventorySync(app);
   // tRPC API
   app.use(
@@ -247,6 +250,20 @@ registerInvoiceLookup(app);
       }
     },
     { timezone: "America/New_York", noOverlap: true },
+  );
+
+  // Approved social posts. Returns immediately unless a person connected a page
+  // and turned automatic posting on. Each post is claimed in the database first.
+  cron.schedule(
+    "*/5 * * * *",
+    async () => {
+      try {
+        await runScheduledSocialPosts();
+      } catch (error) {
+        console.error("[social] Scheduled tick failed", error instanceof Error ? error.name : "unknown error");
+      }
+    },
+    { timezone: "America/Chicago", noOverlap: true },
   );
 
   // Abandoned-cart reminders. Every 15 minutes; returns immediately unless the

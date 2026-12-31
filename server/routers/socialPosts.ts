@@ -13,14 +13,19 @@ import {
   SOCIAL_POST_PLATFORMS,
   SOCIAL_QUESTION_CATEGORY,
   SOCIAL_QUESTION_MAX,
+  SOCIAL_SENDABLE,
   SOCIAL_SETTINGS_CATEGORY,
   readSocialPostPlan,
   socialOwnerOf,
+  socialSendProgress,
   type SocialCadence,
   type SocialPostPlan,
 } from "@shared/socialPosts";
 import type { AffiliateResourceMeta } from "@shared/affiliateResources";
 import { storeResourceFile } from "./affiliateResources";
+import { connectionView, readConnection, writeConnection } from "../lib/socialConnection";
+import { sealSocialSecret } from "../lib/socialMetaCrypto";
+import { claimSend, loadSender, sendClaimed } from "../lib/socialSender";
 
 type Row = typeof affiliateResources.$inferSelect;
 /** Only the main site has this tab today. An affiliate's own tab would pass its own owner here. */
@@ -75,6 +80,21 @@ async function socialQuestion(db: Db, id: number): Promise<Row> {
   return row;
 }
 
+/** Not while it is going out, and not when it may already be out. */
+function refuseWhileSending(plan: SocialPostPlan) {
+  if (plan.platforms.some((platform) => socialSendProgress(plan, platform) === "sending" && !plan.failed?.[platform as "facebook"])) {
+    throw new TRPCError({ code: "BAD_REQUEST", message: "This post is going out right now. Give it a minute." });
+  }
+}
+
+function unsureSends(plan: SocialPostPlan): Pick<SocialPostPlan, "sending" | "failed"> {
+  const unsure = SOCIAL_SENDABLE.filter((platform) => plan.sending?.[platform] && (plan.failed?.[platform]?.maybeSent || !plan.failed?.[platform]));
+  return {
+    sending: Object.fromEntries(unsure.map((platform) => [platform, plan.sending![platform]])),
+    failed: Object.fromEntries(unsure.flatMap((platform) => (plan.failed?.[platform] ? [[platform, plan.failed[platform]]] : []))),
+  };
+}
+
 const savePlan = (db: Db, row: Row, plan: SocialPostPlan) =>
   db.update(affiliateResources).set({ metaJson: { ...row.metaJson, socialPost: plan } }).where(eq(affiliateResources.id, row.id));
 
@@ -85,6 +105,7 @@ export const socialPostsRouter = router({
     const settings = rows.find((row) => row.category === SOCIAL_SETTINGS_CATEGORY)?.metaJson?.socialSettings;
     return {
       links: editorSocialLinks(settings?.links ?? null),
+      connection: connectionView(await readConnection(db)),
       cadence: (settings?.cadence ?? DEFAULT_SOCIAL_CADENCE) as SocialCadence,
       pictures: rows.filter(isPicture).map((row) => ({ id: row.id, title: row.title })),
       questions: rows.filter((row) => row.category === SOCIAL_QUESTION_CATEGORY).map((row) => ({
@@ -153,6 +174,7 @@ export const socialPostsRouter = router({
       if (existing?.plan.posted.length) {
         throw new TRPCError({ code: "BAD_REQUEST", message: "This one has already been posted, so it can't be changed here. Make a new post instead." });
       }
+      if (existing) refuseWhileSending(existing.plan);
       if (input.dataBase64 && !PICTURE_TYPES.has(input.mimeType ?? "")) {
         throw new TRPCError({ code: "BAD_REQUEST", message: "Add a picture (PNG, JPG, WebP or GIF) or a short MP4 or WebM video." });
       }
@@ -170,6 +192,8 @@ export const socialPostsRouter = router({
         // Any change needs a fresh yes.
         approvedAt: null,
         posted: [],
+        // A try that may have gone out is not forgotten by an edit.
+        ...(existing ? unsureSends(existing.plan) : {}),
       };
       const values = {
         title: input.title,
@@ -193,6 +217,7 @@ export const socialPostsRouter = router({
     .mutation(async ({ input }) => {
       const db = await database();
       const { row, plan } = await socialPost(db, input.id);
+      refuseWhileSending(plan);
       if (input.approved && plan.platforms.length === 0) {
         throw new TRPCError({ code: "BAD_REQUEST", message: "Pick at least one place to post it first." });
       }
@@ -202,6 +227,64 @@ export const socialPostsRouter = router({
       const next = { ...plan, approvedAt: input.approved ? new Date().toISOString() : null };
       await savePlan(db, row, next);
       return { id: row.id, plan: next };
+    }),
+
+  /** The App ID and secret from Meta. The secret goes in and never comes back out. */
+  saveMetaApp: adminProcedure
+    .input(z.object({ appId: z.string().trim().regex(/^\d{5,30}$/, "The App ID is only numbers."), secret: z.string().trim().regex(/^[a-f0-9]{32}$/i, "The App secret is 32 letters and numbers.") }))
+    .mutation(async ({ ctx, input }) => {
+      // New app details end the old sign-in, so nothing goes out on the old ones.
+      await writeConnection(await database(), ctx.user.id, { appId: input.appId, secretEnc: sealSocialSecret(input.secret) });
+      return { ok: true };
+    }),
+
+  pickPage: adminProcedure.input(z.object({ pageId: z.string().max(40) })).mutation(async ({ ctx, input }) => {
+    const db = await database();
+    const stored = await readConnection(db);
+    const page = stored.choices?.find((entry) => entry.pageId === input.pageId);
+    if (!page) throw new TRPCError({ code: "NOT_FOUND", message: "Click Connect again, then pick the page." });
+    await writeConnection(db, ctx.user.id, { appId: stored.appId, secretEnc: stored.secretEnc, page: { ...page, connectedAt: new Date().toISOString() }, autoSince: null });
+    return { ok: true };
+  }),
+
+  disconnect: adminProcedure.mutation(async ({ ctx }) => {
+    const db = await database();
+    const { appId, secretEnc } = await readConnection(db);
+    await writeConnection(db, ctx.user.id, { appId, secretEnc });
+    return { ok: true };
+  }),
+
+  setAutoPost: adminProcedure.input(z.object({ on: z.boolean() })).mutation(async ({ ctx, input }) => {
+    const db = await database();
+    const stored = await readConnection(db);
+    if (input.on && !stored.page) throw new TRPCError({ code: "BAD_REQUEST", message: "Connect Facebook first." });
+    await writeConnection(db, ctx.user.id, { ...stored, autoSince: input.on ? stored.autoSince ?? new Date().toISOString() : null });
+    return { ok: true };
+  }),
+
+  /** A person clicked Post now. tryAgain means they looked and it is not on the page. */
+  sendNow: adminProcedure
+    .input(z.object({ id: z.number().int().positive(), platform: z.enum(SOCIAL_SENDABLE), tryAgain: z.boolean().default(false) }))
+    .mutation(async ({ input }) => {
+      const db = await database();
+      const sender = await loadSender(db);
+      if (!sender) throw new TRPCError({ code: "BAD_REQUEST", message: "Connect Facebook first." });
+      const found = await socialPost(db, input.id);
+      let { row, plan } = found;
+      if (!plan.platforms.includes(input.platform)) throw new TRPCError({ code: "BAD_REQUEST", message: "This post was not planned for that site." });
+      if (!plan.approvedAt) throw new TRPCError({ code: "BAD_REQUEST", message: "Approve this post first." });
+      if (plan.posted.some((entry) => entry.platform === input.platform)) throw new TRPCError({ code: "BAD_REQUEST", message: "This one is already posted there." });
+      if (input.tryAgain && (plan.failed?.[input.platform] || socialSendProgress(plan, input.platform) === "stuck")) {
+        const { [input.platform]: _sending, ...sending } = plan.sending ?? {};
+        const { [input.platform]: _failed, ...failed } = plan.failed ?? {};
+        plan = { ...plan, sending, failed };
+        await savePlan(db, row, plan);
+        row = { ...row, metaJson: { ...row.metaJson, socialPost: plan } };
+      }
+      if (!(await claimSend(db, row, input.platform))) throw new TRPCError({ code: "BAD_REQUEST", message: "This one is already going out, or it was tried before. Refresh the page." });
+      // Videos take minutes, so the screen watches for the result instead of waiting here.
+      void sendClaimed(db, row, input.platform, sender).catch((error) => console.error("[social] could not write down the result", error instanceof Error ? error.message : error));
+      return { ok: true };
     }),
 
   /** A person tells us they posted it. Nothing is sent from here. */

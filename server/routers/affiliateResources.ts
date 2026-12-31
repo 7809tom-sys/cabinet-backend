@@ -87,7 +87,7 @@ type ResourceRow = typeof affiliateResources.$inferSelect;
 /** The posting plan is for the admin only. Affiliates get the words and picture. */
 function publicMeta(meta: AffiliateResourceMeta | null): AffiliateResourceMeta | null {
   if (!meta) return null;
-  const { socialPost: _plan, socialSettings: _settings, socialQuestion: _question, socialOwner: _owner, ...rest } = meta;
+  const { socialPost: _plan, socialSettings: _settings, socialQuestion: _question, socialOwner: _owner, socialConnection: _connection, ...rest } = meta;
   return rest;
 }
 
