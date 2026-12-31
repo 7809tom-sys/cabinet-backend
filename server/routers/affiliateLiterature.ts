@@ -5,6 +5,7 @@ import { getDb } from "../db";
 import { storagePut } from "../storage";
 import { affiliateLiterature } from "../../drizzle/schema";
 import {
+  LIBRARY_CATEGORIES,
   LIBRARY_DOCUMENT_FILE_PREFIX,
   visibilityForAffiliateLibrarySwitch,
   type LibraryVisibility,
@@ -20,6 +21,8 @@ import {
 import { describedDatabaseError } from "../lib/orderSchemaGuard";
 
 const MAX_FILE_BYTES = 24 * 1024 * 1024;
+/** Closed set of categories a write may store, including "Video Ads". */
+const literatureCategory = z.enum(LIBRARY_CATEGORIES);
 /** How-to videos. Stored and signed as this type so a browser player can play them. */
 export const LITERATURE_VIDEO_MIME = "video/mp4";
 /**
@@ -158,7 +161,7 @@ export const affiliateLiteratureRouter = router({
     .input(z.object({
       title: z.string().trim().min(1).max(255),
       description: z.string().trim().max(2000).nullable().optional(),
-      category: z.string().trim().min(1).max(64).default("General"),
+      category: literatureCategory.default("General"),
       filename: z.string().trim().min(1).max(255),
       // Empty is allowed: some browsers leave File.type blank for a PNG, JPEG, or WebP.
       mimeType: z.string().max(128),
@@ -213,12 +216,19 @@ export const affiliateLiteratureRouter = router({
       return { id: (inserted[0] as any)?.insertId, url: stored.url };
     }),
 
+  /**
+   * Rename a document or move it to another allowed category after upload.
+   * Title and category are optional so an admin can send either one.
+   * The existing visibility, description, and sort fields stay, so the
+   * Affiliate library checkbox and older admin pages keep working. A
+   * title or category edit does not change visibility.
+   */
   adminUpdate: adminProcedure
     .input(z.object({
       id: z.number().int(),
       title: z.string().trim().min(1).max(255).optional(),
       description: z.string().trim().max(2000).nullable().optional(),
-      category: z.string().trim().min(1).max(64).optional(),
+      category: literatureCategory.optional(),
       /**
        * The single control for the "Affiliate library" checkbox. It writes the
        * visibility, the legacy isPublished flag, and the who/when audit in one
