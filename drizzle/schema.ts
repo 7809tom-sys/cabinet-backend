@@ -4578,6 +4578,7 @@ export const affiliateLiterature = mysqlTable("affiliate_literature", {
   id: int("id").autoincrement().primaryKey(),
   title: varchar("title", { length: 255 }).notNull(),
   description: text("description"),
+  // Free text, not an enum: allowed values live in LIBRARY_CATEGORIES, including "Video Ads".
   category: varchar("category", { length: 64 }).default("General").notNull(),
   filename: varchar("filename", { length: 255 }).notNull(),
   fileKey: varchar("fileKey", { length: 512 }).notNull(),

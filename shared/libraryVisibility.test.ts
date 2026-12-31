@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   DEFAULT_LIBRARY_VISIBILITY,
+  LIBRARY_CATEGORIES,
   LIBRARY_DOCUMENT_FILE_PREFIX,
+  isLibraryCategory,
   affiliateLibraryToggleNote,
   isAffiliateLibraryDocument,
   isInternalLibraryDocument,
@@ -13,6 +15,28 @@ import {
   normalizeLibraryVisibility,
   visibilityForAffiliateLibrarySwitch,
 } from "./libraryVisibility";
+
+describe("library categories", () => {
+  it("allows Video Ads alongside the categories already on the admin list", () => {
+    expect(LIBRARY_CATEGORIES).toEqual([
+      "Internal",
+      "Sales",
+      "Marketing",
+      "Sales & Marketing",
+      "Pricing",
+      "Training",
+      "Legal",
+      "Product Catalogs",
+      "Installation",
+      "General",
+      "Video Ads",
+    ]);
+    expect(isLibraryCategory("Video Ads")).toBe(true);
+    expect(isLibraryCategory("Sales & Marketing")).toBe(true);
+    expect(isLibraryCategory("video ads")).toBe(false);
+    expect(isLibraryCategory("Ads")).toBe(false);
+  });
+});
 
 describe("library visibility rules", () => {
   it("starts every new document internal", () => {

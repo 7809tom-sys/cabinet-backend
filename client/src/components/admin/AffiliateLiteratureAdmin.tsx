@@ -11,13 +11,14 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Spinner } from "@/components/ui/spinner";
 import {
   AFFILIATE_LIBRARY_SWITCH_LABEL,
+  LIBRARY_CATEGORIES,
   affiliateLibraryToggleNote,
   isAffiliateLibraryDocument,
   libraryVisibilityDescription,
 } from "@shared/libraryVisibility";
 import { toLibraryDocument, useAffiliateLiteratureAdmin } from "@/lib/libraryAdminProcedures";
 
-const CATEGORIES = ["Internal", "Sales", "Marketing", "Pricing", "Training", "Legal", "General"] as const;
+const CATEGORIES = LIBRARY_CATEGORIES;
 const LITERATURE_FILE_ACCEPT = ".pdf,.docx,.xlsx,.pptx,.txt,.png,.jpg,.jpeg,.webp,application/pdf,image/png,image/jpeg,image/webp";
 
 /** Type sent with an upload. A blank browser type is read from an image name; every other blank file stays a PDF, which is what documents already did. */

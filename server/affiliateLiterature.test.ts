@@ -28,6 +28,16 @@ describe("affiliate literature library contracts", () => {
     expect(routerSource).toContain("adminUpload");
     expect(routerSource).toContain("adminUpdate");
     expect(routerSource).toContain("adminDelete");
+    expect(routerSource).toContain("LIBRARY_CATEGORIES");
+    expect(routerSource).toContain("z.enum(LIBRARY_CATEGORIES)");
+  });
+
+  it("enumerates Video Ads with the other library categories", () => {
+    const visibilitySource = readFileSync(resolve(process.cwd(), "shared/libraryVisibility.ts"), "utf8");
+    expect(visibilitySource).toContain('"Video Ads"');
+    expect(visibilitySource).toContain('"Sales & Marketing"');
+    expect(visibilitySource).toContain('"Product Catalogs"');
+    expect(componentSource).toContain("LIBRARY_CATEGORIES");
   });
 
   it("keeps every document internal until the Affiliate library checkbox is ticked", () => {

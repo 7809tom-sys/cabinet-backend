@@ -41,6 +41,33 @@ export function isLibraryDocumentStorageKey(value: string | null | undefined): b
 
 export const AFFILIATE_LIBRARY_SWITCH_LABEL = "Affiliate library";
 
+/**
+ * Categories the admin library accepts on upload and on a later rename.
+ * `affiliate_literature.category` is VARCHAR(64) with no enum or check
+ * constraint, so adding a value here does not need a database migration.
+ * "Video Ads" is the newest allowed value. Existing rows keep whatever
+ * category they already store; only a write is checked against this list.
+ */
+export const LIBRARY_CATEGORIES = [
+  "Internal",
+  "Sales",
+  "Marketing",
+  "Sales & Marketing",
+  "Pricing",
+  "Training",
+  "Legal",
+  "Product Catalogs",
+  "Installation",
+  "General",
+  "Video Ads",
+] as const;
+
+export type LibraryCategory = (typeof LIBRARY_CATEGORIES)[number];
+
+export function isLibraryCategory(value: unknown): value is LibraryCategory {
+  return typeof value === "string" && (LIBRARY_CATEGORIES as readonly string[]).includes(value);
+}
+
 export type LibraryVisibilityRow = {
   visibility?: string | null;
   isPublished?: boolean | null;
