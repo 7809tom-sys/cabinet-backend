@@ -16,6 +16,8 @@
  * estimate, and a deterministic 3D Designer handoff. Preferences stay in
  * existing JSON metadata so this phase needs no schema migration.
  */
+import type { FlipKitchenShape } from "../../shared/flipWallGraph";
+import { flipReturnWallsForShape, flipWallsBeyondShape, toFlipKitchenShape } from "../../shared/flipShapeWalls";
 import { randomUUID } from "node:crypto";
 import { TRPCError } from "@trpc/server";
 import { and, asc, desc, eq, inArray, or } from "drizzle-orm";
@@ -162,7 +164,7 @@ const wallKindInput = z.enum(FLIP_WALL_KINDS);
 const flipGoalInput = z.enum(FLIP_GOALS);
 const flipRoomTypeInput = z.enum(FLIP_ROOM_TYPES);
 const flipDesignerModeInput = z.enum(FLIP_DESIGNER_MODES);
-const flipKitchenShapeInput = z.enum(FLIP_KITCHEN_SHAPES);
+const flipKitchenShapeInput = z.preprocess((value) => toFlipKitchenShape(value) ?? value, z.enum(FLIP_KITCHEN_SHAPES));
 const flipWallEndInput = z.enum(FLIP_WALL_ENDS);
 const flipWallConnectionInput = z.object({
   fromWallId: z.number().int().positive(),
@@ -625,6 +627,7 @@ async function populateAdjacentFlipWallsFromWidePhoto(
     primaryWallId: number;
     photoId: number;
     adjacentWalls: readonly FlipPreparedAdjacentWall[];
+    kitchenShape: FlipKitchenShape | null;
   },
 ): Promise<void> {
   if (input.adjacentWalls.length === 0) return;
@@ -644,26 +647,34 @@ async function populateAdjacentFlipWallsFromWidePhoto(
       .filter((photo) => photo.kind === "wall" && photo.wallId != null)
       .map((photo) => photo.wallId as number),
   );
+  const otherWallsWithPhotos = Array.from(occupiedWallIds).filter((id) => id !== input.primaryWallId).length;
   occupiedWallIds.add(input.primaryWallId);
-  for (const adjacent of input.adjacentWalls) {
+  // Two photos of an L each show both walls; the second photo must not add a third.
+  for (const adjacent of flipReturnWallsForShape(input.adjacentWalls, input.kitchenShape, otherWallsWithPhotos)) {
     const picked = pickFlipReturnWallSlot({
       walls,
       occupiedWallIds,
       primaryWallId: input.primaryWallId,
       side: adjacent.side,
       label: adjacent.label,
+      kitchenShape: input.kitchenShape,
     });
     // Keep the detected corner even when the matching slot already has its own photo.
     if (!picked) continue;
     const slot = picked.wall;
     for (const [wallId, kind] of [[slot.id, picked.kind], [input.primaryWallId, picked.primaryKind]] as const) {
       if (!kind) continue;
+      const row = walls.find((entry) => entry.id === wallId);
+      // "Right Wall" cannot stay the name of a wall that turned out to be on the left.
+      const label = row && /^(?:left|right) wall$/i.test(row.label.trim()) && kind !== "back" ? `${kind === "left" ? "Left" : "Right"} Wall` : row?.label;
       await db
         .update(flipWalls)
-        .set({ kind, updatedAt: new Date() })
+        .set({ kind, ...(label ? { label } : {}), updatedAt: new Date() })
         .where(and(eq(flipWalls.id, wallId), eq(flipWalls.projectId, input.projectId)));
-      const row = walls.find((entry) => entry.id === wallId);
-      if (row) row.kind = kind;
+      if (row) {
+        row.kind = kind;
+        if (label) row.label = label;
+      }
     }
     await replaceWallDetection(db, {
       projectId: input.projectId,
@@ -828,10 +839,15 @@ async function loadProjectView(db: Database, project: typeof flipProjects.$infer
     wallConnections: storedLayout.wallConnections,
     walls,
   });
+  // Last guard: whatever was read or saved before, an L never shows, prices or designs a third wall.
+  const beyondShape = flipWallsBeyondShape(
+    walls.map((wall) => ({ id: wall.id, kind: wall.kind, label: wall.label, hasPhoto: wallPhotos.has(wall.id), items: itemsByWall.get(wall.id) ?? [] })),
+    storedLayout.kitchenShape,
+  );
   return {
     project: { ...projectView(project, intake), ...graph },
     walls: walls.map((wall) => {
-      const detection = detectionByWall.has(wall.id)
+      const detection = detectionByWall.has(wall.id) && !beyondShape.has(wall.id)
         ? flipDetectionView(
             detectionByWall.get(wall.id)!,
             itemsByWall.get(wall.id) ?? [],
@@ -1540,6 +1556,7 @@ export const flipMyKitchenRouter = router({
         z.object({
           projectId: z.number().int().positive(),
           wallId: z.number().int().positive(),
+          kitchenShape: flipKitchenShapeInput.optional(),
           ...flipIntakeFields,
         }),
       )
@@ -1576,6 +1593,9 @@ export const flipMyKitchenRouter = router({
         });
         const intake = resolveFlipIntake(storedIntake, input);
         await persistProjectIntake(db, project, intake);
+        const storedLayout = await loadStoredFlipLayout({ userId: project.userId, projectId: project.id });
+        const layout = resolveFlipStoredLayout(storedLayout, input);
+        if (layout.kitchenShape !== storedLayout.kitchenShape) await saveStoredFlipLayout(project.userId, project.id, layout);
         let prepared: FlipPreparedDetection;
         try {
           let response: Response;
@@ -1588,7 +1608,8 @@ export const flipMyKitchenRouter = router({
           const bytes = Buffer.from(await response.arrayBuffer());
           if (bytes.length === 0) throw new Error("The wall photo is empty.");
           const imageDataUrl = `data:${photo.mimeType || "image/jpeg"};base64,${bytes.toString("base64")}`;
-          const ai = await detectFlipWallWithAi({
+          const reading = await detectFlipWallWithAi({
+            kitchenShape: layout.kitchenShape,
             imageDataUrl,
             wallLabel: wall.label,
             wallKind: resolveFlipWallKind(wall.kind, wall.label),
@@ -1599,6 +1620,7 @@ export const flipMyKitchenRouter = router({
             imageWidth: photo.width,
             imageHeight: photo.height,
           });
+          const ai = { ...reading, adjacentWalls: flipReturnWallsForShape(reading.adjacentWalls ?? [], layout.kitchenShape) };
           prepared = buildFlipWallDetection(ai, {
             wallLengthIn: suppliedWallLength ?? undefined,
             suppliedCeilingHeightIn: projectCeiling,
@@ -1653,6 +1675,7 @@ export const flipMyKitchenRouter = router({
           primaryWallId: wall.id,
           photoId: photo.id,
           adjacentWalls: prepared.adjacentWalls,
+          kitchenShape: layout.kitchenShape,
         });
         const fresh = await ownedProject(db, ctx.user.id, project.id);
         const view = await loadProjectView(db, fresh);
@@ -2196,13 +2219,17 @@ export const flipMyKitchenRouter = router({
               })),
           });
         }
+        const beyondShape = flipWallsBeyondShape(
+          layoutWalls.map((wall) => ({ id: wall.id, kind: wall.kind, label: wall.label, hasPhoto: wallPhotoIdByWall.has(wall.id), items: wall.items })),
+          storedLayout.kitchenShape,
+        );
         const layout = buildFlipDesignerLayout({
           width,
           depth,
           ceilingHeightIn: ceiling,
           isAda: intake.isAda,
           flipIntake: intake,
-          walls: layoutWalls,
+          walls: layoutWalls.filter((wall) => !beyondShape.has(wall.id)),
           kitchenShape: storedLayout.kitchenShape,
           wallConnections: storedLayout.wallConnections,
         });

@@ -325,7 +325,19 @@ export function pickFlipReturnWallSlot<T extends { id: number; kind: string; lab
   primaryWallId: number;
   side: "left" | "right";
   label: string;
+  kitchenShape?: FlipKitchenShape | null;
 }): { wall: T; kind: "left" | "right" | null; primaryKind: "back" | null } | null {
+  if (input.kitchenShape === "l_shape") {
+    // An L has one other wall. Whatever it was called, that is the wall this corner turns into.
+    const others = sortedJoinableWalls(input.walls).filter((wall) => wall.id !== input.primaryWallId) as unknown as T[];
+    const kindOf = (wall: T) => resolveFlipWallKind(wall.kind, wall.label);
+    const other = others.find((wall) => input.occupiedWallIds.has(wall.id)) ?? others.find((wall) => kindOf(wall) !== "other") ?? others[0];
+    if (!other || input.occupiedWallIds.has(other.id)) return null;
+    const main = input.walls.find((entry) => entry.id === input.primaryWallId);
+    const mainKind = main ? kindOf(main) : null;
+    const turns = mainKind === "back" || mainKind === "other";
+    return { wall: other, kind: turns ? input.side : null, primaryKind: mainKind === "other" ? "back" : null };
+  }
   const label = input.label.trim().toLowerCase();
   const free = input.walls.filter((wall) => wall.id !== input.primaryWallId && !input.occupiedWallIds.has(wall.id));
   const named =
