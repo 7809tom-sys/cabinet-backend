@@ -59,6 +59,12 @@ export type FlipKitchenCalibrationInput = {
    */
   tapeConfirmed?: boolean;
   /**
+   * Set by photo detection when a wall came back with one default width for
+   * every cabinet while its boxes/fronts disagreed. Only those walls are
+   * reconciled from the detected box geometry instead of the numeric widths.
+   */
+  reconcileDefaultCabinetWidths?: boolean;
+  /**
    * When true, this wall meets another wall at an inside 90° L-corner.
    * Photo-estimated lengths may then include the 24 in perpendicular
    * base-cabinet return depth.
@@ -94,6 +100,8 @@ const FLIP_STANDARD_DISHWASHER_WIDTHS_IN = [18, 24] as const;
 export const FLIP_CATALOG_WALL_CABINET_HEIGHTS_IN = [12, 15, 18, 24, 30, 36, 42] as const;
 export const FLIP_CATALOG_BRIDGE_HEIGHTS_IN = [12, 15, 18] as const;
 export const FLIP_CATALOG_WALL_CABINET_WIDTHS_IN = [9, 12, 15, 18, 21, 24, 27, 30, 33, 36] as const;
+const FLIP_DETECTED_BASE_WIDTHS_IN = [9, 12, 15, 18, 21, 24, 27, 30, 33, 36, 39, 42, 48] as const;
+const FLIP_DETECTED_WALL_WIDTHS_IN = [9, 12, 15, 18, 21, 24, 27, 30, 33, 36, 39, 42] as const;
 const MIN_CATALOG_WALL_CABINET_WIDTH_IN = 9;
 const APPLIANCE_STANDARD_MATCH_TOLERANCE_IN = 2;
 const WINDOW_TRIM_CLEARANCE_IN = 2.5;
@@ -182,7 +190,7 @@ const PARTIAL_EDGE_BBOX_WIDTH = 0.12;
 const DOOR_OVERLAP_MIN_IN = 0.25;
 const DOOR_SHIFT_MIN_REMAIN_IN = 6;
 const UPPER_RECLASS_NOTE =
-  "An upper or over-appliance cabinet was lifted off the floor.";
+  "A floor-level upper cabinet was raised to the standard upper position.";
 const PANTRY_SNAP_NOTE =
   "Tall pantry width was snapped to a standard single-door 18 in or double-door 24/30/36 in width.";
 const WINDOW_TRIM_CLEARANCE_NOTE =
@@ -423,6 +431,34 @@ function isApplianceBridge(item: FlipPreparedItem, items: readonly FlipPreparedI
     }
     return overlapRatio(item, other) >= STACK_OVERLAP_MIN;
   });
+}
+
+/**
+ * A glass/tall hutch sitting on the counter is a wall-mounted cabinet in the
+ * item vocabulary, but it is not a standard 54-in upper. Do not lift it, pack
+ * it away from its detected bay, or snap its height to the upper catalog.
+ */
+function isCountertopHutch(
+  item: FlipPreparedItem,
+  items: readonly FlipPreparedItem[],
+): boolean {
+  if (item.kind !== "wall_cabinet" || !hasSize(item) || isLocked(item)) return false;
+  const height = item.heightIn ?? 0;
+  const bottom = item.bottomIn ?? 0;
+  if (height <= 36 || bottom < 30 || bottom >= UPPER_FLOOR_LIFT_BOTTOM_IN) return false;
+  const onBase = items.some(
+    (other) =>
+      other !== item &&
+      hasSize(other) &&
+      (other.kind === "base_cabinet" || other.kind === "tall_cabinet") &&
+      overlapWidth(item, other) >= Math.min(6, item.widthIn * 0.4),
+  );
+  if (!onBase) return false;
+  const text = `${item.label} ${item.notes ?? ""}`.toLowerCase();
+  return (
+    height > 40 ||
+    /\bhutch\b|hutch_|glass[- ]door|countertop|bar[- ]back|display cabinet/.test(text)
+  );
 }
 
 function standardBaseHeightIn(isAda: boolean): number {
@@ -1102,6 +1138,168 @@ function sinkOverlaps(items: readonly FlipPreparedItem[], cabinet: FlipPreparedI
   return items.some((item) => item.kind === "sink" && overlapRatio(cabinet, item) >= 0.25);
 }
 
+function flipDetectedFrontWidthFloorIn(item: FlipPreparedItem): number {
+  let doorWidthIn = 0;
+  let widestDrawerIn = 0;
+  for (const front of item.fronts) {
+    const widthIn = front.widthIn;
+    if (typeof widthIn !== "number" || !Number.isFinite(widthIn) || widthIn <= 0) continue;
+    if (front.kind === "door") doorWidthIn += widthIn;
+    else widestDrawerIn = Math.max(widestDrawerIn, widthIn);
+  }
+  return Math.max(doorWidthIn, widestDrawerIn);
+}
+
+type DetectedCabinetWidthChoice = {
+  item: FlipPreparedItem;
+  options: number[];
+  index: number;
+  originalWidthIn: number;
+};
+
+/**
+ * Photo-estimated walls used to trust the model's top-level widthIn field even
+ * when its own front boxes (mapped with the same homography) disagreed. Those
+ * fields are often a default like 30 in for every cabinet. Standardize from
+ * the detected box width, keep the measured fronts inside the box, and fit the
+ * base run to the wall instead of blindly rounding each cabinet independently.
+ */
+function standardizeDetectedCabinetWidths(
+  items: FlipPreparedItem[],
+  wallLengthIn: number,
+  notes: string[],
+): void {
+  const chooseWidth = (
+    item: FlipPreparedItem,
+    standards: readonly number[],
+  ): DetectedCabinetWidthChoice | null => {
+    if (!hasSize(item) || isLocked(item)) return null;
+    const minimumWidthIn = flipDetectedFrontWidthFloorIn(item);
+    const options = standards
+      .filter((width) => width + 0.001 >= minimumWidthIn)
+      .sort((a, b) => a - b);
+    if (options.length === 0) return null;
+    const originalWidthIn = item.widthIn;
+    const index = options.reduce(
+      (bestIndex, width, candidateIndex) =>
+        Math.abs(width - originalWidthIn) <
+        Math.abs(options[bestIndex]! - originalWidthIn) - 0.001
+          ? candidateIndex
+          : bestIndex,
+      0,
+    );
+    return { item, options, index, originalWidthIn };
+  };
+
+  let changed = false;
+  const wallCabinets = items.filter((item) => item.kind === "wall_cabinet");
+  for (const item of wallCabinets) {
+    if (!hasSize(item) || isLocked(item)) continue;
+    const minimumWidthIn = flipDetectedFrontWidthFloorIn(item);
+    let standards = FLIP_DETECTED_WALL_WIDTHS_IN.filter(
+      (width) => width + 0.001 >= minimumWidthIn,
+    );
+    if (standards.length === 0) continue;
+    if (isCountertopHutch(item, items) && item.leftIn != null) {
+      const fitting = standards.filter(
+        (width) => item.leftIn! + width <= wallLengthIn + 0.05,
+      );
+      if (fitting.length > 0) standards = fitting;
+    }
+    const nearest = standards.reduce((best, width) =>
+      Math.abs(width - item.widthIn) < Math.abs(best - item.widthIn) - 0.001 ? width : best,
+    );
+    if (Math.abs(nearest - item.widthIn) > 0.05) {
+      item.widthIn = nearest;
+      changed = true;
+    }
+  }
+
+  const baseRunKinds: readonly FlipItemKind[] = [
+    "base_cabinet",
+    "tall_cabinet",
+    "base_filler",
+    "end_panel",
+    "range",
+    "refrigerator",
+    "dishwasher",
+  ];
+  const run = items
+    .filter(
+      (item) =>
+        baseRunKinds.includes(item.kind) && hasSize(item) && isBaseRowPackItem(item, items),
+    )
+    .sort((a, b) => (a.leftIn ?? 0) - (b.leftIn ?? 0))
+    .filter((item): item is FlipPreparedItem & { leftIn: number; widthIn: number } => hasSize(item));
+  const runSet = new Set(run);
+  const baseChoices = items
+    .filter((item) => item.kind === "base_cabinet" && hasSize(item) && runSet.has(item))
+    .map((item) => chooseWidth(item, FLIP_DETECTED_BASE_WIDTHS_IN))
+    .filter((choice): choice is DetectedCabinetWidthChoice => choice != null);
+  const choiceByItem = new Map(baseChoices.map((choice) => [choice.item, choice]));
+  const fixedBaseWidthIn = run
+    .filter((item) => !choiceByItem.has(item))
+    .reduce((sum, item) => sum + item.widthIn, 0);
+  const doorWidthIn = items
+    .filter(
+      (item): item is FlipPreparedItem & { leftIn: number; widthIn: number } =>
+        item.kind === "door_opening" && hasSize(item) && item.leftIn < wallLengthIn,
+    )
+    .reduce((sum, item) => sum + Math.min(item.widthIn, wallLengthIn), 0);
+  const firstRunItem = run[0];
+  const startIn = firstRunItem
+    ? firstRunItem.leftIn < 2
+      ? 0
+      : firstRunItem.leftIn
+    : 0;
+  const capacityIn = wallLengthIn - startIn - doorWidthIn - fixedBaseWidthIn;
+  let chosenWidthIn = baseChoices.reduce(
+    (sum, choice) => sum + choice.options[choice.index]!,
+    0,
+  );
+
+  while (chosenWidthIn > capacityIn + 0.02) {
+    let nextChoice: DetectedCabinetWidthChoice | null = null;
+    let nextRatio = Number.POSITIVE_INFINITY;
+    let nextReduction = 0;
+    for (const choice of baseChoices) {
+      if (choice.index <= 0) continue;
+      const current = choice.options[choice.index]!;
+      const lower = choice.options[choice.index - 1]!;
+      const reduction = current - lower;
+      if (reduction <= 0) continue;
+      const currentCost = Math.abs(current - choice.originalWidthIn);
+      const lowerCost = Math.abs(lower - choice.originalWidthIn);
+      const ratio = (lowerCost - currentCost) / reduction;
+      if (
+        ratio < nextRatio - 0.001 ||
+        (Math.abs(ratio - nextRatio) <= 0.001 && reduction > nextReduction)
+      ) {
+        nextChoice = choice;
+        nextRatio = ratio;
+        nextReduction = reduction;
+      }
+    }
+    if (!nextChoice) break;
+    nextChoice.index -= 1;
+    chosenWidthIn -= nextChoice.options[nextChoice.index + 1]! - nextChoice.options[nextChoice.index]!;
+  }
+
+  for (const choice of baseChoices) {
+    const nextWidth = choice.options[choice.index]!;
+    if (Math.abs(nextWidth - (choice.item.widthIn ?? 0)) > 0.05) {
+      choice.item.widthIn = nextWidth;
+      changed = true;
+    }
+  }
+  if (changed) {
+    pushNote(
+      notes,
+      "Detected cabinet widths were rounded to standard catalog sizes from the detected boxes; door and drawer fronts were kept inside their cabinets.",
+    );
+  }
+}
+
 function snapCabinetsAndPanels(items: FlipPreparedItem[], notes: string[]): void {
   const windows = windowItems(items);
   for (const item of items) {
@@ -1226,6 +1424,7 @@ function packUpperRun(
       (item) =>
         (item.kind === "wall_cabinet" || item.kind === "wall_filler") &&
         hasSize(item) &&
+        !isCountertopHutch(item, items) &&
         !reservedItems.includes(item),
     )
     .sort((a, b) => (a.leftIn ?? 0) - (b.leftIn ?? 0));
@@ -1737,6 +1936,7 @@ function reclassifyAndLiftUpperCabinets(
   let changed = false;
   for (const item of items) {
     if (isLocked(item)) continue;
+    if (isCountertopHutch(item, items)) continue;
     const height = item.heightIn ?? 0;
     const labeledUpper = looksLikeUpperCabinetLabel(item) && height > 0 && height <= 36;
     const floorStandingBase =
@@ -2740,7 +2940,7 @@ export function enforceFlipCatalogWallCabinetSizes(
       }
     }
     const height = item.heightIn ?? 0;
-    if (height > 0) {
+    if (height > 0 && !isCountertopHutch(item, items)) {
       const bridge = isApplianceBridge(item, items) || isOverApplianceBridgeLabel(item);
       const standards = bridge ? FLIP_CATALOG_BRIDGE_HEIGHTS_IN : FLIP_CATALOG_WALL_CABINET_HEIGHTS_IN;
       const snappedHeight = nearestCatalogValue(height, standards);
@@ -3112,7 +3312,14 @@ function alignBaseAndWallCabinetSeams(items: FlipPreparedItem[], notes: string[]
   for (const base of bases) {
     if (!hasSize(base)) continue;
     const match = uppers.find((upper) => {
-      if (!hasSize(upper) || isApplianceBridge(upper, items) || isOverApplianceBridgeLabel(upper)) return false;
+      if (
+        !hasSize(upper) ||
+        isCountertopHutch(upper, items) ||
+        isApplianceBridge(upper, items) ||
+        isOverApplianceBridgeLabel(upper)
+      ) {
+        return false;
+      }
       const overlap = overlapWidth(base, upper);
       return overlap >= Math.min(base.widthIn, upper.widthIn) * 0.7;
     });
@@ -3212,6 +3419,9 @@ export function calibrateFlipKitchenDetection(
   lockApplianceStacks(locks, notes);
   lockOutOfRangeDishwashers(items, wallLengthIn, notes);
   items = mergePairedUpperDoors(items, notes);
+  if (!tapeConfirmed && input.reconcileDefaultCabinetWidths === true) {
+    standardizeDetectedCabinetWidths(items, wallLengthIn, notes);
+  }
   snapCabinetsAndPanels(items, notes);
   items = restoreNarrowUpperBesideCornerUpper(items, notes, wallLengthIn, input.wallHeightIn);
   wallLengthIn = expandPhotoEstimatedWallLength(items, wallLengthIn, tapeConfirmed, notes);

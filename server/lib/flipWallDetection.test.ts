@@ -1456,3 +1456,215 @@ describe("Flip item confinement to its wall plane", () => {
     expect(layout.adjacentWalls[0]?.notes.join(" ")).toContain("outside the right return wall plane");
   });
 });
+
+describe("Flip My Kitchen photo-estimated default cabinet widths (project 60013)", () => {
+  const wall = {
+    corners: [
+      [0.06, 0.08],
+      [0.94, 0.08],
+      [0.94, 0.64],
+      [0.06, 0.64],
+    ],
+    ceilingHeightIn: 96,
+    ceilingConfidence: 0.8,
+    wallConfidence: 0.95,
+    notes: ["Wall length estimated from the photo at 160 in."],
+    estimatedWallLengthIn: 160,
+  };
+
+  const frontBox = (
+    parentBbox: readonly number[],
+    offsetX: number,
+    widthIn: number,
+    topIn: number,
+    heightIn: number,
+  ) => [
+    parentBbox[0]! + offsetX,
+    0.08 + (topIn / 96) * 0.56,
+    (widthIn / 160) * 0.88,
+    (heightIn / 96) * 0.56,
+  ];
+
+  const front = (
+    kind: "door" | "drawer_front",
+    label: string,
+    bbox: number[],
+  ) => ({
+    kind,
+    label,
+    bbox,
+    confidence: 0.97,
+    needsInput: false,
+    needsInputReason: "",
+  });
+
+  const cabinet = (
+    kind: "base_cabinet" | "wall_cabinet",
+    label: string,
+    bbox: number[],
+    widthIn: number,
+    heightIn: number,
+    bottomIn: number,
+    fronts: ReturnType<typeof front>[],
+    notes: string,
+  ) => ({
+    kind,
+    label,
+    bbox,
+    confidence: 0.98,
+    needsInput: false,
+    needsInputReason: "",
+    fronts,
+    notes,
+    leftIn: 5,
+    widthIn,
+    heightIn,
+    bottomIn,
+  });
+
+  it("uses the detected boxes and fronts when all seven cabinet widths default to 30, then keeps hutch height and position", () => {
+    const hutchLeftBbox = [0.063, 0.093, 0.205, 0.322];
+    const base1Bbox = [0.063, 0.415, 0.208, 0.246];
+    const base2Bbox = [0.271, 0.415, 0.141, 0.231];
+    const base3Bbox = [0.412, 0.415, 0.137, 0.211];
+    const hutchRightBbox = [0.748, 0.116, 0.194, 0.285];
+    const base4Bbox = [0.549, 0.407, 0.248, 0.21];
+    const base5Bbox = [0.797, 0.404, 0.146, 0.2];
+
+    const result = {
+      wall,
+      items: [
+        cabinet(
+          "wall_cabinet",
+          "hutch_left",
+          hutchLeftBbox,
+          30,
+          48,
+          34.5,
+          [
+            front("door", "left door", frontBox(hutchLeftBbox, 0.01, 15.091, 4.5, 47.657)),
+            front("door", "right door", frontBox(hutchLeftBbox, 0.098, 15.091, 4.5, 47.657)),
+          ],
+          "Glass-door hutch cabinet sitting on countertop.",
+        ),
+        cabinet(
+          "base_cabinet",
+          "base_1",
+          base1Bbox,
+          30,
+          34.5,
+          0,
+          [
+            front("drawer_front", "top drawer", frontBox(base1Bbox, 0.01, 31.455, 58, 6.514)),
+            front("door", "left door", frontBox(base1Bbox, 0.01, 15.455, 66, 29.829)),
+            front("door", "right door", frontBox(base1Bbox, 0.1, 15.455, 66, 29.829)),
+          ],
+          "Two-door base cabinet with one top drawer.",
+        ),
+        cabinet(
+          "base_cabinet",
+          "base_2",
+          base2Bbox,
+          30,
+          34.5,
+          0,
+          [
+            front("drawer_front", "top drawer", frontBox(base2Bbox, 0.005, 23.636, 58, 6.514)),
+            front("door", "left door", frontBox(base2Bbox, 0.004, 11.636, 66, 28.457)),
+            front("door", "right door", frontBox(base2Bbox, 0.072, 11.636, 66, 28.457)),
+          ],
+          "Two-door base cabinet with one top drawer.",
+        ),
+        cabinet(
+          "base_cabinet",
+          "base_3",
+          base3Bbox,
+          30,
+          34.5,
+          0,
+          [
+            front("drawer_front", "top drawer", frontBox(base3Bbox, 0.005, 22.727, 58, 6)),
+            front("door", "left door", frontBox(base3Bbox, 0.004, 11.091, 66, 25.543)),
+            front("door", "right door", frontBox(base3Bbox, 0.07, 11.091, 66, 25.543)),
+          ],
+          "Two-door base cabinet with one top drawer.",
+        ),
+        cabinet(
+          "wall_cabinet",
+          "hutch_right",
+          hutchRightBbox,
+          30,
+          48,
+          34.5,
+          [
+            front("door", "left door", frontBox(hutchRightBbox, 0.01, 14.364, 8, 42)),
+            front("door", "right door", frontBox(hutchRightBbox, 0.094, 14.364, 8, 42)),
+          ],
+          "Glass-door hutch cabinet sitting on countertop.",
+        ),
+        cabinet(
+          "base_cabinet",
+          "base_4",
+          base4Bbox,
+          30,
+          34.5,
+          0,
+          [
+            front("drawer_front", "top drawer", frontBox(base4Bbox, 0.005, 42.364, 58, 6)),
+            front("door", "left door", frontBox(base4Bbox, 0.01, 20.909, 66, 25.371)),
+            front("door", "right door", frontBox(base4Bbox, 0.129, 20.909, 66, 25.371)),
+          ],
+          "Two-door base cabinet with one top drawer, under right hutch.",
+        ),
+        cabinet(
+          "base_cabinet",
+          "base_5",
+          base5Bbox,
+          30,
+          34.5,
+          0,
+          [
+            front("drawer_front", "top drawer", frontBox(base5Bbox, 0.005, 24, 58, 5.486)),
+            front("drawer_front", "middle drawer", frontBox(base5Bbox, 0.005, 24, 64, 11.143)),
+            front("drawer_front", "bottom drawer", frontBox(base5Bbox, 0.005, 24, 76, 14.057)),
+          ],
+          "Three-drawer base stack at far right.",
+        ),
+      ],
+    } as unknown as Parameters<typeof buildFlipWallDetection>[0];
+
+    const layout = buildFlipWallDetection(result, {
+      suppliedCeilingHeightIn: 96,
+      tapeConfirmed: false,
+    });
+    const byLabel = Object.fromEntries(layout.items.map((item) => [item.label, item]));
+    const widths = Object.fromEntries(layout.items.map((item) => [item.label, item.widthIn]));
+    expect(widths).toMatchObject({
+      hutch_left: 36,
+      base_1: 36,
+      base_2: 24,
+      base_3: 24,
+      hutch_right: 33,
+      base_4: 48,
+      base_5: 27,
+    });
+    expect(new Set(layout.items.map((item) => item.widthIn)).size).toBeGreaterThan(1);
+
+    for (const item of layout.items) {
+      expect(item.widthIn).not.toBeNull();
+      expect(item.heightIn).not.toBeNull();
+      for (const panel of item.fronts) {
+        expect(panel.widthIn ?? 0).toBeLessThanOrEqual((item.widthIn ?? 0) + 0.001);
+        expect(panel.heightIn ?? 0).toBeLessThanOrEqual((item.heightIn ?? 0) + 0.001);
+      }
+    }
+
+    expect(byLabel.hutch_left?.heightIn).toBe(48);
+    expect(byLabel.hutch_left?.bottomIn).toBe(34.5);
+    expect(byLabel.hutch_right?.heightIn).toBe(48);
+    expect(byLabel.hutch_right?.bottomIn).toBe(34.5);
+    expect(layout.notes.join(" ")).not.toContain("lifted off the floor");
+    expect(layout.notes.join(" ")).not.toContain("over-appliance cabinet");
+    expect(layout.notes.join(" ")).toContain("Detected cabinet widths were rounded");
+  });
+});

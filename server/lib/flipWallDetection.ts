@@ -326,6 +326,8 @@ Rules:
 - Corner-base deduction: a DCW24 beside a W12 means the base underneath is a 36 in Lazy Susan / Easy Reach (LS36 / ER36). A DCW24 beside a W9 means the base underneath is a 33 in Lazy Susan / Easy Reach (LS33 / ER33). If a 90° inside-corner base is uncertain and no appliance sits closer than 33 in, default to a 36 in LS36 / ER36. If an appliance is closer than 33 in, the corner base is a Blind Corner (BBC).
 - Base cabinets line up with the wall cabinets above them, and wall cabinets line up with the bases below. Use that vertical seam alignment to cross-check widths.
 - A two-door cabinet is one cabinet with two door fronts. Do not split a two-door cabinet into two single-door cabinets.
+- Count whole cabinet bodies, not every vertical line. A continuous double-door base with a top row of two drawers is ONE base_cabinet with two doors and two drawer fronts; do not split it into two base items. Do not give every cabinet the same default width such as 30 in: a cabinet's widthIn is its full outside frame width, must match its photo box, and must contain all its fronts. A single raised-panel door is ONE door front even if it has a center panel line; never copy one door into two front boxes. Two drawers side by side need TWO front boxes; one wide drawer with a single pull is ONE. Look for the center gap and separate pulls.
+- A glass-door hutch sitting on a countertop is a wall_cabinet that keeps its real bottom and height (for example, bottom around 34 in and height around 48 in). Do not lift it to 54 in or call it an 18 in wall cabinet.
 - Tall pantry widths: a single-door tall pantry is 18 in. A double-door tall pantry is 24 in or a standard wider 24, 30 or 36 in. Never return a 9 in tall pantry or a narrow filler width for a pantry. There is no 9 in tall pantry.
 - Window trim clearance: leave 2 to 3 in of trim or sill clearance on each side of a window opening between the window and the adjacent upper cabinets. Never cram an upper cabinet flush against window trim.
 - Upper-run continuity: inspect the full upper run between the refrigerator, window and range. Do not miss a narrow 12 to 18 in wall cabinet over a narrow base between a dishwasher or window and a refrigerator or range.
@@ -1105,8 +1107,64 @@ function buildPreparedFlipWallPlane(
   let wallConfidence = clamp01(ai.wall.wallConfidence);
   if (usedFallbackQuad || homography == null) wallConfidence = Math.min(wallConfidence, 0.4);
 
-  const items: FlipPreparedItem[] = [];
   const cappedItems = ai.items.slice(0, MAX_FLIP_ITEMS_PER_WALL);
+  const reconcileDetectedCabinetWidths = (() => {
+    if (!estimatedFromPhoto || !homography) return false;
+    const cabinets = cappedItems.flatMap((raw) => {
+      const kind = sanitizeKind(raw.kind);
+      if (kind !== "base_cabinet" && kind !== "wall_cabinet") return [];
+      if (
+        typeof raw.widthIn !== "number" ||
+        !Number.isFinite(raw.widthIn) ||
+        raw.widthIn <= 0 ||
+        typeof raw.heightIn !== "number" ||
+        !Number.isFinite(raw.heightIn) ||
+        raw.heightIn <= 0
+      ) {
+        return [];
+      }
+      const bbox = sanitizeBbox(raw.bbox);
+      const mappedBox = bbox
+        ? mapBoxToWall(bbox, homography, wallLengthIn, wallHeightIn, {
+            clampHorizontal: true,
+          })
+        : null;
+      if (!mappedBox) return [];
+      const fronts = (raw.fronts ?? []).flatMap((front) => {
+        const frontBbox = sanitizeBbox(front.bbox);
+        const mappedFront = frontBbox
+          ? mapBoxToWall(frontBbox, homography, wallLengthIn, wallHeightIn, {
+              clampHorizontal: true,
+            })
+          : null;
+        return mappedFront ? [mappedFront] : [];
+      });
+      return [
+        {
+          widthIn: raw.widthIn,
+          heightIn: raw.heightIn,
+          boxWidthIn: mappedBox.widthIn,
+          fronts,
+        },
+      ];
+    });
+    if (cabinets.length < 3) return false;
+    const aiWidths = cabinets.map((cabinet) => cabinet.widthIn);
+    const uniformWidthIn = aiWidths[0]!;
+    if (Math.max(...aiWidths) - Math.min(...aiWidths) > 0.25) return false;
+    const boxWidths = cabinets.map((cabinet) => cabinet.boxWidthIn);
+    if (Math.max(...boxWidths) - Math.min(...boxWidths) <= Math.max(6, uniformWidthIn * 0.2)) {
+      return false;
+    }
+    return cabinets.some((cabinet) =>
+      cabinet.fronts.some(
+        (front) =>
+          front.widthIn > cabinet.widthIn + 0.25 || front.heightIn > cabinet.heightIn + 0.25,
+      ),
+    );
+  })();
+
+  const items: FlipPreparedItem[] = [];
   for (let index = 0; index < cappedItems.length; index += 1) {
     const raw = cappedItems[index]!;
     const kind = sanitizeKind(raw.kind);
@@ -1114,13 +1172,25 @@ function buildPreparedFlipWallPlane(
     const rawKindToken = raw.kind.trim().toLowerCase().replace(/[\s-]+/g, "_");
     const mappedFromPhoto = estimatedFromPhoto ? mappedBoxFromAiInches(raw) : null;
     const openingKind = kind === "door_opening" || kind === "window";
-    const mapped =
-      mappedFromPhoto ??
-      (homography && bbox
+    const mappedFromBox =
+      homography && bbox
         ? mapBoxToWall(bbox, homography, wallLengthIn, wallHeightIn, {
             clampHorizontal: !openingKind,
           })
-        : null);
+        : null;
+    // Some photo-estimated detections return the same default width for every
+    // cabinet while the detected boxes and fronts clearly disagree. For those
+    // walls, use the box mapping for cabinet left/width too, preserving the
+    // model's vertical estimates.
+    const mapped: FlipMappedBox | null =
+      reconcileDetectedCabinetWidths && FLIP_CABINET_KINDS.includes(kind) && mappedFromBox
+        ? {
+            leftIn: mappedFromBox.leftIn,
+            widthIn: mappedFromBox.widthIn,
+            heightIn: mappedFromPhoto?.heightIn ?? mappedFromBox.heightIn,
+            bottomIn: mappedFromPhoto?.bottomIn ?? mappedFromBox.bottomIn,
+          }
+        : mappedFromPhoto ?? mappedFromBox;
     let needsInput = Boolean(raw.needsInput) || kind === "unknown";
     let needsInputReason = sanitizeText(raw.needsInputReason, 500);
     if (mapped == null) {
@@ -1239,6 +1309,7 @@ function buildPreparedFlipWallPlane(
     isAda: input.isAda === true,
     tapeConfirmed: !photoEstimated,
     insideCorner90: input.insideCorner90 === true,
+    reconcileDefaultCabinetWidths: reconcileDetectedCabinetWidths,
   });
   notes.push(...calibrated.notes);
   if (input.isAda === true && !notes.includes(FLIP_ADA_NOTICE)) {
