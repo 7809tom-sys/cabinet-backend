@@ -1,5 +1,15 @@
 import type { SocialPostPlan, SocialQuestionInfo, SocialSettings } from "./socialPosts";
 
+export type SocialPageStored = { pageId: string; pageName: string; tokenEnc: string; instagramId: string | null; instagramName: string | null };
+export type SocialConnectionStored = {
+  appId?: string;
+  secretEnc?: string;
+  page?: SocialPageStored & { connectedAt: string };
+  choices?: SocialPageStored[];
+  /** When automatic posting was turned on. Null is off. */
+  autoSince?: string | null;
+};
+
 export const AFFILIATE_RESOURCE_TYPES = ["script", "guide", "video", "pdf", "social", "link"] as const;
 export type AffiliateResourceType = (typeof AFFILIATE_RESOURCE_TYPES)[number];
 
@@ -20,6 +30,8 @@ export type AffiliateResourceMeta = {
   socialOwner?: string;
   /** The Old Guys page links and posting pace, on one hidden settings row. */
   socialSettings?: Partial<SocialSettings>;
+  /** Facebook and Instagram sign-in, on its own hidden row. Secrets are encrypted. */
+  socialConnection?: SocialConnectionStored;
 };
 
 export const SCRIPT_SITUATIONS = [
