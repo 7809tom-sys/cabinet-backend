@@ -20,37 +20,40 @@ export async function loadCodeEquivalenceGroups(db: Db, options?: { force?: bool
   const now = Date.now();
   if (!options?.force && cache && now - cache.builtAt < CACHE_TTL_MS) return cache.groups;
   const links: CodeAliasLink[] = [];
-  const masterRows = await db
-    .select({ aliasCode: skuMasterAliases.aliasCode, masterCode: skuMasterAliases.masterCode })
-    .from(skuMasterAliases)
-    .where(eq(skuMasterAliases.conflictStatus, "ok"));
+  // Four independent reads, so they share one round trip of waiting. The last
+  // is explicit two-way equivalences (ERB36 <-> BER36): undirected by
+  // definition; neither side is retired or re-coded.
+  const [masterRows, cabinetAliasRows, altRows, equivalenceRows] = await Promise.all([
+    db
+      .select({ aliasCode: skuMasterAliases.aliasCode, masterCode: skuMasterAliases.masterCode })
+      .from(skuMasterAliases)
+      .where(eq(skuMasterAliases.conflictStatus, "ok")),
+    db
+      .select({ aliasCode: cabinetAliases.alias, masterCode: cabinets.masterCode })
+      .from(cabinetAliases)
+      .innerJoin(cabinets, eq(cabinets.id, cabinetAliases.cabinetId))
+      .where(ne(cabinets.conflictStatus, "conflict")),
+    db
+      .select({ masterCode: cabinets.masterCode, alt1: cabinets.altSku1, alt2: cabinets.altSku2, alt3: cabinets.altSku3 })
+      .from(cabinets)
+      .where(and(
+        ne(cabinets.conflictStatus, "conflict"),
+        sql`${cabinets.masterCode} NOT LIKE 'ARCHIVE-%'`,
+        or(isNotNull(cabinets.altSku1), isNotNull(cabinets.altSku2), isNotNull(cabinets.altSku3))!,
+      )),
+    db
+      .select({ aliasCode: cabinetCodeEquivalences.codeA, masterCode: cabinetCodeEquivalences.codeB })
+      .from(cabinetCodeEquivalences)
+      .where(eq(cabinetCodeEquivalences.isActive, true)),
+  ]);
   for (const row of masterRows) links.push(row);
-  const cabinetAliasRows = await db
-    .select({ aliasCode: cabinetAliases.alias, masterCode: cabinets.masterCode })
-    .from(cabinetAliases)
-    .innerJoin(cabinets, eq(cabinets.id, cabinetAliases.cabinetId))
-    .where(ne(cabinets.conflictStatus, "conflict"));
   for (const row of cabinetAliasRows) links.push(row);
-  const altRows = await db
-    .select({ masterCode: cabinets.masterCode, alt1: cabinets.altSku1, alt2: cabinets.altSku2, alt3: cabinets.altSku3 })
-    .from(cabinets)
-    .where(and(
-      ne(cabinets.conflictStatus, "conflict"),
-      sql`${cabinets.masterCode} NOT LIKE 'ARCHIVE-%'`,
-      or(isNotNull(cabinets.altSku1), isNotNull(cabinets.altSku2), isNotNull(cabinets.altSku3))!,
-    ));
   for (const row of altRows) {
     for (const alt of [row.alt1, row.alt2, row.alt3]) {
       const aliasCode = alt?.trim();
       if (aliasCode) links.push({ aliasCode, masterCode: row.masterCode });
     }
   }
-  // Explicit two-way equivalences (ERB36 <-> BER36). These are undirected by
-  // definition; neither side is retired or re-coded.
-  const equivalenceRows = await db
-    .select({ aliasCode: cabinetCodeEquivalences.codeA, masterCode: cabinetCodeEquivalences.codeB })
-    .from(cabinetCodeEquivalences)
-    .where(eq(cabinetCodeEquivalences.isActive, true));
   for (const row of equivalenceRows) links.push(row);
   const groups = new CodeEquivalenceGroups().addLinks(links);
   cache = { builtAt: now, groups, linkCount: links.length };

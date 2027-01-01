@@ -1101,40 +1101,52 @@ export const designRouter = router({
         if (!masterCodeByRequestedId.has(cabinetId)) masterCodeByRequestedId.set(cabinetId, masterCode);
       }
       const requestedCodes = Array.from(new Set(Array.from(masterCodeByRequestedId.values())));
-      const approvedMasterAliases = requestedCodes.length > 0
-        ? await db
+      const approvedMasterAliasesPromise = requestedCodes.length > 0
+        ? db
           .select({ aliasCode: skuMasterAliases.aliasCode, masterCode: skuMasterAliases.masterCode })
           .from(skuMasterAliases)
           .where(and(
             inArray(skuMasterAliases.aliasCode, requestedCodes),
             eq(skuMasterAliases.conflictStatus, "ok"),
           ))
-        : [];
+        : Promise.resolve([]);
       // Cabinet aliases are another explicit catalog authority: e.g. the
       // verified legacy WR3624 alias resolves to current supplier master
       // WR3624(W362424). Treat it exactly like an approved SKU-master alias,
       // never as a fuzzy code or dimension match.
       const aliasCanon = sql<string>`UPPER(REPLACE(REPLACE(REPLACE(${cabinetAliases.alias}, '-', ''), ' ', ''), '_', ''))`;
       const normalizedRequestedCodes = Array.from(new Set(requestedCodes.map((code) => normalizedDesignPriceCode(code)).filter(Boolean)));
-      const approvedCabinetAliases = normalizedRequestedCodes.length > 0
-        ? await db
+      const approvedCabinetAliasesPromise = normalizedRequestedCodes.length > 0
+        ? db
           .select({ aliasCode: cabinetAliases.alias, masterCode: cabinets.masterCode })
           .from(cabinetAliases)
           .innerJoin(cabinets, eq(cabinets.id, cabinetAliases.cabinetId))
           .where(and(
             inArray(aliasCanon, normalizedRequestedCodes),
           ))
-        : [];
+        : Promise.resolve([]);
+      // None of these reads depends on another, so they wait together.
+      const [approvedMasterAliases, approvedCabinetAliases, equivalence] = await Promise.all([
+        approvedMasterAliasesPromise,
+        approvedCabinetAliasesPromise,
+        loadCodeEquivalenceGroups(db),
+      ]);
+      const requestedCodesByNormalized = new Map<string, string[]>();
+      for (const code of requestedCodes) {
+        const normalized = normalizedDesignPriceCode(code);
+        const codes = requestedCodesByNormalized.get(normalized);
+        if (codes) codes.push(code);
+        else requestedCodesByNormalized.set(normalized, [code]);
+      }
       const canonicalCodeByAlias = new Map<string, string>();
       for (const alias of approvedMasterAliases) canonicalCodeByAlias.set(alias.aliasCode, alias.masterCode);
       for (const alias of approvedCabinetAliases) {
-        const normalizedAlias = normalizedDesignPriceCode(alias.aliasCode);
-        for (const requestedCode of requestedCodes) {
+        for (const requestedCode of requestedCodesByNormalized.get(normalizedDesignPriceCode(alias.aliasCode)) ?? []) {
           // An approved SKU-master alias is a direct catalog truth mapping. A
           // legacy cabinet-alias record can be useful only when that primary
           // mapping is absent; it must never overwrite the approved master with
           // a retired/inactive cabinet code that happens to use the same alias.
-          if (normalizedDesignPriceCode(requestedCode) === normalizedAlias && !canonicalCodeByAlias.has(requestedCode)) {
+          if (!canonicalCodeByAlias.has(requestedCode)) {
             canonicalCodeByAlias.set(requestedCode, alias.masterCode);
           }
         }
@@ -1146,7 +1158,6 @@ export const designRouter = router({
       // group member with a published price on this line is used. If no member
       // is priced here, nothing is returned and the Part 1 missing-price flag
       // fires on the client. No price, code, or geometry is invented.
-      const equivalence = await loadCodeEquivalenceGroups(db);
       const sourceCodesForRequested = (code: string): string[] => Array.from(new Set([
         code,
         ...(canonicalCodeByAlias.get(code) ? [canonicalCodeByAlias.get(code)!] : []),
@@ -1186,22 +1197,31 @@ export const designRouter = router({
         cabinetIdsByMasterCode.set(cabinet.masterCode, ids);
         masterCodeByCabinetId.set(cabinet.id, cabinet.masterCode);
       }
+      // The Designer can ask for a whole line (up to 2000 cabinets) at once.
+      // Index candidates by group: comparing every cabinet with every candidate
+      // takes millions of steps and stalls every other request on the server.
+      const cabinetIdsByGroup = new Map<string, number[]>();
+      for (const cabinet of candidateCabinets) {
+        const groupId = equivalence.groupId(cabinet.masterCode);
+        if (groupId == null) continue;
+        const ids = cabinetIdsByGroup.get(groupId);
+        if (ids) ids.push(cabinet.id);
+        else cabinetIdsByGroup.set(groupId, [cabinet.id]);
+      }
       const candidateIdsByRequestedId = new Map<number, number[]>();
       for (const requestedId of requestedCabinetIds) {
         const requestedCode = masterCodeByRequestedId.get(requestedId);
         if (!requestedCode) continue;
-        const ids = new Set<number>();
         const canonical = canonicalCodeByAlias.get(requestedCode);
+        const requestedGroupId = equivalence.groupId(requestedCode);
         // Admit candidates by equivalence-group membership rather than exact
         // spelling so punctuation/leading-zero variants (BT09 vs BT9) and
         // reversed codes (ERB36 vs BER36) are all considered for this line.
-        for (const cabinet of candidateCabinets) {
-          if (cabinet.masterCode === requestedCode
-            || (canonical != null && cabinet.masterCode === canonical)
-            || equivalence.sameGroup(cabinet.masterCode, requestedCode)) {
-            ids.add(cabinet.id);
-          }
-        }
+        const ids = new Set<number>([
+          ...(cabinetIdsByMasterCode.get(requestedCode) ?? []),
+          ...(canonical != null ? cabinetIdsByMasterCode.get(canonical) ?? [] : []),
+          ...(requestedGroupId != null ? cabinetIdsByGroup.get(requestedGroupId) ?? [] : []),
+        ]);
         candidateIdsByRequestedId.set(requestedId, Array.from(ids));
       }
       const candidateCabinetIds = Array.from(new Set(Array.from(candidateIdsByRequestedId.values()).flat()));
@@ -1231,7 +1251,7 @@ export const designRouter = router({
         conditions.push(eq(distributorSkus.distributorId, input.distributorId));
       }
 
-      const rows = await db
+      const rowsPromise = db
         .select({
           cabinetId: distributorSkus.cabinetId,
           styleId: distributorSkus.styleId,
@@ -1260,7 +1280,11 @@ export const designRouter = router({
       // it must return under the requested id for the saved design's price map.
       // Affiliate storefronts choose the lowest Old Guys Cabinetry cost so the later
       // tier price matches the owner estimator.
-      const affiliatePricing = await loadAffiliateStorefrontPricing(input.affiliateSlug);
+      const [rows, affiliatePricing, ps] = await Promise.all([
+        rowsPromise,
+        loadAffiliateStorefrontPricing(input.affiliateSlug),
+        getPricingSettingsForViewer(ctx.user),
+      ]);
       const best = new Map<string, { requestedCabinetId: number; row: (typeof rows)[number]; exact: boolean }>();
       for (const r of rows) {
         const requestedIds = requestedIdsBySourcePair.get(`${r.cabinetId}:${r.styleId}`) ?? [];
@@ -1287,7 +1311,6 @@ export const designRouter = router({
       // returned line is already available + published and must resolve from a
       // verified cost/list basis through the saved tier markup; never bypass
       // this resolver with stale stored columns.
-      const ps = await getPricingSettingsForViewer(ctx.user);
       return Array.from(best.values()).map(({ requestedCabinetId, row, exact }) => {
         const sourceCostCents = dollarsToCents(row.yourCost);
         const affiliateSale = affiliatePricing && sourceCostCents != null && sourceCostCents > 0

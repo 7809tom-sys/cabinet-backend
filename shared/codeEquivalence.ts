@@ -35,6 +35,8 @@ export class CodeEquivalenceGroups {
   private parent = new Map<string, string>();
   /** Original spellings seen for each normalized key, first spelling wins. */
   private spellings = new Map<string, Set<string>>();
+  /** Root -> member keys. Built on first read, dropped whenever a code or link is added. */
+  private membersByRoot: Map<string, string[]> | null = null;
   private find(key: string): string {
     let root = key;
     while (this.parent.get(root) !== undefined && this.parent.get(root) !== root) root = this.parent.get(root)!;
@@ -50,7 +52,10 @@ export class CodeEquivalenceGroups {
   private ensure(code: string): string {
     const key = normalizedEquivalenceCode(code);
     if (!key) return key;
-    if (!this.parent.has(key)) this.parent.set(key, key);
+    if (!this.parent.has(key)) {
+      this.parent.set(key, key);
+      this.membersByRoot = null;
+    }
     const seen = this.spellings.get(key) ?? new Set<string>();
     seen.add(code.trim());
     this.spellings.set(key, seen);
@@ -67,7 +72,10 @@ export class CodeEquivalenceGroups {
     if (!ka || !kb || ka === kb) return this;
     const ra = this.find(ka);
     const rb = this.find(kb);
-    if (ra !== rb) this.parent.set(ra, rb);
+    if (ra !== rb) {
+      this.parent.set(ra, rb);
+      this.membersByRoot = null;
+    }
     return this;
   }
   addLinks(links: readonly CodeAliasLink[]): this {
@@ -79,12 +87,30 @@ export class CodeEquivalenceGroups {
     const key = normalizedEquivalenceCode(code);
     if (!key) return [];
     if (!this.parent.has(key)) return [key];
-    const root = this.find(key);
-    const out: string[] = [];
-    this.parent.forEach((_, candidate) => {
-      if (this.find(candidate) === root) out.push(candidate);
-    });
-    return out.sort();
+    return [...(this.members().get(this.find(key)) ?? [key])];
+  }
+  private members(): Map<string, string[]> {
+    if (this.membersByRoot) return this.membersByRoot;
+    const byRoot = new Map<string, string[]>();
+    for (const key of Array.from(this.parent.keys())) {
+      const root = this.find(key);
+      const bucket = byRoot.get(root);
+      if (bucket) bucket.push(key);
+      else byRoot.set(root, [key]);
+    }
+    byRoot.forEach((bucket) => bucket.sort());
+    this.membersByRoot = byRoot;
+    return byRoot;
+  }
+  /**
+   * One id per group, null for a blank code. Two codes share an id exactly when
+   * `sameGroup` is true, so callers can index a long list instead of comparing
+   * every pair.
+   */
+  groupId(code: string): string | null {
+    const key = normalizedEquivalenceCode(code);
+    if (!key) return null;
+    return this.parent.has(key) ? this.find(key) : key;
   }
   /** Every original spelling across the group (useful for SQL `IN (...)`). */
   groupSpellings(code: string): string[] {
