@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { CATALOG_TAGS, servePublicCatalog } from "../lib/publicCatalogCache";
 import { inArray, and, eq, desc, asc, isNotNull, ne, or } from "drizzle-orm";
 import { router, publicProcedure, protectedProcedure } from "../_core/trpc";
 import { getDb } from "../db";
@@ -224,6 +225,16 @@ export const surfacesRouter = router({
       const db = await getDb();
       if (!db) return [] as Array<Record<string, unknown>>;
       await guardAffiliateFeature(db, { role: ctx.user?.role, slug: input.affiliateSlug, feature: "pelican_catalog" });
+      // The list and its prices are the same for every viewer of one store, so it
+      // shares the catalog cache (one minute, cleared by catalog edits). The
+      // store's access check above still runs on every request.
+      return servePublicCatalog({
+      procedure: "surfaces.recommended",
+      ctx,
+      input,
+      tags: [CATALOG_TAGS.pelican],
+      fallback: [],
+      load: async () => {
       const map = await loadMarkupMap(db);
       const rows = await db
         .select()
@@ -285,6 +296,8 @@ export const surfacesRouter = router({
               : pelicanDesignerRole(r) === input.role)
         .filter((r) => isBathroomCatalogRole(input.role) || input.role === "vanity-sink" || input.role === "vanity-faucet" || input.role === "pot-filler" ? true : isPelicanDesignerSelectable(r));
       return recommendations.slice(0, input.limit);
+      },
+      });
     }),
 
   // Fetch full product records (with sell price) for a set of ids — used by the wizard summary.
