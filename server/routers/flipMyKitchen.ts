@@ -120,6 +120,7 @@ import {
   saveStoredFlipIntake,
 } from "../lib/flipIntakeStore";
 import { buildFlipDesignSuggestions } from "../lib/flipDesignSuggestions";
+import { flipQuoteForViewer } from "../lib/flipQuotePrivacy";
 import {
   loadFlipPricingConfig,
   saveFlipPricingConfig,
@@ -1407,7 +1408,7 @@ export const flipMyKitchenRouter = router({
         const project = await ownedProject(db, ctx.user.id, input.id);
         const view = await loadProjectView(db, project);
         const pricing = await resolveFlipQuotePricingForViewer(ctx.user, input.pricingTier);
-        const quote = buildFlipSideBySideQuote({
+        const quote = flipQuoteForViewer(buildFlipSideBySideQuote({
           projectId: project.id,
           name: project.name,
           ceilingHeightIn: view.project.ceilingHeightIn,
@@ -1421,7 +1422,7 @@ export const flipMyKitchenRouter = router({
           pricingConfig: pricing.pricingConfig,
           kitchenShape: view.project.kitchenShape,
           wallConnections: view.project.wallConnections,
-        });
+        }), ctx.user.role === "admin");
         return {
           ...view,
           pricingTier: pricing.pricingTier,
@@ -2277,7 +2278,8 @@ export const flipMyKitchenRouter = router({
         );
         const pricing = await resolveFlipQuotePricingForViewer(ctx.user, input.pricingTier);
         const walls = quoteWallsFromView(view.walls, view.project.ceilingHeightIn);
-        const quote = buildFlipSideBySideQuote({
+        const isAdmin = ctx.user.role === "admin";
+        const quote = flipQuoteForViewer(buildFlipSideBySideQuote({
           projectId: project.id,
           name: project.name,
           ceilingHeightIn: view.project.ceilingHeightIn,
@@ -2291,8 +2293,8 @@ export const flipMyKitchenRouter = router({
           pricingConfig: pricing.pricingConfig,
           kitchenShape: view.project.kitchenShape,
           wallConnections: view.project.wallConnections,
-        });
-        return {
+        }), isAdmin);
+        return flipQuoteForViewer({
           ...quote,
           designerHandoff: buildFlipDesignerHandoff({
             projectId: project.id,
@@ -2308,7 +2310,7 @@ export const flipMyKitchenRouter = router({
             kitchenShape: view.project.kitchenShape,
             wallConnections: view.project.wallConnections,
           }),
-        };
+        }, isAdmin);
       }),
 
     getDesignerHandoff: protectedProcedure
@@ -2336,7 +2338,7 @@ export const flipMyKitchenRouter = router({
           input,
         );
         const pricing = await resolveFlipQuotePricingForViewer(ctx.user, input.pricingTier);
-        return buildFlipDesignerHandoff({
+        return flipQuoteForViewer(buildFlipDesignerHandoff({
           projectId: project.id,
           ceilingHeightIn: view.project.ceilingHeightIn,
           isAda: intake.isAda,
@@ -2350,10 +2352,10 @@ export const flipMyKitchenRouter = router({
           pricingConfig: pricing.pricingConfig,
           kitchenShape: view.project.kitchenShape,
           wallConnections: view.project.wallConnections,
-        });
+        }), ctx.user.role === "admin");
       }),
 
-    getPricingConfig: protectedProcedure.query(async ({ ctx }) => {
+    getPricingConfig: adminProcedure.query(async ({ ctx }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database not available" });
       await assertCanUseFeature(db, ctx.user);
