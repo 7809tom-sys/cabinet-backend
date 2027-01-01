@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { ROOM_SCENE_3D_REFERENCE_RULE, ROOM_SCENE_CABINETRY_RULE } from "../lib/roomScenePromptRules";
+import { ROOM_SCENE_3D_FLOOR_ARTIFACT_RULE, ROOM_SCENE_3D_REFERENCE_RULE, ROOM_SCENE_CABINETRY_RULE } from "../lib/roomScenePromptRules";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 
@@ -12,7 +12,7 @@ vi.mock("../storage", () => ({
   storagePut: vi.fn(),
 }));
 
-import { canonicalizeDeterministicRenderProvenance, exactPlanPrompt, geminiMaterialReferences, isAllowedMaterialReferenceUrl, isDlWixDoorSampleUrl, normalizePhotoQualityMaterialUrl, photoQualityLeadSchema, photoRenderProvenanceSchema, photoRenderProvenanceSummary, readJpegDimensions, signedReferenceUrl } from "./designPhotoRenders";
+import { canonicalizeDeterministicRenderProvenance, exactPlanPrompt, geminiMaterialReferences, isAllowedMaterialReferenceUrl, isDlWixDoorSampleUrl, manualAiPrompt, normalizePhotoQualityMaterialUrl, photoQualityLeadSchema, photoRenderProvenanceSchema, photoRenderProvenanceSummary, readJpegDimensions, signedReferenceUrl } from "./designPhotoRenders";
 
 describe("design photo render safeguards", () => {
   it("treats the captured Designer scene as a locked plan and camera reference", () => {
@@ -25,8 +25,41 @@ describe("design photo render safeguards", () => {
     expect(prompt.startsWith(ROOM_SCENE_CABINETRY_RULE)).toBe(true);
     expect(prompt).toContain(ROOM_SCENE_3D_REFERENCE_RULE);
     expect(prompt).toContain("Preserve the reference's cabinetry pixel-faithfully, in the same positions.");
+    expect(prompt).toContain(ROOM_SCENE_3D_FLOOR_ARTIFACT_RULE);
+    expect(prompt).toContain("no raised platform, white ledge, trim strip, or border around the floor's edge");
+    expect(prompt).toContain("After rendering, check the island cabinet color against the locked 3D reference");
     expect(prompt.indexOf(ROOM_SCENE_CABINETRY_RULE)).toBeLessThan(prompt.indexOf("12 exact placed items. Countertop: Calacatta Oro."));
     expect(prompt).toContain("12 exact placed items. Countertop: Calacatta Oro.");
+  });
+
+  it("tells the manual AI handoff prompt to drop the Designer floor-platform edge and keep the locked plan", () => {
+    const provenance = photoRenderProvenanceSchema.parse({
+      contractVersion: "exact-plan-v1",
+      designId: 42,
+      designRevision: "2026-09-02T08:30:00.000Z",
+      planFingerprint: "c".repeat(64),
+      geometryLock: "locked-current-plan-with-placed-cabinets-and-openings",
+      camera: { position: [1, 2, 3], target: [4, 5, 6], zoom: 1.25 },
+      materials: [
+        { role: "cabinet", productId: 12, name: "Rustic Hickory", materialImageUrl: "https://www.cabinetdealz.com/materials/hickory.webp" },
+        { role: "countertop", productId: 21, name: "Calacatta Oro", materialImageUrl: "https://www.cabinetdealz.com/materials/oro.webp" },
+        { role: "flooring", productId: 34, name: "Aveline 20mil", materialImageUrl: "https://buildpelican.com/materials/aveline.webp" },
+        { role: "backsplash", productId: 55, name: "White tile", materialImageUrl: null },
+        { role: "faucet", productId: 71, name: "Pull-down Faucet", materialImageUrl: null },
+        { role: "sink", productId: 72, name: "Single Bowl Sink", materialImageUrl: null },
+      ],
+      materialManifest: [{ id: "cabinet:12", role: "cabinet door/finish", label: "Rustic Hickory", itemIds: ["cabinet:12"], referenceUrl: "https://www.cabinetdealz.com/materials/hickory.webp", provenance: "cabinet door/finish: Rustic Hickory" }],
+      missingMaterialInputs: [],
+      sourceImageHash: "a".repeat(64),
+      generationMethod: "manual-final-review-image-service",
+    });
+    const prompt = manualAiPrompt(provenance, []);
+    expect(prompt).toContain("Do not alter its layout, cabinets, fillers, countertop runs, appliances, fixtures, walls, doors, windows, island, dimensions, or viewpoint.");
+    expect(prompt).toContain(ROOM_SCENE_3D_FLOOR_ARTIFACT_RULE);
+    expect(prompt).toContain("Keep normal baseboards where the floor meets the walls");
+    expect(prompt).toContain("Cabinets, appliances, walls, windows, and the camera stay unchanged.");
+    expect(prompt).toContain("After rendering, check the island cabinet color against the locked 3D reference");
+    expect(prompt).toContain("If it does not match, re-render once.");
   });
 
   it("requires immutable exact-plan provenance with real product identities and a source-image hash", () => {

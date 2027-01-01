@@ -1,5 +1,5 @@
 import { ENV } from "../_core/env";
-import { ROOM_SCENE_3D_REFERENCE_RULE, finalizeRoomScenePrompt } from "./roomScenePromptRules";
+import { ROOM_SCENE_3D_FLOOR_ARTIFACT_RULE, ROOM_SCENE_3D_REFERENCE_RULE, finalizeRoomScenePrompt } from "./roomScenePromptRules";
 
 export const GEMINI_NANO_BANANA_MODEL = "gemini-3.1-flash-image";
 const GEMINI_INTERACTIONS_URL = "https://generativelanguage.googleapis.com/v1beta/interactions";
@@ -115,7 +115,7 @@ export async function startGeminiExactPlanTest(input: GeminiImageTestInput): Pro
         model: GEMINI_NANO_BANANA_MODEL,
         input: [
           { type: "text", text: lockedPlanPrompt(input) },
-          { type: "text", text: `IMAGE 1 — THE LOCKED KITCHEN PLAN. ${ROOM_SCENE_3D_REFERENCE_RULE}` },
+          { type: "text", text: `IMAGE 1 — THE LOCKED KITCHEN PLAN. ${ROOM_SCENE_3D_REFERENCE_RULE} ${ROOM_SCENE_3D_FLOOR_ARTIFACT_RULE}` },
           { type: "image", mime_type: input.sourceMimeType, data: input.sourceImageBase64 },
         ],
         response_format: { type: "image", mime_type: "image/jpeg", aspect_ratio: "16:9", image_size: "1K" },
@@ -189,7 +189,7 @@ export async function generateGeminiExactPlanTest(input: GeminiImageTestInput): 
       body: JSON.stringify({
         contents: [{ parts: [
           { text: lockedPlanPrompt(input) },
-          { text: `IMAGE 1 — THE LOCKED KITCHEN PLAN. ${ROOM_SCENE_3D_REFERENCE_RULE}` },
+          { text: `IMAGE 1 — THE LOCKED KITCHEN PLAN. ${ROOM_SCENE_3D_REFERENCE_RULE} ${ROOM_SCENE_3D_FLOOR_ARTIFACT_RULE}` },
           { inlineData: { mimeType: input.sourceMimeType, data: input.sourceImageBase64 } },
           ...(input.references ?? []).flatMap((reference, index) => [
             { text: `IMAGE ${index + 2} — MATERIAL SAMPLE ONLY: ${reference.label}. Use this only as the surface finish of the matching part of image 1. Do not copy its layout and do not add anything from it.` },

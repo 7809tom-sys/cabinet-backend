@@ -58,6 +58,8 @@ describe("Gemini Nano Banana provider status", () => {
     const text = body.contents[0].parts.filter((part: { text?: string }) => part.text).map((part: { text: string }) => part.text).join("\n");
     expect(text).toContain("must NEVER add extra cabinets");
     expect(text).toContain("Preserve the reference's cabinetry pixel-faithfully, in the same positions.");
+    expect(text).toContain("rendering artifacts, not architecture");
+    expect(text).toContain("continuous real floor that runs to the walls and out of the frame");
     expect(text.indexOf("must NEVER add extra cabinets")).toBeLessThan(text.indexOf("Keep the exact locked plan."));
   });
 

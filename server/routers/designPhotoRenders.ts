@@ -12,7 +12,7 @@ import { TRPCError } from "@trpc/server";
 import { storageGetSignedUrl, storagePut } from "../storage";
 import { checkTwilioVerification, hashPhoneE164, isTwilioVerifyConfigured, normalizePhoneE164, sendTwilioVerification } from "../lib/twilioVerify";
 import { generateGeminiExactPlanTest, isGeminiImageConfigured, pollGeminiExactPlanTest, startGeminiExactPlanTest, verifyGeminiImageAccess } from "../lib/geminiImageProvider";
-import { finalizeRoomScenePrompt } from "../lib/roomScenePromptRules";
+import { ROOM_SCENE_3D_FLOOR_ARTIFACT_RULE, finalizeRoomScenePrompt } from "../lib/roomScenePromptRules";
 import { resendConfigured, sendEmail } from "../email";
 import { sendCrmCustomerEmail, sendCrmDealEmail } from "../lib/crmCustomerMail";
 import { resolveAffiliateAccess } from "../lib/affiliateAccess";
@@ -595,6 +595,7 @@ function manualAiPrompt(provenance: PhotoRenderProvenanceInput, references: Manu
   return [
     "Please design the kitchen. Do not alter or change the plan.",
     "Use image 1 as the locked Old Guys Cabinetry kitchen plan and camera composition. Do not alter its layout, cabinets, fillers, countertop runs, appliances, fixtures, walls, doors, windows, island, dimensions, or viewpoint.",
+    ROOM_SCENE_3D_FLOOR_ARTIFACT_RULE,
     "The remaining numbered cards are the exact selected Old Guys Cabinetry and Pelican product references. Apply each reference only to its matching existing surface or fixture. Do not introduce any product not shown on this board.",
     "Create a photorealistic architectural interior image with realistic lighting and physically plausible material texture.",
     areaInstructions,
@@ -812,6 +813,7 @@ function exactPlanPrompt(summary: string, specification?: PhotoRenderProvenanceI
   const scene = [
     "Create a genuinely photorealistic, high-end architectural interior photograph from the FIRST reference image—not a screenshot, wireframe, illustration, or a copy of the reference pixels.",
     "The first image is a clear, wall-free cabinet crop of the exact locked Old Guys Cabinetry Designer plan and camera composition. It deliberately excludes every Designer room-wall mesh, including transparent or ghost walls. Treat no blank edge, translucent panel, crop boundary, or editor background in image 1 as a wall or architectural element to reproduce. Preserve its visible cabinets, fillers, countertops, appliances, sinks, faucets, windows, doors, islands, ceiling heights, fixtures, room dimensions, and camera framing exactly: do not add, remove, move, rotate, resize, substitute, merge, hide, or invent any of them. Do not change the camera angle, crop, viewpoint, or room dimensions.",
+    ROOM_SCENE_3D_FLOOR_ARTIFACT_RULE,
     "Use the following reference images only to improve physically plausible surface appearance for the exact matching selected cabinet finish, countertop, flooring, and backsplash. Use the material references only on their exact matching existing surfaces. Render realistic daylight, physically plausible soft contact shadows, true cabinet grain, countertop depth, metal, glass, tile texture, and surface reflections. Improve realism substantially while keeping geometry and composition locked.",
     specification ? `Perimeter cabinets are ${specification.perimeterCabinets.color ?? "the selected perimeter color"} ${specification.perimeterCabinets.doorStyle ?? "the selected door style"}. Island cabinets are ${specification.islandCabinets?.color ?? "not present"} ${specification.islandCabinets?.doorStyle ?? ""}. Do not change these colors or styles. Perimeter countertop: ${specification.perimeterCountertop ?? "selected"}. Island countertop: ${specification.islandCountertop ?? "none"}. Hardware: ${specification.hardware ?? "as shown"}. Appliances: ${specification.appliances.join(", ") || "only those shown"}.` : "",
     "FOLLOW THE KITCHEN PLAN ONLY. Image 1 is the complete list of cabinets: count the base, wall, tall, and island cabinets in it and render exactly that many, in exactly those positions, with the same widths, door and drawer counts, and gaps. Do not add a cabinet, a cabinet run, an island, a shelf unit, open shelving, a hutch, a pantry, or any furniture that is not in image 1. Empty wall space in image 1 must stay empty wall (a window, plain wall, or backsplash), never new cabinets. Props are the only additions.",
@@ -1867,4 +1869,4 @@ export const designPhotoRendersRouter = router({
     }),
 });
 
-export { exactPlanPrompt };
+export { exactPlanPrompt, manualAiPrompt };

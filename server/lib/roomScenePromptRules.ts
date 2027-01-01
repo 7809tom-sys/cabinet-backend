@@ -22,6 +22,14 @@ export const ROOM_SCENE_CABINETRY_RULE =
 export const ROOM_SCENE_3D_REFERENCE_RULE =
   "The 3D design is supplied as a reference image. Preserve the reference's cabinetry pixel-faithfully, in the same positions. Do not add, remove, move, or redraw cabinets. Door styles, door and drawer counts, hardware placement, colors, finishes, sizes, positions, and layout must match the reference. Countertops, sinks, appliances, and their placement must match the reference.";
 
+/**
+ * Designer screenshots show a raised floor slab, white platform edge, and UI
+ * ground plane. Those are editor artifacts, not architecture, and must not be
+ * copied into a photoreal room render.
+ */
+export const ROOM_SCENE_3D_FLOOR_ARTIFACT_RULE =
+  "The 3D designer's floor platform edge, slab thickness, white floor border or trim, cutaway edges, and any UI ground plane are rendering artifacts, not architecture. Render the floor as a continuous real floor that runs to the walls and out of the frame, with no raised platform, white ledge, trim strip, or border around the floor's edge. Keep normal baseboards where the floor meets the walls. Cabinets, appliances, walls, windows, and the camera stay unchanged.";
+
 /** Used when the references are the verified door photo and drawer-front photo. */
 export const ROOM_SCENE_DOOR_DRAWER_REFERENCE_RULE =
   "Cabinetry must match the verified door and drawer photos exactly: no extra cabinets, and no changes to door style, fronts, finish, hardware, or layout.";
@@ -32,7 +40,7 @@ export const ROOM_SCENE_CLIENT_STYLING_PREFACE =
 export type RoomSceneReference = "3d-render" | "verified-door-and-drawer";
 
 const REFERENCE_RULE: Record<RoomSceneReference, string> = {
-  "3d-render": ROOM_SCENE_3D_REFERENCE_RULE,
+  "3d-render": `${ROOM_SCENE_3D_REFERENCE_RULE}\n\n${ROOM_SCENE_3D_FLOOR_ARTIFACT_RULE}`,
   "verified-door-and-drawer": ROOM_SCENE_DOOR_DRAWER_REFERENCE_RULE,
 };
 
