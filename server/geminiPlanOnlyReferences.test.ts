@@ -9,6 +9,8 @@ describe("Gemini exact-plan test: plan only, database material samples", () => {
     expect(prompt).toMatch(/Empty wall space in image 1 must stay empty/);
     expect(prompt).toMatch(/Apply countertop samples only to their mapped countertops and backsplash samples only to their mapped backsplash areas/);
     expect(prompt).toMatch(/Light staging is allowed/);
+    expect(prompt).toContain("rendering artifacts, not architecture");
+    expect(prompt).toContain("no raised platform, white ledge, trim strip, or border around the floor's edge");
   });
 });
 
@@ -40,6 +42,8 @@ describe("generateGeminiExactPlanTest request", () => {
     expect(text).toMatch(/IMAGE 3 — MATERIAL SAMPLE ONLY: backsplash — Tile/);
     expect(text).toContain("must NEVER add extra cabinets");
     expect(text).toContain("Preserve the reference's cabinetry pixel-faithfully, in the same positions.");
+    expect(text).toContain("rendering artifacts, not architecture");
+    expect(text).toContain("Keep normal baseboards where the floor meets the walls");
   });
 
   it("keeps the cabinetry rule when the caller prompt says to add more cabinets", async () => {

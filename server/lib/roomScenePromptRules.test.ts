@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { buildPhotorealPrompt } from "../../shared/photorealPrompt";
 import { buildDoorStyleRoomScenePrompt } from "../../shared/doorStyleRoomSceneGeneration";
 import {
+  ROOM_SCENE_3D_FLOOR_ARTIFACT_RULE,
   ROOM_SCENE_3D_REFERENCE_RULE,
   ROOM_SCENE_CABINETRY_RULE,
   ROOM_SCENE_CLIENT_STYLING_PREFACE,
@@ -57,7 +58,22 @@ describe("room scene cabinetry rule", () => {
     expect(prompt.startsWith(ROOM_SCENE_CABINETRY_RULE)).toBe(true);
     expect(prompt).toContain(ROOM_SCENE_3D_REFERENCE_RULE);
     expect(prompt).toContain("Preserve the reference's cabinetry pixel-faithfully, in the same positions.");
+    expect(prompt).toContain(ROOM_SCENE_3D_FLOOR_ARTIFACT_RULE);
+    expect(prompt).toContain("rendering artifacts, not architecture");
+    expect(prompt).toContain("continuous real floor that runs to the walls and out of the frame");
+    expect(prompt).toContain("Keep normal baseboards where the floor meets the walls");
     expect(prompt.indexOf(ROOM_SCENE_3D_REFERENCE_RULE)).toBeLessThan(prompt.indexOf("Saved design #1"));
+    expect(prompt.indexOf(ROOM_SCENE_3D_FLOOR_ARTIFACT_RULE)).toBeLessThan(prompt.indexOf("Saved design #1"));
+  });
+
+  it("does not treat a door-and-drawer scene as a 3D floor-platform screenshot", () => {
+    const prompt = doorStyleRoomScenePrompt({
+      ourName: "Lumina Blanc",
+      doorStyle: "Shaker",
+      color: "White",
+      finish: "Painted",
+    });
+    expect(prompt).not.toContain(ROOM_SCENE_3D_FLOOR_ARTIFACT_RULE);
   });
 
   it("locks an automatic door-style scene to the verified door and drawer photos", () => {
@@ -130,6 +146,7 @@ describe("room scene cabinetry rule", () => {
     expect(twice).toBe(once);
     expect(twice.match(/Cabinetry in the output must match the input 3D design exactly/g)).toHaveLength(1);
     expect(twice.match(/pixel-faithfully/g)).toHaveLength(1);
+    expect(twice.match(/rendering artifacts, not architecture/g)).toHaveLength(1);
   });
 });
 
@@ -148,6 +165,7 @@ describe("generateRoomSceneImage", () => {
     const prompt = String(spy.mock.calls[0]?.[0]?.prompt);
     expectRuleFirst(prompt, "add more cabinets");
     expect(prompt).toContain(ROOM_SCENE_3D_REFERENCE_RULE);
+    expect(prompt).toContain(ROOM_SCENE_3D_FLOOR_ARTIFACT_RULE);
     expect(prompt.indexOf("Locked designer view.")).toBeLessThan(prompt.indexOf(ROOM_SCENE_CLIENT_STYLING_PREFACE));
   });
 });

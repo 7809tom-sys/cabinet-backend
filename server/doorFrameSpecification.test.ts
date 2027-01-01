@@ -18,5 +18,6 @@ describe("verified door-frame specification", () => {
     expect(handoffSource).toContain("Please design the kitchen. Do not alter or change the plan.");
     expect(handoffSource).toContain("1. Exact locked kitchen plan");
     expect(handoffSource).toContain("The remaining numbered cards are the exact selected Old Guys Cabinetry and Pelican product references.");
+    expect(handoffSource).toContain("ROOM_SCENE_3D_FLOOR_ARTIFACT_RULE");
   });
 });
