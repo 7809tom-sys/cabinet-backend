@@ -18,7 +18,7 @@ const platform = {
   smtpPort: 465,
   smtpUser: "platform@cabinetdealz.com",
   smtpPass: "platform-secret",
-  smtpFrom: "sales@cabinetdealz.com",
+  smtpFrom: "sales@oldguyscabinetry.com",
   enabled: true,
 };
 

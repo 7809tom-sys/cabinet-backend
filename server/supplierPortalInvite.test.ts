@@ -8,10 +8,10 @@ describe("supplier portal invitation", () => {
       recipientName: "Alex Supplier",
       recipientEmail: "alex@skyline.example",
       inviteToken: "private-token-123",
-      origin: "https://www.cabinetdealz.com",
+      origin: "https://www.oldguyscabinetry.com",
     });
 
-    expect(invite.setupUrl).toBe("https://www.cabinetdealz.com/vendor?invite=private-token-123");
+    expect(invite.setupUrl).toBe("https://www.oldguyscabinetry.com/vendor?invite=private-token-123");
     expect(invite.subject).toContain("Skyline Cabinetry");
     expect(invite.text).toContain("alex@skyline.example");
     expect(invite.text).toContain("one-time link");
@@ -26,6 +26,6 @@ describe("supplier portal invitation", () => {
       origin: "http://untrusted.example",
     });
 
-    expect(invite.setupUrl).toBe("https://www.cabinetdealz.com/vendor?invite=safe-token");
+    expect(invite.setupUrl).toBe("https://www.oldguyscabinetry.com/vendor?invite=safe-token");
   });
 });

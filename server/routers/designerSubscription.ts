@@ -14,12 +14,12 @@ import {
   loadMyDesignerSubscription,
 } from "../lib/designerSubscription";
 
-const ALLOWED_ORIGINS = /^https:\/\/([a-z0-9-]+\.)*(cabinetdealz\.com|vercel\.app)$|^http:\/\/localhost(:\d+)?$/i;
+const ALLOWED_ORIGINS = /^https:\/\/([a-z0-9-]+\.)*(oldguyscabinetry\.com|cabinetdealz\.com|vercel\.app)$|^http:\/\/localhost(:\d+)?$/i;
 
 /** Stripe returns the customer here. Only our own origins; anything else falls back to the main site. */
 function requestOrigin(ctx: { req?: { headers?: Record<string, unknown> } }): string {
   const origin = (ctx.req?.headers?.origin as string | undefined) ?? "";
-  return ALLOWED_ORIGINS.test(origin) ? origin : "https://www.cabinetdealz.com";
+  return ALLOWED_ORIGINS.test(origin) ? origin : "https://www.oldguyscabinetry.com";
 }
 
 export const designerSubscriptionRouter = router({

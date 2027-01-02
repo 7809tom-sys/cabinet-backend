@@ -40,7 +40,7 @@ export const DEFAULT_DISTRIBUTOR_PO_PAYMENT_TERMS = "Per distributor agreement";
 
 export const CABINET_DEALZ_PO_BRAND = {
   name: "Old Guys Cabinetry",
-  lines: ["470 N Tamiami Trail", "Osprey, FL 34229", "(941) 899-3288", "sales@cabinetdealz.com"],
+  lines: ["470 N Tamiami Trail", "Osprey, FL 34229", "(941) 899-3288", "sales@oldguyscabinetry.com"],
   navy: "#1a2b4a",
   gold: "#c9a227",
 } as const;
@@ -445,7 +445,7 @@ function renderPoHtml(document: DistributorPoDocument): string {
         ${document.notes ? `<p style="margin:12px 0 0;font-size:13px;line-height:1.5;"><strong>Notes:</strong> ${escapeHtml(document.notes).replaceAll("\n", "<br>")}</p>` : ""}
         <p style="margin:18px 0 0;font-size:12px;line-height:1.5;color:#526174;">A purchase-order PDF and a CSV file are attached.</p>
       </td></tr>
-      <tr><td style="padding:14px 24px 18px;font-size:12px;color:#526174;">Old Guys Cabinetry · 470 N Tamiami Trail, Osprey, FL 34229 · sales@cabinetdealz.com</td></tr>
+      <tr><td style="padding:14px 24px 18px;font-size:12px;color:#526174;">Old Guys Cabinetry · 470 N Tamiami Trail, Osprey, FL 34229 · sales@oldguyscabinetry.com</td></tr>
     </table>
     </td></tr></table>
     </body></html>`;

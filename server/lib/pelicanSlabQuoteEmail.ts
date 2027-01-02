@@ -37,7 +37,7 @@ export const SLAB_QUOTE_CONTACT_LINES = [
   "Old Guys Cabinetry",
   "470 N Tamiami Trail, Osprey, FL 34229",
   "(941) 899-3288",
-  "sales@cabinetdealz.com",
+  "sales@oldguyscabinetry.com",
 ] as const;
 
 export type SlabQuoteLineInput = {
@@ -229,7 +229,7 @@ export function buildPelicanSlabQuoteEmail(
     `Slab subtotal: ${quote.slabSubtotalCents != null ? formatUsd(quote.slabSubtotalCents) : "price pending on one or more slabs"}`,
     `Florida slab delivery: ${quote.slabCount} ${slabWord} × ${formatUsd(quote.perSlabCents)} = ${formatUsd(quote.deliveryCents)}`,
     `Slab total (slabs + Florida delivery): ${quote.totalCents != null ? formatUsd(quote.totalCents) : "pending — see slab subtotal"}`,
-    "Slab prices are the prices quoted to the customer on cabinetdealz.com. Sales tax is not included.",
+    "Slab prices are the prices quoted to the customer on oldguyscabinetry.com. Sales tax is not included.",
     "",
     "CUSTOMER NOTES",
     (request.notes ?? "").trim() || "(none)",

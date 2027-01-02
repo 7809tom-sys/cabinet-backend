@@ -113,7 +113,7 @@ export function composeOrderVerifiedEmail(input: {
   // only when the order carries an invoice number; otherwise send them to the page
   // to type it rather than to a link that cannot work.
   const invoiceNumber = String((input.order as { invoiceNumber?: string | null }).invoiceNumber ?? "").trim();
-  const invoiceBase = "https://cabinetdealz.com/invoice";
+  const invoiceBase = "https://www.oldguyscabinetry.com/invoice";
   const invoiceLink = invoiceNumber
     ? invoiceBase + "?invoice=" + encodeURIComponent(invoiceNumber) + "&key=" + encodeURIComponent(to)
     : invoiceBase;

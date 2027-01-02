@@ -24,7 +24,7 @@ type Db = NonNullable<Awaited<ReturnType<typeof getDb>>>;
 type KitchenDesignRow = typeof kitchenDesigns.$inferSelect;
 
 /** Same origin the frontend's designShare uses for /design/session/<token>. */
-const DESIGNER_SHARE_ORIGIN = "https://www.cabinetdealz.com";
+const DESIGNER_SHARE_ORIGIN = "https://www.oldguyscabinetry.com";
 
 export type CountertopPlanLine = {
   sku: string | null;

@@ -22,7 +22,7 @@ import { storagePut } from "../storage";
 import { sendEmail } from "../email";
 import { lookupInvoice, normalizeEmail, normalizeZip } from "./invoiceLookup";
 
-export const CLAIMS_NOTIFY_EMAIL_DEFAULT = "sales@cabinetdealz.com";
+export const CLAIMS_NOTIFY_EMAIL_DEFAULT = "sales@oldguyscabinetry.com";
 export function claimsNotifyEmail(env: NodeJS.ProcessEnv = process.env): string {
   const value = env.CLAIMS_NOTIFY_EMAIL?.trim();
   return value ? value : CLAIMS_NOTIFY_EMAIL_DEFAULT;
@@ -56,7 +56,7 @@ async function notifyClaimRaised(payload: {
     "What happened:",
     payload.description,
     "",
-    "Review it in admin: https://cabinetdealz.com/admin?tab=orders&orderId=" + payload.orderId,
+    "Review it in admin: https://www.oldguyscabinetry.com/admin?tab=orders&orderId=" + payload.orderId,
   ].join("\n");
   try {
     await sendEmail({

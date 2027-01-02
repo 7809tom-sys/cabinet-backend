@@ -5,7 +5,7 @@ import { storagePut } from "./storage";
 import { sendEmail } from "./email";
 
 /** Careers applications are emailed to the sales inbox (Tom, Nov 11, 2026). CAREERS_NOTIFY_EMAIL overrides it. */
-export const CAREERS_NOTIFY_EMAIL_DEFAULT = "sales@cabinetdealz.com";
+export const CAREERS_NOTIFY_EMAIL_DEFAULT = "sales@oldguyscabinetry.com";
 export function careersNotifyEmail(env: NodeJS.ProcessEnv = process.env): string {
   const v = env.CAREERS_NOTIFY_EMAIL?.trim();
   return v ? v : CAREERS_NOTIFY_EMAIL_DEFAULT;

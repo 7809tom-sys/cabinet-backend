@@ -56,7 +56,7 @@ describe("paid order receipt", () => {
     expect(send).toHaveBeenCalledTimes(1);
     const message = send.mock.calls[0][0];
     expect(message.to).toBe("ada@example.com");
-    expect(message.bcc).toBe("sales@cabinetdealz.com");
+    expect(message.bcc).toBe("sales@oldguyscabinetry.com");
     expect(message.subject).toContain("CD-520");
     expect(message.text).toContain("3 drawer base");
     expect(message.text).toContain("3DB18");
@@ -74,13 +74,13 @@ describe("paid order receipt", () => {
     const send = vi.fn(async () => ({ success: true }));
     const result = await deliverOrderReceipt({
       order: { ...paidOrder, originatorEmail: "not-an-email" },
-      notifyEmail: "sales@cabinetdealz.com",
+      notifyEmail: "sales@oldguyscabinetry.com",
       claim: async () => "claimed",
       release: async () => undefined,
       send,
     });
     expect(result).toMatchObject({ sent: true, customerEmailed: false, salesCopied: true, customerEmailMissing: true });
-    expect(send.mock.calls[0][0].to).toBe("sales@cabinetdealz.com");
+    expect(send.mock.calls[0][0].to).toBe("sales@oldguyscabinetry.com");
     expect(send.mock.calls[0][0].bcc).toBeUndefined();
     expect(send.mock.calls[0][0].text).toContain("Customer email was missing or invalid");
   });
@@ -89,7 +89,7 @@ describe("paid order receipt", () => {
     const release = vi.fn(async () => undefined);
     const result = await deliverOrderReceipt({
       order: paidOrder,
-      notifyEmail: "sales@cabinetdealz.com",
+      notifyEmail: "sales@oldguyscabinetry.com",
       claim: async () => "claimed",
       release,
       send: async () => ({ success: false, error: "SMTP connection refused" }),
@@ -112,13 +112,13 @@ describe("paid order receipt", () => {
     expect(result.error).toContain("receiptSentAt");
     expect(send).not.toHaveBeenCalled();
     expect(orderNotifyEmail({ ORDER_NOTIFY_EMAIL: "desk@cabinetdealz.com" })).toBe("desk@cabinetdealz.com");
-    expect(orderNotifyEmail({})).toBe("sales@cabinetdealz.com");
+    expect(orderNotifyEmail({})).toBe("sales@oldguyscabinetry.com");
   });
 
   it("prints a coupon discount and totals the discounted order", () => {
     const message = composeOrderReceipt(
       paidOrder,
-      "sales@cabinetdealz.com",
+      "sales@oldguyscabinetry.com",
       { carrier: "UPS", method: "Ground" },
       1000,
     );
@@ -128,7 +128,7 @@ describe("paid order receipt", () => {
   });
 
   it("includes the invoice lines in the composed body", () => {
-    const message = composeOrderReceipt(paidOrder, "sales@cabinetdealz.com", { carrier: "UPS", method: "Ground" });
+    const message = composeOrderReceipt(paidOrder, "sales@oldguyscabinetry.com", { carrier: "UPS", method: "Ground" });
     expect(message.html).toContain("3 drawer base");
     expect(message.html).toContain("$520.00");
     expect(message.text).toContain("Order number: CD-520");
@@ -141,7 +141,7 @@ describe("paid order receipt", () => {
         { ...paidOrder.lineItems![0], doorStyle: "Shaker White", qty: 2, linePrice: 200 },
         { ...paidOrder.lineItems![0], masterCode: "W3030", description: "Wall 30", doorStyle: "Treasure Chest", qty: 1, linePrice: 180 },
       ],
-    }, "sales@cabinetdealz.com");
+    }, "sales@oldguyscabinetry.com");
     expect(message.text).toContain("3 drawer base — Shaker White");
     expect(message.text).toContain("Wall 30 — Treasure Chest");
     expect(message.html).toContain("Shaker White");

@@ -216,9 +216,9 @@ describe("the email that goes out", () => {
     expect(sent.subject).toBe(GOOD.subject);
     expect(sent.replyTo).toBe("replies@in.example.com");
     expect(sent.text).toContain("PO Box 1, Example, NH 03000");
-    expect(sent.text).toContain("https://www.cabinetdealz.com/api/outreach/unsubscribe/01");
+    expect(sent.text).toContain("https://www.oldguyscabinetry.com/api/outreach/unsubscribe/01");
     expect(sent.html).toContain("Unsubscribe</a>");
-    expect(sent.headers["List-Unsubscribe"]).toMatch(/^<https:\/\/www\.cabinetdealz\.com\/api\/outreach\/unsubscribe\/01a+>$/);
+    expect(sent.headers["List-Unsubscribe"]).toMatch(/^<https:\/\/www\.oldguyscabinetry\.com\/api\/outreach\/unsubscribe\/01a+>$/);
     expect(sent.headers["List-Unsubscribe-Post"]).toBe("List-Unsubscribe=One-Click");
     expect(sent.text).not.toMatch(/US Cabinet Depot|Pelican/);
     expect(store.events.some((e) => e.eventType === "sent")).toBe(true);
@@ -275,9 +275,9 @@ describe("signals", () => {
 
   it("a click moves new → contacted and redirects only to a fixed site path", async () => {
     const e = enroll(store, 1);
-    expect(await handleClick(deps, e.unsubscribeToken, 1, "design")).toBe("https://www.cabinetdealz.com/design");
+    expect(await handleClick(deps, e.unsubscribeToken, 1, "design")).toBe("https://www.oldguyscabinetry.com/design");
     expect(store.stages.get(e.dealId)).toBe("contacted");
-    expect(await handleClick(deps, e.unsubscribeToken, 1, "https://evil.example")).toBe("https://www.cabinetdealz.com/");
+    expect(await handleClick(deps, e.unsubscribeToken, 1, "https://evil.example")).toBe("https://www.oldguyscabinetry.com/");
   });
 
   it("a design start moves the contact to qualified, but never moves a won deal", async () => {

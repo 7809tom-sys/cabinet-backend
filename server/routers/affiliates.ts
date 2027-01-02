@@ -698,7 +698,7 @@ export const affiliatesRouter = router({
       if (!salesDemo) throw new TRPCError({ code: "NOT_FOUND", message: "Sales Demo affiliate has not been configured." });
 
       const email = input.email.trim().toLowerCase();
-      const origin = "https://www.cabinetdealz.com";
+      const origin = "https://www.oldguyscabinetry.com";
       const invite = buildSalesDemoInvite({ recipientName: input.name, audience: input.audience, origin });
       if (!resendConfigured()) {
         throw new TRPCError({
@@ -1947,7 +1947,7 @@ export const affiliatesRouter = router({
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
       const [a] = await db.select().from(affiliates).where(eq(affiliates.id, input.id)).limit(1);
       if (!a) throw new TRPCError({ code: "NOT_FOUND", message: "Affiliate not found" });
-      const origin = "https://www.cabinetdealz.com";
+      const origin = "https://www.oldguyscabinetry.com";
       const storeUrl = `${origin}/store/${a.slug}`;
       const refLink = `${storeUrl}/order?ref=${a.referralCode}`;
       const loginUrl = `${origin}/affiliate`;

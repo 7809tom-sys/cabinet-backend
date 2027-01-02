@@ -134,7 +134,7 @@ describe("approved templates", () => {
       for (const step of [1, 2, 3] as const) {
         const body = SEQUENCE_TEMPLATES[segment][step].body;
         expect(body).not.toMatch(/\bTom\b/);
-        expect(body.endsWith("Old Guys Cabinetry\nOld Guys Cabinetry line: [phone]\ncabinetdealz.com")).toBe(true);
+        expect(body.endsWith("Old Guys Cabinetry\nOld Guys Cabinetry line: [phone]\noldguyscabinetry.com")).toBe(true);
         if (step === 1) {
           expect(body).not.toContain("[demo link]");
           expect(body).not.toMatch(/https?:/);

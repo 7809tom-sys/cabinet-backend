@@ -17,7 +17,7 @@ export const CABINETDEALZ_FROM_NAME = "Old Guys Cabinetry";
 
 export const SEQUENCE_SIGNATURE = `Old Guys Cabinetry
 Old Guys Cabinetry line: [phone]
-cabinetdealz.com`;
+oldguyscabinetry.com`;
 
 export const SEQUENCE_SLOTS = [1, 2, 3] as const;
 export type SequenceStep = (typeof SEQUENCE_SLOTS)[number];

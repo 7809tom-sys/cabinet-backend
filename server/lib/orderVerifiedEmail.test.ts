@@ -44,7 +44,7 @@ describe("verified email copy", () => {
       "Hi Ada Lovelace,",
       "Your order #CD-1042 has been verified by Harbor Kitchen Studio. Look for further information soon with your shipping details.",
       "Any questions, feel free to contact Harbor Kitchen Studio at (941) 555-0142.",
-      "Track your shipment and report any damage on your invoice: https://cabinetdealz.com/invoice",
+      "Track your shipment and report any damage on your invoice: https://www.oldguyscabinetry.com/invoice",
       "Thank you for your order.\nHarbor Kitchen Studio",
     ]);
   });

@@ -19,7 +19,12 @@ describe("canonical public origin", () => {
       protocol: "http",
       hostCandidates: ["cabinetdealz.com:443"],
       production: true,
-    })).toBe("https://www.cabinetdealz.com");
+    })).toBe("https://www.oldguyscabinetry.com");
+  });
+
+  it("keeps the current main site as its own canonical", () => {
+    expect(canonicalPublicOrigin({ hostCandidates: ["www.oldguyscabinetry.com"], production: true }))
+      .toBe("https://www.oldguyscabinetry.com");
   });
 
   it("uses the verified production affiliate origin when deployment headers hide the public host", () => {

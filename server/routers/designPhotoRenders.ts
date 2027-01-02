@@ -40,7 +40,7 @@ async function sendCustomerImageReadyEmail(
   request: typeof designImageRequests.$inferSelect,
 ) {
   if (request.imageReadyEmailSentAt || request.generationStatus !== "completed" || !request.imageUrl) return;
-  const planUrl = `https://www.cabinetdealz.com/design?load=${request.kitchenDesignId}&preview=3d`;
+  const planUrl = `https://www.oldguyscabinetry.com/design?load=${request.kitchenDesignId}&preview=3d`;
   const text = `Hello,\n\nYour kitchen image is ready. Open your saved kitchen plan to view it: ${planUrl}\n\nThis image is linked to the verified plan you submitted.`;
   const html = `<p>Hello,</p><p><strong>Your kitchen image is ready.</strong></p><p><a href="${planUrl}">Open your saved kitchen plan and view the image</a></p><p>This image is linked to the verified plan you submitted.</p>`;
   const subject = "Your Old Guys Cabinetry kitchen image is ready";
@@ -1228,7 +1228,7 @@ export const designPhotoRendersRouter = router({
         "image/jpeg",
       );
       const preparedAt = new Date();
-      const planUrl = `https://www.cabinetdealz.com/design?load=${design.id}&preview=3d`;
+      const planUrl = `https://www.oldguyscabinetry.com/design?load=${design.id}&preview=3d`;
       const crmDealId = await ensureManualAiReviewCrmDeal(db, request, design);
       const crmEventId = await emitCrmEvent({
         event: "lead",
@@ -1244,7 +1244,7 @@ export const designPhotoRendersRouter = router({
           }),
           workflow: "manual_ai_render_review",
           crmDealId,
-          crmReviewUrl: `https://www.cabinetdealz.com/admin?tab=crm&deal=${crmDealId}`,
+          crmReviewUrl: `https://www.oldguyscabinetry.com/admin?tab=crm&deal=${crmDealId}`,
           manualHandoffBoardUrl: storedBoard.url,
           manualPrompt: prompt,
           selectedPelicanReferences: references.map(({ title, detail, role, productId, pelicanCode, imageUrl }) => ({ title, detail, role, productId, pelicanCode, imageUrl })),

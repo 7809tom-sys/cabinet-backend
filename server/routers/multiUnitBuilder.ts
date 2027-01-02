@@ -170,7 +170,7 @@ async function findProjectPlan(db: Awaited<ReturnType<typeof requireDb>>, projec
 async function validateDoorStyle(db: Awaited<ReturnType<typeof requireDb>>, doorStyleId: number | null | undefined) {
   if (doorStyleId == null) return;
   const [style] = await db.select({ id: doorStyles.id }).from(doorStyles).where(eq(doorStyles.id, doorStyleId)).limit(1);
-  if (!style) throw new TRPCError({ code: "BAD_REQUEST", message: "That door style is not in the Cabinet Deals catalog." });
+  if (!style) throw new TRPCError({ code: "BAD_REQUEST", message: "That door style is not in the Old Guys Cabinetry catalog." });
 }
 
 async function touchProject(db: Awaited<ReturnType<typeof requireDb>>, projectId: number) {
@@ -1421,7 +1421,7 @@ export const multiUnitBuilderRouter = router({
         const body = [
           `Hello ${factory.name},`,
           "",
-          `Cabinet Deals is requesting a factory quote for the multi-unit project "${project.name}" (${project.location ?? "location not provided"}).`,
+          `Old Guys Cabinetry is requesting a factory quote for the multi-unit project "${project.name}" (${project.location ?? "location not provided"}).`,
           "",
           `Project type: ${project.projectType}`,
           `Floor-plan units: ${rollup.designedUnits}`,
@@ -1436,9 +1436,9 @@ export const multiUnitBuilderRouter = router({
           "",
           `Missing mappings on this build list: ${missing.missingSkuCount} SKU, ${missing.missingFinishCount} finish, ${missing.missingDoorStyleCount} door style. Please quote the items you can supply.`,
           "",
-          "Please reply with lead time, the confirmed container count and your quote. The price is agreed between the builder and the factory; Cabinet Deals does not display it in the builder view.",
+          "Please reply with lead time, the confirmed container count and your quote. The price is agreed between the builder and the factory; Old Guys Cabinetry does not display it in the builder view.",
           "",
-          "Cabinet Deals",
+          "Old Guys Cabinetry",
         ].join("\n");
         await recordRequest({
           partner: factory,
@@ -1500,13 +1500,13 @@ export const multiUnitBuilderRouter = router({
         const countertopBody = [
           `Hello,`,
           "",
-          `Cabinet Deals is requesting a countertop quote for the multi-unit project "${project.name}" (${project.location ?? "location not provided"}).`,
+          `Old Guys Cabinetry is requesting a countertop quote for the multi-unit project "${project.name}" (${project.location ?? "location not provided"}).`,
           "",
           ...countertopGroups.map((group) => `${group.product?.name ?? "Quartz"}: ${group.slabs} estimated whole slabs, ${group.squareFeet} sq ft, covering ${group.percentOfUnits}% of units`),
           "",
           "This countertop quote is separate from the cabinet factory build list and is not billed as part of the cabinet order. Slabs are pooled across every floor plan and unit count. Please return installed pricing and the final slab count.",
           "",
-          "Cabinet Deals",
+          "Old Guys Cabinetry",
         ].join("\n");
         for (const fabricator of liveFabricators) {
           await recordRequest({
@@ -1530,13 +1530,13 @@ export const multiUnitBuilderRouter = router({
         const hardwareBody = [
           "Hello,",
           "",
-          `Cabinet Deals is requesting a hardware quote for the multi-unit project "${project.name}".`,
+          `Old Guys Cabinetry is requesting a hardware quote for the multi-unit project "${project.name}".`,
           "",
           ...rollup.hardwareTotals.map((entry) => `${entry.item?.name ?? "Hardware"}: ${entry.quantity} pieces (${entry.pieces.knobs} knobs, ${entry.pieces.pulls} pulls, ${entry.pieces.cupPulls} cup pulls)`),
           "",
           "Hardware does not ship with the cabinets. It is a separate supplier order; please return piece pricing and lead time. The builder does not see prices in the design view.",
           "",
-          "Cabinet Deals",
+          "Old Guys Cabinetry",
         ].join("\n");
         for (const supplier of liveHardwareSuppliers) {
           await recordRequest({
@@ -1569,7 +1569,7 @@ export const multiUnitBuilderRouter = router({
         const pelicanBody = [
           "Hello,",
           "",
-          `Cabinet Deals is requesting a Pelican container order quote for the multi-unit project "${project.name}" (${project.location ?? "location not provided"}).`,
+          `Old Guys Cabinetry is requesting a Pelican container order quote for the multi-unit project "${project.name}" (${project.location ?? "location not provided"}).`,
           "",
           pelican.backsplash ? `Backsplash: ${pelican.backsplash.product?.name} — ${pelican.backsplash.squareFeet} sq ft` : null,
           pelican.sink ? `Sink: ${pelican.sink.product?.name} — ${pelican.sink.count} pieces` : null,
@@ -1586,7 +1586,7 @@ export const multiUnitBuilderRouter = router({
           "",
           "This is a separate Pelican order, not part of the cabinet factory build list. These items are ordered by the container load. Please return installed pricing, container loading and lead time. The builder does not see prices in the design view.",
           "",
-          "Cabinet Deals",
+          "Old Guys Cabinetry",
         ].filter((line): line is string => line != null).join("\n");
         for (const partner of livePelican) {
           await recordRequest({

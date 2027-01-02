@@ -11,7 +11,7 @@ import { onOrderPaid } from "./orderSideEffects";
 import { COUNTERTOP_STATUS_LABEL, countertopTotalCents, type CountertopBillingStatus } from "@shared/countertopBilling";
 import { readCountertopChargeView } from "./countertopBillingStore";
 
-export const DEFAULT_ORDER_NOTIFY_EMAIL = "sales@cabinetdealz.com";
+export const DEFAULT_ORDER_NOTIFY_EMAIL = "sales@oldguyscabinetry.com";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -127,7 +127,7 @@ export function composeOrderReceipt(
     // Every paying customer gets the invoice page (Tom, Nov 19 2026). This receipt is
     // built from an order request, which has no invoice number, so the link is plain:
     // the customer types the number they were given rather than landing on a dead link.
-    "Track your shipment or report any damage: https://cabinetdealz.com/invoice",
+    "Track your shipment or report any damage: https://www.oldguyscabinetry.com/invoice",
     "",
     "Old Guys Cabinetry",
   ].filter((line): line is string => line != null);
@@ -153,7 +153,7 @@ export function composeOrderReceipt(
     ${countertopLines?.held ? `<br>${escapeHtml(countertopLines.held)}` : ""}
     ${countertopLines?.chargedNow ? `<br><strong>${escapeHtml(countertopLines.chargedNow)}</strong>` : ""}</p>
     ${countertopLines ? `<p><strong>${escapeHtml(countertopLines.status)}</strong></p>` : ""}
-    <p><a href="https://cabinetdealz.com/invoice">Track your shipment or report any damage</a></p>
+    <p><a href="https://www.oldguyscabinetry.com/invoice">Track your shipment or report any damage</a></p>
     </body></html>`;
   return {
     to,

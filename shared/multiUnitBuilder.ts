@@ -10,7 +10,7 @@
  */
 
 /**
- * Rollout gate. While true, only the Cabinet Deals admin role can open or use
+ * Rollout gate. While true, only the Old Guys Cabinetry admin role can open or use
  * Multi-Unit Builder. Flip this one flag in both shared copies when the feature
  * is ready for builder accounts. The entry links, Designer button, page gate
  * and API all read this helper.

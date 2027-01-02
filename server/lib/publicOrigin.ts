@@ -15,8 +15,8 @@ function normalizedHost(value: HostValue): string | null {
 }
 
 function cabinetDealzHost(value: string): string | null {
-  if (value === "cabinetdealz.com") return "www.cabinetdealz.com";
-  if (value === "www.cabinetdealz.com") return value;
+  // The main site moved; the old main hosts only redirect there now.
+  if (/^(www\.)?(oldguyscabinetry|cabinetdealz)\.com$/.test(value)) return "www.oldguyscabinetry.com";
   if (/^[a-z0-9-]+\.cabinetdealz\.com$/i.test(value)) return value;
   return null;
 }
@@ -42,7 +42,7 @@ export function canonicalPublicOrigin(input: CanonicalOriginInput): string {
     if (slug && /^[a-z0-9-]+$/.test(slug)) {
       return `https://${slug}.cabinetdealz.com`;
     }
-    return "https://www.cabinetdealz.com";
+    return "https://www.oldguyscabinetry.com";
   }
 
   return `${protocol}://${hosts[0] ?? "localhost"}`;

@@ -11,7 +11,7 @@ function normalizedOrigin(origin: string | null | undefined): string {
   if (candidate && /^https:\/\/[a-z0-9.-]+(?::\d+)?$/i.test(candidate)) {
     return candidate.replace(/\/$/, "");
   }
-  return "https://www.cabinetdealz.com";
+  return "https://www.oldguyscabinetry.com";
 }
 
 export function buildSupplierPortalInvite(options: {

@@ -5,7 +5,7 @@
  * built page shell (index.html) from the frontend and injects the head.
  *
  * FRONTEND_SHELL_URL: where the built index.html lives, for example
- * https://www.cabinetdealz.com/index.html or the project's *.vercel.app URL.
+ * https://www.oldguyscabinetry.com/index.html or the project's *.vercel.app URL.
  */
 const SHELL_TTL_MS = 30_000;
 const SHELL_TIMEOUT_MS = 8_000;

@@ -6,7 +6,7 @@ import type { Request, RequestHandler } from "express";
  * only the origins listed here may read responses.
  *
  * CORS_ALLOWED_ORIGINS is a comma-separated list of exact origins
- * (`https://www.cabinetdealz.com`) or wildcard hosts (`https://*.cabinetdealz.com`,
+ * (`https://www.oldguyscabinetry.com`) or wildcard hosts (`https://*.cabinetdealz.com`,
  * which matches any subdomain but not the bare domain).
  */
 export function parseAllowedOrigins(raw: string | undefined): string[] {

@@ -559,7 +559,7 @@ async function createOrderPaymentLink(
       : []),
   ];
 
-  const origin = "https://www.cabinetdealz.com";
+  const origin = "https://www.oldguyscabinetry.com";
   const accountPath = store?.slug ? `/store/${store.slug}/account` : "/account";
 
   try {
@@ -2833,7 +2833,7 @@ export const ordersRouter = router({
         throw new TRPCError({ code: "BAD_REQUEST", message: "There is no countertop amount to charge." });
       }
 
-      const origin = "https://www.cabinetdealz.com";
+      const origin = "https://www.oldguyscabinetry.com";
       const { url, sessionId } = await createCountertopBalanceSession({
         orderId: order.id,
         orderNumber: order.requestNumber,
@@ -3450,7 +3450,7 @@ export const ordersRouter = router({
         throw new TRPCError({ code: "BAD_REQUEST", message: "No priced items to charge" });
       }
 
-      const origin = (ctx.req as import("express").Request).headers.origin as string ?? "https://www.cabinetdealz.com";
+      const origin = (ctx.req as import("express").Request).headers.origin as string ?? "https://www.oldguyscabinetry.com";
       let checkoutPathPrefix = "";
       if (order.affiliateId) {
         const affiliateRows = await db

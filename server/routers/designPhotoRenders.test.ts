@@ -340,7 +340,7 @@ describe("design photo render safeguards", () => {
     expect(source).toContain("async function sendCustomerImageReadyEmail");
     expect(source).toContain('request.generationStatus !== "completed" || !request.imageUrl');
     expect(source).toContain("request.imageReadyEmailSentAt");
-    expect(source).toContain("https://www.cabinetdealz.com/design?load=${request.kitchenDesignId}&preview=3d");
+    expect(source).toContain("https://www.oldguyscabinetry.com/design?load=${request.kitchenDesignId}&preview=3d");
     expect(source).toContain("getLatestCustomerReadyImage: protectedProcedure");
     expect(source).toContain('eq(designImageRequests.kitchenDesignId, input.designId)');
     expect(source).toContain('eq(designImageRequests.verificationStatus, "verified")');
@@ -374,7 +374,7 @@ describe("design photo render safeguards", () => {
     expect(source).toContain("crmDealDesigns");
     expect(source).toContain("Verified kitchen image request received.");
     expect(source).toContain("const crmDealId = await ensureManualAiReviewCrmDeal(db, request, design)");
-    expect(source).toContain("crmReviewUrl: `https://www.cabinetdealz.com/admin?tab=crm&deal=${crmDealId}`");
+    expect(source).toContain("crmReviewUrl: `https://www.oldguyscabinetry.com/admin?tab=crm&deal=${crmDealId}`");
     expect(source).toContain("Finished manual AI kitchen image attached to the unchanged saved plan.");
   });
 

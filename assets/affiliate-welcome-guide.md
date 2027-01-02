@@ -8,7 +8,7 @@
 
 The moment your account was created, Old Guys Cabinetry built a fully branded storefront for you at:
 
-> **cabinetdealz.com/store/YOUR-STORE-SLUG**
+> **oldguyscabinetry.com/store/YOUR-STORE-SLUG**
 
 This is your website. You are a contractor first, with the same trade work and the same contractor treatment. The difference is that you also own a website, and that website is expected to bring in homeowners and designs, so you are expected to sell more than a typical contractor. You do not need to buy a domain, set up hosting, or write a single line of code. Your storefront includes:
 
@@ -24,7 +24,7 @@ This is your website. You are a contractor first, with the same trade work and t
 
 ## 2. Logging In to Your Dashboard
 
-Sign in at **cabinetdealz.com** using the email address on file for your account. Once logged in, you will be taken to your Affiliate Dashboard automatically.
+Sign in at **oldguyscabinetry.com** using the email address on file for your account. Once logged in, you will be taken to your Affiliate Dashboard automatically.
 
 Your dashboard has five tabs:
 
@@ -58,7 +58,7 @@ Your storefront link is your most powerful sales tool. Here are the most effecti
 
 ### Business Cards and Print Materials
 
-Print your storefront URL on every business card, flyer, and estimate sheet. Use the short, clean format: `cabinetdealz.com/store/your-slug`. Customers can type it directly into any browser — no app download required.
+Print your storefront URL on every business card, flyer, and estimate sheet. Use the short, clean format: `oldguyscabinetry.com/store/your-slug`. Customers can type it directly into any browser — no app download required.
 
 ### Social Media
 
@@ -74,7 +74,7 @@ Add your storefront URL to your email signature. Every estimate, follow-up, and 
 
 ### Text Messages
 
-When a customer asks about cabinets, send them your link directly: *"Here's my online catalog — you can browse styles and even design your kitchen layout right there: cabinetdealz.com/store/your-slug"*. Most customers will click a link in a text within minutes.
+When a customer asks about cabinets, send them your link directly: *"Here's my online catalog — you can browse styles and even design your kitchen layout right there: oldguyscabinetry.com/store/your-slug"*. Most customers will click a link in a text within minutes.
 
 ### Referral Link vs. Storefront Link
 
@@ -138,7 +138,7 @@ Your storefront includes a built-in kitchen design tool that your customers can 
 
 You can use the design tool yourself to create layouts for clients during consultations, then share the design link with them so they can review and approve it. This is one of the most effective ways to move a customer from "just browsing" to "ready to order."
 
-Access the design tool at **cabinetdealz.com/design** or through the Design link on your storefront.
+Access the design tool at **oldguyscabinetry.com/design** or through the Design link on your storefront.
 
 ---
 
@@ -151,4 +151,4 @@ For technical issues with your storefront or dashboard, include your store name 
 ---
 
 *Old Guys Cabinetry — The Trade Platform for Cabinet Professionals*
-*cabinetdealz.com*
+*oldguyscabinetry.com*

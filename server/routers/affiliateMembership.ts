@@ -41,7 +41,7 @@ async function resolveMyAffiliateId(ctx: { user: { id: number; email: string | n
 
 function requestOrigin(ctx: { req?: { headers?: Record<string, unknown> } }): string {
   const origin = (ctx.req?.headers?.origin as string | undefined) ?? "";
-  return origin || "https://www.cabinetdealz.com";
+  return origin || "https://www.oldguyscabinetry.com";
 }
 
 /**

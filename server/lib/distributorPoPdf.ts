@@ -88,7 +88,7 @@ function drawFooter(doc: Pdf) {
   doc.save();
   doc.font("Helvetica").fontSize(8).fillColor("#8b95a7");
   doc.text(
-    "Old Guys Cabinetry   ·   470 N Tamiami Trail, Osprey, FL 34229   ·   (941) 899-3288   ·   sales@cabinetdealz.com",
+    "Old Guys Cabinetry   ·   470 N Tamiami Trail, Osprey, FL 34229   ·   (941) 899-3288   ·   sales@oldguyscabinetry.com",
     40,
     746,
     { width: 532, align: "center", lineBreak: false, height: 12 },
@@ -147,7 +147,7 @@ export async function createDistributorPoPdf(document: DistributorPoDocument): P
     doc.fillColor("#ffffff").font("Helvetica-Bold").fontSize(18).text(CABINET_DEALZ_PO_BRAND.name, nameX, 24, { lineBreak: false });
     doc.font("Helvetica").fontSize(8).fillColor("#d5dbe3");
     doc.text("470 N Tamiami Trail, Osprey, FL 34229", nameX, 48, { width: 250, lineBreak: false });
-    doc.text("(941) 899-3288   ·   sales@cabinetdealz.com", nameX, 60, { width: 250, lineBreak: false });
+    doc.text("(941) 899-3288   ·   sales@oldguyscabinetry.com", nameX, 60, { width: 250, lineBreak: false });
     doc.fillColor(GOLD).font("Helvetica-Bold").fontSize(13).text("PURCHASE ORDER", 360, 28, { width: 212, align: "right", lineBreak: false });
     doc.fillColor("#ffffff").font("Helvetica").fontSize(10).text(document.orderNumber, 360, 48, { width: 212, align: "right", lineBreak: false });
     doc.fontSize(9).fillColor("#d5dbe3").text(document.orderDate, 360, 64, { width: 212, align: "right", lineBreak: false });
