@@ -38,10 +38,7 @@ export function canonicalPublicOrigin(input: CanonicalOriginInput): string {
   }
 
   if (input.production) {
-    const slug = input.affiliateSlug?.trim().toLowerCase();
-    if (slug && /^[a-z0-9-]+$/.test(slug)) {
-      return `https://${slug}.cabinetdealz.com`;
-    }
+    // Affiliate stores live at /store/<slug> on the main site.
     return "https://www.oldguyscabinetry.com";
   }
 

@@ -27,12 +27,12 @@ describe("canonical public origin", () => {
       .toBe("https://www.oldguyscabinetry.com");
   });
 
-  it("uses the verified production affiliate origin when deployment headers hide the public host", () => {
+  it("uses the main site, where stores live at /store/<slug>, when deployment headers hide the public host", () => {
     expect(canonicalPublicOrigin({
       hostCandidates: ["ntr4awi5q3josrid53qp-production.up.railway.app"],
       affiliateSlug: "reaves-way-cabinet-shop",
       production: true,
-    })).toBe("https://reaves-way-cabinet-shop.cabinetdealz.com");
+    })).toBe("https://www.oldguyscabinetry.com");
   });
 
   it("keeps local and preview origins intact outside production", () => {
